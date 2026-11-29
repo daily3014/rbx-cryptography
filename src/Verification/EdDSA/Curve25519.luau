@@ -150,18 +150,14 @@ function Curve25519.LadderUnitZ(DiffX: buffer, SecretKey: buffer, OutX: buffer, 
 		local A08, B08 = P08 + R08, P08 - R08; local A09, B09 = P09 + R09, P09 - R09; local A10, B10 = P10 + R10, P10 - R10; local A11, B11 = P11 + R11, P11 - R11
 
 		local AA00, AA01, AA02, AA03, AA04, AA05, AA06, AA07, AA08, AA09, AA10, AA11 = FieldSquare(A00, A01, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11)
-		if Swap < 0 then return end
 		local BB00, BB01, BB02, BB03, BB04, BB05, BB06, BB07, BB08, BB09, BB10, BB11 = FieldSquare(B00, B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11)
-		if Swap < 0 then return end
 
 		local C00, D00 = Q00 + U00, Q00 - U00; local C01, D01 = Q01 + U01, Q01 - U01; local C02, D02 = Q02 + U02, Q02 - U02; local C03, D03 = Q03 + U03, Q03 - U03
 		local C04, D04 = Q04 + U04, Q04 - U04; local C05, D05 = Q05 + U05, Q05 - U05; local C06, D06 = Q06 + U06, Q06 - U06; local C07, D07 = Q07 + U07, Q07 - U07
 		local C08, D08 = Q08 + U08, Q08 - U08; local C09, D09 = Q09 + U09, Q09 - U09; local C10, D10 = Q10 + U10, Q10 - U10; local C11, D11 = Q11 + U11, Q11 - U11
 
 		D00, D01, D02, D03, D04, D05, D06, D07, D08, D09, D10, D11 = FieldMul(D00, D01, D02, D03, D04, D05, D06, D07, D08, D09, D10, D11, A00, A01, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11)
-		if Swap < 0 then return end
 		C00, C01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C11 = FieldMul(C00, C01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C11, B00, B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11)
-		if Swap < 0 then return end
 
 		do
 			local O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11 = FieldSquare(
@@ -172,20 +168,17 @@ function Curve25519.LadderUnitZ(DiffX: buffer, SecretKey: buffer, OutX: buffer, 
 			buffer.writef64(State, 240, O04); buffer.writef64(State, 248, O05); buffer.writef64(State, 256, O06); buffer.writef64(State, 264, O07)
 			buffer.writef64(State, 272, O08); buffer.writef64(State, 280, O09); buffer.writef64(State, 288, O10); buffer.writef64(State, 296, O11)
 		end
-		if Swap < 0 then return end
 
 		local S00, S01, S02, S03, S04, S05, S06, S07, S08, S09, S10, S11 = FieldSquare(
 			D00 - C00, D01 - C01, D02 - C02, D03 - C03, D04 - C04, D05 - C05,
 			D06 - C06, D07 - C07, D08 - C08, D09 - C09, D10 - C10, D11 - C11
 		)
-		if Swap < 0 then return end
 		do
 			local O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11 = FieldMul(X00, X01, X02, X03, X04, X05, X06, X07, X08, X09, X10, X11, S00, S01, S02, S03, S04, S05, S06, S07, S08, S09, S10, S11)
 			buffer.writef64(State, 312, O00); buffer.writef64(State, 320, O01); buffer.writef64(State, 328, O02); buffer.writef64(State, 336, O03)
 			buffer.writef64(State, 344, O04); buffer.writef64(State, 352, O05); buffer.writef64(State, 360, O06); buffer.writef64(State, 368, O07)
 			buffer.writef64(State, 376, O08); buffer.writef64(State, 384, O09); buffer.writef64(State, 392, O10); buffer.writef64(State, 400, O11)
 		end
-		if Swap < 0 then return end
 
 		do
 			local O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11 = FieldMul(AA00, AA01, AA02, AA03, AA04, AA05, AA06, AA07, AA08, AA09, AA10, AA11, BB00, BB01, BB02, BB03, BB04, BB05, BB06, BB07, BB08, BB09, BB10, BB11)
@@ -193,7 +186,6 @@ function Curve25519.LadderUnitZ(DiffX: buffer, SecretKey: buffer, OutX: buffer, 
 			buffer.writef64(State, 32, O04); buffer.writef64(State, 40, O05); buffer.writef64(State, 48, O06); buffer.writef64(State, 56, O07)
 			buffer.writef64(State, 64, O08); buffer.writef64(State, 72, O09); buffer.writef64(State, 80, O10); buffer.writef64(State, 88, O11)
 		end
-		if Swap < 0 then return end
 
 		local E00, E01, E02, E03, E04, E05 = AA00 - BB00, AA01 - BB01, AA02 - BB02, AA03 - BB03, AA04 - BB04, AA05 - BB05
 		local E06, E07, E08, E09, E10, E11 = AA06 - BB06, AA07 - BB07, AA08 - BB08, AA09 - BB09, AA10 - BB10, AA11 - BB11
@@ -224,7 +216,6 @@ function Curve25519.LadderUnitZ(DiffX: buffer, SecretKey: buffer, OutX: buffer, 
 			buffer.writef64(State, 136, O04); buffer.writef64(State, 144, O05); buffer.writef64(State, 152, O06); buffer.writef64(State, 160, O07)
 			buffer.writef64(State, 168, O08); buffer.writef64(State, 176, O09); buffer.writef64(State, 184, O10); buffer.writef64(State, 192, O11)
 		end
-		if Swap < 0 then return end
 	end
 
 	for Offset = 0, 88, 8 do
