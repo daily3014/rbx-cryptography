@@ -77,7 +77,7 @@ local function GatherEntropy(UserEntropy: buffer?): ()
 	local Offset = 0
 
 	local function WriteToBuffer(Source: buffer): ()
-		local Size = buffer.len(Source)
+		local Size: number = buffer.len(Source)
 		if Offset + Size > SOURCE_LIMIT then
 			error("Exceeded the size of Sources, this is a bug!", 2)
 		end
@@ -285,7 +285,7 @@ local function GetRandomString(Length: number, CharacterSet: buffer?, AsBuffer: 
 	local Pos = buffer.readu32(STREAM, POS_OFFSET)
 
 	if CharacterSet then
-		local SetLen = buffer.len(CharacterSet)
+		local SetLen: number = buffer.len(CharacterSet)
 		if SetLen == 1 then
 			buffer.fill(Characters, 0, buffer.readu8(CharacterSet, 0), Length)
 			return if AsBuffer then Characters else buffer.tostring(Characters)

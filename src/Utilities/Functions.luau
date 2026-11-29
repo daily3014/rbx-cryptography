@@ -71,7 +71,7 @@ local function CtCompare(BufferA: buffer, BufferB: buffer): boolean
 end
 
 local function CtIsAllZero(Buffer: buffer): boolean
-	local Length = buffer.len(Buffer)
+	local Length: number = buffer.len(Buffer)
 	local A0, A1, A2, A3 = 0, 0, 0, 0
 	local Offset = 0
 	while Offset <= Length - 16 do
@@ -94,8 +94,8 @@ local function CtIsAllZero(Buffer: buffer): boolean
 end
 
 local function CtSwapBuffers(ConditionBit: number, BufferA: buffer, BufferB: buffer): ()
-	local Length = buffer.len(BufferA)
-	local LengthB = buffer.len(BufferB)
+	local Length: number = buffer.len(BufferA)
+	local LengthB: number = buffer.len(BufferB)
 	if LengthB ~= Length then
 		error(`BufferB must be {Length} bytes, got {LengthB} bytes`, 2)
 	end
@@ -138,8 +138,8 @@ local function CtSwapBuffers(ConditionBit: number, BufferA: buffer, BufferB: buf
 end
 
 local function CtCopyIf(ConditionBit: number, Destination: buffer, Source: buffer): ()
-	local Length = buffer.len(Destination)
-	local SourceLength = buffer.len(Source)
+	local Length: number = buffer.len(Destination)
+	local SourceLength: number = buffer.len(Source)
 	if SourceLength ~= Length then
 		error(`Source must be {Length} bytes, got {SourceLength} bytes`, 2)
 	end
@@ -170,9 +170,9 @@ local function CtCopyIf(ConditionBit: number, Destination: buffer, Source: buffe
 end
 
 local function CtSelectBuffer(ConditionBit: number, Destination: buffer, SourceTrue: buffer, SourceFalse: buffer, Length: number?): ()
-	local DestLength = buffer.len(Destination)
-	local TrueLength = buffer.len(SourceTrue)
-	local FalseLength = buffer.len(SourceFalse)
+	local DestLength: number = buffer.len(Destination)
+	local TrueLength: number = buffer.len(SourceTrue)
+	local FalseLength: number = buffer.len(SourceFalse)
 	local Count: number
 	if Length ~= nil then
 		if DestLength < Length then

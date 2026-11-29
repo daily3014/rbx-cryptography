@@ -104,7 +104,7 @@ local function KMACCore(Data: buffer, Key: buffer, Output: buffer, CustomBuffer:
 	local LanesLow = STATE_A
 	local LanesHigh = STATE_B
 
-	local OutputBytes = buffer.len(Output)
+	local OutputBytes: number = buffer.len(Output)
 
 	local CustomLength = if CustomBuffer then buffer.len(CustomBuffer) else 0
 	local CustomEncoding, CustomEncodingSize = LeftEncode(CustomLength * 8)
@@ -122,7 +122,7 @@ local function KMACCore(Data: buffer, Key: buffer, Output: buffer, CustomBuffer:
 	end
 	Keccak(LanesLow, LanesHigh, Prefix, 0, PrefixPadded, RateBytes, true)
 
-	local KeyLength = buffer.len(Key)
+	local KeyLength: number = buffer.len(Key)
 	local KeyEncoding, KeyEncodingSize = LeftEncode(KeyLength * 8)
 	local KeySize = 2 + KeyEncodingSize + KeyLength
 	local KeyPadded = KeySize + (-KeySize) % RateBytes
@@ -134,7 +134,7 @@ local function KMACCore(Data: buffer, Key: buffer, Output: buffer, CustomBuffer:
 	buffer.copy(KeyBlock, 2 + KeyEncodingSize, Key, 0, KeyLength)
 	Keccak(LanesLow, LanesHigh, KeyBlock, 0, KeyPadded, RateBytes)
 
-	local DataSize = buffer.len(Data)
+	local DataSize: number = buffer.len(Data)
 	local FullBytes = DataSize - DataSize % RateBytes
 	if FullBytes > 0 then
 		Keccak(LanesLow, LanesHigh, Data, 0, FullBytes, RateBytes)

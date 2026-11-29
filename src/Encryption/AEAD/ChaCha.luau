@@ -374,7 +374,7 @@ function ChaCha.ChaCha20(Data: buffer, Key: buffer, Nonce: buffer, Counter: numb
 		error(`Key must be a buffer, got {typeof(Key)}`, 2)
 	end
 
-	local KeyLength = buffer.len(Key)
+	local KeyLength: number = buffer.len(Key)
 	if KeyLength ~= CHACHA20_KEY_SIZE_16 and KeyLength ~= CHACHA20_KEY_SIZE_32 then
 		error(`Key must be {CHACHA20_KEY_SIZE_16} or {CHACHA20_KEY_SIZE_32} bytes long, got {KeyLength} bytes`, 2)
 	end
@@ -387,7 +387,7 @@ function ChaCha.ChaCha20(Data: buffer, Key: buffer, Nonce: buffer, Counter: numb
 		error(`Nonce must be a buffer, got {typeof(Nonce)}`, 2)
 	end
 
-	local NonceLength = buffer.len(Nonce)
+	local NonceLength: number = buffer.len(Nonce)
 	if NonceLength ~= CHACHA20_NONCE_SIZE then
 		error(`Nonce must be exactly {CHACHA20_NONCE_SIZE} bytes long, got {NonceLength} bytes`, 2)
 	end
@@ -428,12 +428,12 @@ function ChaCha.ChaCha20(Data: buffer, Key: buffer, Nonce: buffer, Counter: numb
 		end
 	end
 
-	local DataLength = buffer.len(Data)
+	local DataLength: number = buffer.len(Data)
 	if DataLength == 0 then
 		return buffer.create(0)
 	end
 
-	local InitialCounter = Counter or 1
+	local InitialCounter: number = Counter or 1
 	local BlockCount = (DataLength + 63) // 64
 	if InitialCounter + BlockCount > 2^32 then
 		error(`Counter would exceed 2^32 blocks, got {InitialCounter} with {BlockCount} blocks of data`, 2)
@@ -455,7 +455,7 @@ function ChaCha.HChaCha20(Key: buffer, Nonce: buffer, Rounds: number?): buffer
 		error(`Key must be a buffer, got {typeof(Key)}`, 2)
 	end
 
-	local KeyLength = buffer.len(Key)
+	local KeyLength: number = buffer.len(Key)
 	if KeyLength ~= CHACHA20_KEY_SIZE_16 and KeyLength ~= CHACHA20_KEY_SIZE_32 then
 		error(`Key must be {CHACHA20_KEY_SIZE_16} or {CHACHA20_KEY_SIZE_32} bytes long, got {KeyLength} bytes`, 2)
 	end
@@ -468,7 +468,7 @@ function ChaCha.HChaCha20(Key: buffer, Nonce: buffer, Rounds: number?): buffer
 		error(`Nonce must be a buffer, got {typeof(Nonce)}`, 2)
 	end
 
-	local NonceLength = buffer.len(Nonce)
+	local NonceLength: number = buffer.len(Nonce)
 	if NonceLength ~= 16 then
 		error(`HChaCha20 requires a 16-byte nonce, got {NonceLength} bytes`, 2)
 	end
@@ -513,7 +513,7 @@ function ChaCha.XChaCha20(Data: buffer, Key: buffer, Nonce: buffer, Counter: num
 		error(`Key must be a buffer, got {typeof(Key)}`, 2)
 	end
 
-	local KeyLength = buffer.len(Key)
+	local KeyLength: number = buffer.len(Key)
 	if KeyLength ~= CHACHA20_KEY_SIZE_16 and KeyLength ~= CHACHA20_KEY_SIZE_32 then
 		error(`Key must be {CHACHA20_KEY_SIZE_16} or {CHACHA20_KEY_SIZE_32} bytes long, got {KeyLength} bytes`, 2)
 	end
@@ -526,7 +526,7 @@ function ChaCha.XChaCha20(Data: buffer, Key: buffer, Nonce: buffer, Counter: num
 		error(`Nonce must be a buffer, got {typeof(Nonce)}`, 2)
 	end
 
-	local NonceLength = buffer.len(Nonce)
+	local NonceLength: number = buffer.len(Nonce)
 	if NonceLength ~= XCHACHA20_NONCE_SIZE then
 		error(`XChaCha20 requires a 24-byte nonce, got {NonceLength} bytes`, 2)
 	end
@@ -567,19 +567,19 @@ function ChaCha.XChaCha20(Data: buffer, Key: buffer, Nonce: buffer, Counter: num
 		end
 	end
 
-	local DataLength = buffer.len(Data)
+	local DataLength: number = buffer.len(Data)
 	if DataLength == 0 then
 		return buffer.create(0)
 	end
 
-	local InitialCounter = Counter or 1
+	local InitialCounter: number = Counter or 1
 	local BlockCount = (DataLength + 63) // 64
 	if InitialCounter + BlockCount > 2^32 then
 		error(`Counter would exceed 2^32 blocks, got {InitialCounter} with {BlockCount} blocks of data`, 2)
 	end
 
 	local State = STATE
-	local DoubleRounds = (Rounds or 20) // 2
+	local DoubleRounds: number = (Rounds or 20) // 2
 	buffer.writeu32(State, 0, SIGMA_0)
 	buffer.writeu32(State, 4, SIGMA_1)
 	buffer.writeu32(State, 8, SIGMA_2)
@@ -628,7 +628,7 @@ function ChaCha.AeadKeySetup(Key: buffer, Nonce: buffer, BlockRounds: number, Us
 end
 
 function ChaCha.AeadCrypt(State: buffer, Data: buffer, BlockRounds: number): buffer
-	local DataLength = buffer.len(Data)
+	local DataLength: number = buffer.len(Data)
 	local Output = buffer.create(DataLength)
 	if DataLength > 0 then
 		Crypt(Data, Output, DataLength, State, 1, BlockRounds // 2)

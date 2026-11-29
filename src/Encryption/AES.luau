@@ -803,114 +803,114 @@ local function GhashBytes(T: buffer, Data: buffer, Offset: number, Length: numbe
 		do
 			local E = bit32.band(bit32.lshift(X0, 4), 0xff0)
 			Z0 = buffer.readu32(T, E)
-			Z1 = buffer.readu32(T, bit32.bor(E, 4))
-			Z2 = buffer.readu32(T, bit32.bor(E, 8))
-			Z3 = buffer.readu32(T, bit32.bor(E, 12))
+			Z1 = buffer.readu32(T, bit32.bor(E + 4, 0))
+			Z2 = buffer.readu32(T, bit32.bor(E + 8, 0))
+			Z3 = buffer.readu32(T, bit32.bor(E + 12, 0))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(X0, 4), 0xff0), 4096)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(X0, 12), 0xff0), 8192)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(X0, 20), 0xff0), 12288)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.lshift(X1, 4), 0xff0), 16384)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(X1, 4), 0xff0), 20480)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(X1, 12), 0xff0), 24576)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(X1, 20), 0xff0), 28672)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.lshift(X2, 4), 0xff0), 32768)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(X2, 4), 0xff0), 36864)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(X2, 12), 0xff0), 40960)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(X2, 20), 0xff0), 45056)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.lshift(X3, 4), 0xff0), 49152)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(X3, 4), 0xff0), 53248)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(X3, 12), 0xff0), 57344)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(X3, 20), 0xff0), 61440)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		local Y0 = bit32.bxor(Z0, buffer.readu32(Data, Position + 16))
 		local Y1 = bit32.bxor(Z1, buffer.readu32(Data, Position + 20))
@@ -919,114 +919,114 @@ local function GhashBytes(T: buffer, Data: buffer, Offset: number, Length: numbe
 		do
 			local E = bit32.band(bit32.lshift(Y0, 4), 0xff0)
 			Z0 = buffer.readu32(T, E)
-			Z1 = buffer.readu32(T, bit32.bor(E, 4))
-			Z2 = buffer.readu32(T, bit32.bor(E, 8))
-			Z3 = buffer.readu32(T, bit32.bor(E, 12))
+			Z1 = buffer.readu32(T, bit32.bor(E + 4, 0))
+			Z2 = buffer.readu32(T, bit32.bor(E + 8, 0))
+			Z3 = buffer.readu32(T, bit32.bor(E + 12, 0))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(Y0, 4), 0xff0), 4096)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(Y0, 12), 0xff0), 8192)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(Y0, 20), 0xff0), 12288)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.lshift(Y1, 4), 0xff0), 16384)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(Y1, 4), 0xff0), 20480)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(Y1, 12), 0xff0), 24576)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(Y1, 20), 0xff0), 28672)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.lshift(Y2, 4), 0xff0), 32768)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(Y2, 4), 0xff0), 36864)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(Y2, 12), 0xff0), 40960)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(Y2, 20), 0xff0), 45056)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.lshift(Y3, 4), 0xff0), 49152)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(Y3, 4), 0xff0), 53248)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(Y3, 12), 0xff0), 57344)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		do
 			local E = bit32.bor(bit32.band(bit32.rshift(Y3, 20), 0xff0), 61440)
 			Z0 = bit32.bxor(Z0, buffer.readu32(T, E))
-			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E, 4)))
-			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E, 8)))
-			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E, 12)))
+			Z1 = bit32.bxor(Z1, buffer.readu32(T, bit32.bor(E + 4, 0)))
+			Z2 = bit32.bxor(Z2, buffer.readu32(T, bit32.bor(E + 8, 0)))
+			Z3 = bit32.bxor(Z3, buffer.readu32(T, bit32.bor(E + 12, 0)))
 		end
 		Position += 32
 	end
@@ -1264,12 +1264,12 @@ function AES.Encrypt(Plaintext: buffer, Key: buffer, IV: buffer, AAD: buffer?): 
 		error("AAD must be a buffer", 2)
 	end
 
-	local KeyLength = buffer.len(Key)
+	local KeyLength: number = buffer.len(Key)
 	if KeyLength ~= 16 and KeyLength ~= 24 and KeyLength ~= 32 then
 		error("Key must be 16, 24, or 32 bytes", 2)
 	end
 
-	local IVLength = buffer.len(IV)
+	local IVLength: number = buffer.len(IV)
 	if IVLength == 0 then
 		error("IV cannot be empty", 2)
 	end
@@ -1278,9 +1278,9 @@ function AES.Encrypt(Plaintext: buffer, Key: buffer, IV: buffer, AAD: buffer?): 
 	local J0, J1, J2, Counter = PrepareCounter(IV, IVLength)
 	local P0, P1, P2, P3, K3 = PrepareRound1(J0, J1, J2)
 
-	local AuthData = AAD or EMPTY
+	local AuthData: buffer = AAD or EMPTY
 	local AADLength = if AAD then buffer.len(AAD) else 0
-	local PlainLength = buffer.len(Plaintext)
+	local PlainLength: number = buffer.len(Plaintext)
 	local Ciphertext = buffer.create(PlainLength)
 	if PlainLength > 0 then
 		CtrWithP(Rounds, Plaintext, Ciphertext, PlainLength, P0, P1, P2, P3, K3, (Counter + 1) % 4294967296)
@@ -1296,7 +1296,7 @@ function AES.Decrypt(Ciphertext: buffer, Key: buffer, IV: buffer, Tag: buffer, A
 		error("Key must be a buffer", 2)
 	end
 
-	local KeyLength = buffer.len(Key)
+	local KeyLength: number = buffer.len(Key)
 	if KeyLength ~= 16 and KeyLength ~= 24 and KeyLength ~= 32 then
 		error("Key must be 16, 24, or 32 bytes", 2)
 	end
@@ -1309,7 +1309,7 @@ function AES.Decrypt(Ciphertext: buffer, Key: buffer, IV: buffer, Tag: buffer, A
 		return nil
 	end
 
-	local IVLength = buffer.len(IV)
+	local IVLength: number = buffer.len(IV)
 	if IVLength == 0 or buffer.len(Tag) ~= 16 then
 		return nil
 	end
@@ -1318,9 +1318,9 @@ function AES.Decrypt(Ciphertext: buffer, Key: buffer, IV: buffer, Tag: buffer, A
 	local J0, J1, J2, Counter = PrepareCounter(IV, IVLength)
 	local P0, P1, P2, P3, K3 = PrepareRound1(J0, J1, J2)
 
-	local AuthData = AAD or EMPTY
+	local AuthData: buffer = AAD or EMPTY
 	local AADLength = if AAD then buffer.len(AAD) else 0
-	local CipherLength = buffer.len(Ciphertext)
+	local CipherLength: number = buffer.len(Ciphertext)
 	local ComputedTag = AuthenticationTag(Rounds, CacheHit, AuthData, AADLength, Ciphertext, CipherLength, P0, P1, P2, P3, K3, Counter)
 
 	if not CtCompare(Tag, ComputedTag) then

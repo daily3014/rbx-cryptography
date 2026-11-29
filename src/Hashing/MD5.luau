@@ -168,7 +168,7 @@ local function MD5(Message: buffer, Salt: buffer?): (string, buffer)
 	buffer.writeu32(State, 8, 0x98badcfe)
 	buffer.writeu32(State, 12, 0x10325476)
 
-	local MessageLength = buffer.len(Message)
+	local MessageLength: number = buffer.len(Message)
 	local SaltLength = if Salt then buffer.len(Salt) else 0
 	local Tail = TAIL
 	local TailLength: number

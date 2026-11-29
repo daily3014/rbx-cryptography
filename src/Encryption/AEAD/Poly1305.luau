@@ -342,7 +342,7 @@ local function AeadHash(Key: buffer, AdditionalData: buffer, Ciphertext: buffer)
 	local H0, H1, H2, H3, H4, H5 = 0, 0, 0, 0, 0, 0
 	local PowersReady = false
 
-	local AadLen = buffer.len(AdditionalData)
+	local AadLen: number = buffer.len(AdditionalData)
 	if AadLen > 0 then
 		local TailLength = AadLen % BLOCK_SIZE
 		local FullBytes = AadLen - TailLength
@@ -367,7 +367,7 @@ local function AeadHash(Key: buffer, AdditionalData: buffer, Ciphertext: buffer)
 		end
 	end
 
-	local CtLen = buffer.len(Ciphertext)
+	local CtLen: number = buffer.len(Ciphertext)
 	if CtLen > 0 then
 		local TailLength = CtLen % BLOCK_SIZE
 		local FullBytes = CtLen - TailLength
@@ -418,7 +418,7 @@ function Poly1305.Tag(Message: buffer, Key: buffer): buffer
 	if typeof(Key) ~= "buffer" then
 		error(`Key must be a buffer, got {typeof(Key)}`, 2)
 	end
-	local KeyLength = buffer.len(Key)
+	local KeyLength: number = buffer.len(Key)
 	if KeyLength ~= POLY1305_KEY_SIZE then
 		error(`Key must be exactly {POLY1305_KEY_SIZE} bytes long, got {KeyLength} bytes`, 2)
 	end
@@ -426,7 +426,7 @@ function Poly1305.Tag(Message: buffer, Key: buffer): buffer
 	local R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5 = DecodeKey(Key)
 	local H0, H1, H2, H3, H4, H5 = 0, 0, 0, 0, 0, 0
 
-	local Length = buffer.len(Message)
+	local Length: number = buffer.len(Message)
 	local TailLength = Length % BLOCK_SIZE
 	local FullBytes = Length - TailLength
 

@@ -198,7 +198,7 @@ local function HashDigest(InputData: buffer, OutputLength: number, KeyData: buff
 	buffer.writeu32(State, 52, 0x1f83d9ab)
 	buffer.writeu32(State, 56, 0x137e2179)
 	buffer.writeu32(State, 60, 0x5be0cd19)
-	local DataLength = buffer.len(InputData)
+	local DataLength: number = buffer.len(InputData)
 	local Final = FINAL_BLOCK
 	local Counter = 0
 

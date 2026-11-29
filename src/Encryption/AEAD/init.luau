@@ -61,7 +61,7 @@ function AEAD.Encrypt(Message: buffer, Key: buffer, Nonce: buffer, AdditionalAut
 		error(`Key must be a buffer, got {typeof(Key)}`, 2)
 	end
 
-	local KeyLength = buffer.len(Key)
+	local KeyLength: number = buffer.len(Key)
 	if KeyLength ~= CHACHA20_KEY_SIZE then
 		error(`Key must be exactly {CHACHA20_KEY_SIZE} bytes long, got {KeyLength} bytes`, 2)
 	end
@@ -78,7 +78,7 @@ function AEAD.Encrypt(Message: buffer, Key: buffer, Nonce: buffer, AdditionalAut
 		error(`UseXChaCha20 must be a boolean, got {typeof(UseXChaCha20)}`, 2)
 	end
 
-	local NonceLength = buffer.len(Nonce)
+	local NonceLength: number = buffer.len(Nonce)
 	local RequiredNonceLength = if UseXChaCha20 then XCHACHA20_NONCE_SIZE else CHACHA20_NONCE_SIZE
 	if NonceLength ~= RequiredNonceLength then
 		error(`Nonce must be exactly {RequiredNonceLength} bytes long, got {NonceLength} bytes`, 2)
@@ -123,7 +123,7 @@ function AEAD.Decrypt(Ciphertext: buffer, Key: buffer, Nonce: buffer, Tag: buffe
 		error(`Key must be a buffer, got {typeof(Key)}`, 2)
 	end
 
-	local KeyLength = buffer.len(Key)
+	local KeyLength: number = buffer.len(Key)
 	if KeyLength ~= CHACHA20_KEY_SIZE then
 		error(`Key must be exactly {CHACHA20_KEY_SIZE} bytes long, got {KeyLength} bytes`, 2)
 	end

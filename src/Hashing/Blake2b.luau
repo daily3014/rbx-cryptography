@@ -71,7 +71,7 @@ function Blake2b.Digest(InputData: buffer, OutputLength: number?, KeyData: buffe
 			error(`KeyData must be a buffer, got {typeof(KeyData)}`, 2)
 		end
 
-		local KeyLength = buffer.len(KeyData)
+		local KeyLength: number = buffer.len(KeyData)
 		if KeyLength == 0 then
 			error("KeyData cannot be empty", 2)
 		end
@@ -118,7 +118,7 @@ function Blake2b.DigestBuffer(InputData: buffer, OutputLength: number?, KeyData:
 			error(`KeyData must be a buffer, got {typeof(KeyData)}`, 2)
 		end
 
-		local KeyLength = buffer.len(KeyData)
+		local KeyLength: number = buffer.len(KeyData)
 		if KeyLength == 0 then
 			error("KeyData cannot be empty", 2)
 		end

@@ -141,7 +141,7 @@ end
 
 @native
 local function BlockKeyOf(Key: buffer, HashFunction: HashFunction, DigestOnly: DigestOnly | false, BlockSizeBytes: number): (buffer, number)
-	local KeyLength = buffer.len(Key)
+	local KeyLength: number = buffer.len(Key)
 	if KeyLength <= BlockSizeBytes then
 		return Key, KeyLength
 	end
@@ -181,7 +181,7 @@ local function Prepare(Key: buffer, HashFunction: HashFunction, BlockSizeBytes: 
 	WritePaddedKey(OuterPad, BlockKey, KeyLength, BlockSizeBytes, OUTER_PAD)
 
 	return @native function(Message: buffer): (buffer, string?)
-		local MessageLength = buffer.len(Message)
+		local MessageLength: number = buffer.len(Message)
 		local Inner = buffer.create(BlockSizeBytes + MessageLength)
 		buffer.copy(Inner, 0, InnerPad, 0, BlockSizeBytes)
 		if MessageLength > 0 then
@@ -195,7 +195,7 @@ local function Prepare(Key: buffer, HashFunction: HashFunction, BlockSizeBytes: 
 			local _, Digest = HashFunction(Inner)
 			InnerDigest = Digest
 		end
-		local InnerLength = buffer.len(InnerDigest)
+		local InnerLength: number = buffer.len(InnerDigest)
 		local Outer = buffer.create(BlockSizeBytes + InnerLength)
 		buffer.copy(Outer, 0, OuterPad, 0, BlockSizeBytes)
 		buffer.copy(Outer, BlockSizeBytes, InnerDigest, 0, InnerLength)
@@ -226,7 +226,7 @@ local function Compute(Message: buffer, Key: buffer, HashFunction: HashFunction,
 		return Digest(InnerDigest, OUTER_SCRATCH, OutputBytes, BlockSizeBytes), nil
 	end
 
-	local MessageLength = buffer.len(Message)
+	local MessageLength: number = buffer.len(Message)
 	local Inner = buffer.create(BlockSizeBytes + MessageLength)
 	WritePaddedKey(Inner, BlockKey, KeyLength, BlockSizeBytes, INNER_PAD)
 	if MessageLength > 0 then
@@ -240,7 +240,7 @@ local function Compute(Message: buffer, Key: buffer, HashFunction: HashFunction,
 		local _, Digest = HashFunction(Inner)
 		InnerDigest = Digest
 	end
-	local InnerLength = buffer.len(InnerDigest)
+	local InnerLength: number = buffer.len(InnerDigest)
 	local Outer = buffer.create(BlockSizeBytes + InnerLength)
 	WritePaddedKey(Outer, BlockKey, KeyLength, BlockSizeBytes, OUTER_PAD)
 	buffer.copy(Outer, BlockSizeBytes, InnerDigest, 0, InnerLength)

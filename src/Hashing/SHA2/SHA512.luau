@@ -159,7 +159,7 @@ local function Digest(Message: buffer, InitialState: buffer, OutputBytes: number
 	buffer.writef64(State, 32, buffer.readf64(InitialState, 32)); buffer.writef64(State, 40, buffer.readf64(InitialState, 40))
 	buffer.writef64(State, 48, buffer.readf64(InitialState, 48)); buffer.writef64(State, 56, buffer.readf64(InitialState, 56))
 
-	local MessageLength = buffer.len(Message)
+	local MessageLength: number = buffer.len(Message)
 	local TailLength = MessageLength % 128
 	local FullBytes = MessageLength - TailLength
 
@@ -183,7 +183,7 @@ local function Digest(Message: buffer, InitialState: buffer, OutputBytes: number
 	end
 	buffer.writeu8(Tail, TailLength, 0x80)
 
-	local BitLength = (MessageLength + (PrefixBytes or 0)) * 8
+	local BitLength: number = (MessageLength + (PrefixBytes or 0)) * 8
 	if TailLength >= 112 then
 		CompressBlocks(Tail, 0, 128, State, CARRY)
 		buffer.fill(Tail, 0, 0, 120)

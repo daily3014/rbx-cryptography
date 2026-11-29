@@ -123,7 +123,7 @@ function Blake3.DigestKeyed(Message: buffer, Key: buffer, Length: number?): (str
 		error(`Key must be a buffer, got {typeof(Key)}`, 2)
 	end
 
-	local KeyLength = buffer.len(Key)
+	local KeyLength: number = buffer.len(Key)
 	if KeyLength ~= BLAKE3_KEY_SIZE then
 		error(`Key must be exactly {BLAKE3_KEY_SIZE} bytes long, got {KeyLength} bytes`, 2)
 	end

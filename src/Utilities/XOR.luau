@@ -19,8 +19,8 @@
 --!native
 
 local function XOR(StringBuffer: buffer, KeyBuffer: buffer): buffer
-	local StringLength = buffer.len(StringBuffer)
-	local KeyLength = buffer.len(KeyBuffer)
+	local StringLength: number = buffer.len(StringBuffer)
+	local KeyLength: number = buffer.len(KeyBuffer)
 
 	if KeyLength == 0 then
 		error("Key cannot be empty", 2)

@@ -545,7 +545,7 @@ local function EmitOutput(Cv: buffer, Block: buffer, BlockOffset: number, BlockL
 end
 
 local function ProcessMessage(InitialHashVector: buffer, Flags: number, Message: buffer, Length: number): buffer
-	local MessageLength = buffer.len(Message)
+	local MessageLength: number = buffer.len(Message)
 	if MessageLength <= BLOCK_SIZE then
 		local RootFlags = Flags + SINGLE_ROOT_FLAGS
 		if MessageLength == BLOCK_SIZE then

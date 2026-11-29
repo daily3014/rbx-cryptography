@@ -72,7 +72,7 @@ end
 
 
 local function Encode(Input: buffer): buffer
-	local InputLength = buffer.len(Input)
+	local InputLength: number = buffer.len(Input)
 	if InputLength == 0 then
 		return buffer.create(0)
 	end
@@ -423,7 +423,7 @@ local function Decode(Input: buffer): buffer?
 		return nil
 	end
 
-	local InputLength = buffer.len(Input)
+	local InputLength: number = buffer.len(Input)
 	if InputLength == 0 then
 		return buffer.create(0)
 	end

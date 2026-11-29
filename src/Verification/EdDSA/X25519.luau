@@ -42,7 +42,7 @@ function X25519.PublicKey(SecretKey: buffer): buffer
 		error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
 	end
 
-	local SecretKeyLength = buffer.len(SecretKey)
+	local SecretKeyLength: number = buffer.len(SecretKey)
 	if SecretKeyLength ~= X25519_SECRET_KEY_SIZE then
 		error(`SecretKey must be exactly {X25519_SECRET_KEY_SIZE} bytes long, got {SecretKeyLength} bytes`, 2)
 	end
@@ -74,7 +74,7 @@ function X25519.Exchange(SecretKey: buffer, TheirPublicKey: buffer): buffer?
 		error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
 	end
 
-	local SecretKeyLength = buffer.len(SecretKey)
+	local SecretKeyLength: number = buffer.len(SecretKey)
 	if SecretKeyLength ~= X25519_SECRET_KEY_SIZE then
 		error(`SecretKey must be exactly {X25519_SECRET_KEY_SIZE} bytes long, got {SecretKeyLength} bytes`, 2)
 	end

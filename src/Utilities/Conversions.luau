@@ -58,7 +58,7 @@ end
 local Conversions = {}
 
 function Conversions.ToHex(Buffer: buffer): string
-	local Length = buffer.len(Buffer)
+	local Length: number = buffer.len(Buffer)
 	local Hex = buffer.create(Length * 2)
 	local Pairs = ENCODE_PAIR
 
@@ -96,7 +96,7 @@ function Conversions.FromHex(Hex: string | buffer): buffer?
 	end
 
 	local BufferHex = if type(Hex) == "string" then buffer.fromstring(Hex) else Hex
-	local Length = buffer.len(BufferHex)
+	local Length: number = buffer.len(BufferHex)
 	if Length % 2 ~= 0 then
 		return nil
 	end

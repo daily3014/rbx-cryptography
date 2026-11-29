@@ -127,7 +127,7 @@ end
 
 @native
 local function BuffersEqual(A: buffer, B: buffer): boolean
-	local Length = buffer.len(A)
+	local Length: number = buffer.len(A)
 	if buffer.len(B) ~= Length then
 		return false
 	end
@@ -184,8 +184,8 @@ local function ScratchFor(K: number, L: number, W1Bw: number, CTildaSize: number
 end
 
 local function HashMessageInto(Tr: buffer, TrOffset: number, Ctx: buffer, Msg: buffer, Output: buffer, OutputOffset: number): ()
-	local ContextLength = buffer.len(Ctx)
-	local MsgLength = buffer.len(Msg)
+	local ContextLength: number = buffer.len(Ctx)
+	local MsgLength: number = buffer.len(Msg)
 	local TotalLength = 66 + ContextLength + MsgLength
 	local MuInput = EnsureMuInput(TotalLength)
 	buffer.copy(MuInput, 0, Tr, TrOffset, 64)
@@ -206,7 +206,7 @@ local function SignKeySetup(SecKey: buffer, K: number, L: number, D: number, Eta
 	local S1Offset = 128
 	local S2Offset = S1Offset + L * EtaBw * 32
 	local T0Offset = S2Offset + K * EtaBw * 32
-	local SecLen = buffer.len(SecKey)
+	local SecLen: number = buffer.len(SecKey)
 
 	local SecretKey: buffer
 	local S1: buffer
@@ -247,7 +247,7 @@ local function VerifyKeySetup(PubKey: buffer, K: number): (buffer, buffer)
 		return Cached.T1, Cached.Tr
 	end
 
-	local PubLen = buffer.len(PubKey)
+	local PubLen: number = buffer.len(PubKey)
 	local PublicKey: buffer
 	local T1: buffer
 	local Tr: buffer
@@ -390,7 +390,7 @@ local function SignMuCore(
 	local Hints = Work.Hints
 	local CTilda = Work.CTilda
 	local ChallengeInput = Work.ChallengeInput
-	local ChallengeLen = buffer.len(ChallengeInput)
+	local ChallengeLen: number = buffer.len(ChallengeInput)
 	buffer.copy(ChallengeInput, 0, Mu, 0, 64)
 
 	local HasSigned = false
@@ -565,7 +565,7 @@ local function MakeScheme(
 			if buffer.len(SecKey) ~= SecKeyByteLen then
 				error("Invalid secret key length")
 			end
-			local MPrimeLength = buffer.len(MPrime)
+			local MPrimeLength: number = buffer.len(MPrime)
 			local TotalLength = 64 + MPrimeLength
 			local MuInput = EnsureMuInput(TotalLength)
 			buffer.copy(MuInput, 0, SecKey, 64, 64)

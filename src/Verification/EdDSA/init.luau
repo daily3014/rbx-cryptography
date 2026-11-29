@@ -147,7 +147,7 @@ local function PublicKey(SecretKey: buffer): buffer
 		error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
 	end
 
-	local SecretKeyLength = buffer.len(SecretKey)
+	local SecretKeyLength: number = buffer.len(SecretKey)
 	if SecretKeyLength ~= ED25519_SECRET_KEY_SIZE then
 		error(`SecretKey must be exactly {ED25519_SECRET_KEY_SIZE} bytes long, got {SecretKeyLength} bytes`, 2)
 	end
@@ -172,7 +172,7 @@ local function Sign(Message: buffer, SecretKey: buffer, PublicKey: buffer): buff
 		error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
 	end
 
-	local SecretKeyLength = buffer.len(SecretKey)
+	local SecretKeyLength: number = buffer.len(SecretKey)
 	if SecretKeyLength ~= ED25519_SECRET_KEY_SIZE then
 		error(`SecretKey must be exactly {ED25519_SECRET_KEY_SIZE} bytes long, got {SecretKeyLength} bytes`, 2)
 	end
@@ -185,7 +185,7 @@ local function Sign(Message: buffer, SecretKey: buffer, PublicKey: buffer): buff
 		error(`PublicKey must be a buffer, got {typeof(PublicKey)}`, 2)
 	end
 
-	local PublicKeyLength = buffer.len(PublicKey)
+	local PublicKeyLength: number = buffer.len(PublicKey)
 	if PublicKeyLength ~= ED25519_PUBLIC_KEY_SIZE then
 		error(`PublicKey must be exactly {ED25519_PUBLIC_KEY_SIZE} bytes long, got {PublicKeyLength} bytes`, 2)
 	end
@@ -220,7 +220,7 @@ local function Sign(Message: buffer, SecretKey: buffer, PublicKey: buffer): buff
 		error("PublicKey is not the public key of SecretKey", 2)
 	end
 
-	local MsgLen = buffer.len(Message)
+	local MsgLen: number = buffer.len(Message)
 	local NonceHash = Hash2(Prefix, 0, 32, Message, MsgLen)
 	FieldQuadratic.DecodeWide(NonceHash, SCALAR_A)
 	FieldQuadratic.EncodeInto(SCALAR_A, SCALAR_BYTES)
