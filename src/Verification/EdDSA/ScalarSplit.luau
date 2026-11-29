@@ -73,17 +73,9 @@ function ScalarSplit.Split(K: buffer, Out: buffer): boolean
 
 	while Approx1 >= 2 ^ 126 do
 		local Q = math.min(math.floor(Approx0 / Approx1 * Scale), 16777215)
-		local X0 = A0 - Q * B0
-		local X1 = A1 - Q * B1
-		local X2 = A2 - Q * B2
-		local X3 = A3 - Q * B3
-		local X4 = A4 - Q * B4
-		local X5 = A5 - Q * B5
-		local X6 = A6 - Q * B6
-		local X7 = A7 - Q * B7
-		local X8 = A8 - Q * B8
-		local X9 = A9 - Q * B9
-		local X10 = A10 - Q * B10
+		local X0 = A0 - Q * B0; local X1 = A1 - Q * B1; local X2 = A2 - Q * B2; local X3 = A3 - Q * B3
+		local X4 = A4 - Q * B4; local X5 = A5 - Q * B5; local X6 = A6 - Q * B6; local X7 = A7 - Q * B7
+		local X8 = A8 - Q * B8; local X9 = A9 - Q * B9; local X10 = A10 - Q * B10
 		local Y0 = S0 + Q * U0
 		local Y1 = S1 + Q * U1
 		local Y2 = S2 + Q * U2

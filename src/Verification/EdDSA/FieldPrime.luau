@@ -46,54 +46,27 @@ end
 @native
 function FieldPrime.Neg(ElementA: buffer, Storage: buffer?): buffer
 	local Buf = Storage or buffer.create(SIZE)
-	buffer.writef64(Buf, 0, -buffer.readf64(ElementA, 0))
-	buffer.writef64(Buf, 8, -buffer.readf64(ElementA, 8))
-	buffer.writef64(Buf, 16, -buffer.readf64(ElementA, 16))
-	buffer.writef64(Buf, 24, -buffer.readf64(ElementA, 24))
-	buffer.writef64(Buf, 32, -buffer.readf64(ElementA, 32))
-	buffer.writef64(Buf, 40, -buffer.readf64(ElementA, 40))
-	buffer.writef64(Buf, 48, -buffer.readf64(ElementA, 48))
-	buffer.writef64(Buf, 56, -buffer.readf64(ElementA, 56))
-	buffer.writef64(Buf, 64, -buffer.readf64(ElementA, 64))
-	buffer.writef64(Buf, 72, -buffer.readf64(ElementA, 72))
-	buffer.writef64(Buf, 80, -buffer.readf64(ElementA, 80))
-	buffer.writef64(Buf, 88, -buffer.readf64(ElementA, 88))
+	buffer.writef64(Buf, 0, -buffer.readf64(ElementA, 0)); buffer.writef64(Buf, 8, -buffer.readf64(ElementA, 8)); buffer.writef64(Buf, 16, -buffer.readf64(ElementA, 16)); buffer.writef64(Buf, 24, -buffer.readf64(ElementA, 24))
+	buffer.writef64(Buf, 32, -buffer.readf64(ElementA, 32)); buffer.writef64(Buf, 40, -buffer.readf64(ElementA, 40)); buffer.writef64(Buf, 48, -buffer.readf64(ElementA, 48)); buffer.writef64(Buf, 56, -buffer.readf64(ElementA, 56))
+	buffer.writef64(Buf, 64, -buffer.readf64(ElementA, 64)); buffer.writef64(Buf, 72, -buffer.readf64(ElementA, 72)); buffer.writef64(Buf, 80, -buffer.readf64(ElementA, 80)); buffer.writef64(Buf, 88, -buffer.readf64(ElementA, 88))
 	return Buf
 end
 
 @native
 function FieldPrime.Add(ElementA: buffer, ElementB: buffer, Storage: buffer?): buffer
 	local Buf = Storage or buffer.create(SIZE)
-	buffer.writef64(Buf, 0, buffer.readf64(ElementA, 0) + buffer.readf64(ElementB, 0))
-	buffer.writef64(Buf, 8, buffer.readf64(ElementA, 8) + buffer.readf64(ElementB, 8))
-	buffer.writef64(Buf, 16, buffer.readf64(ElementA, 16) + buffer.readf64(ElementB, 16))
-	buffer.writef64(Buf, 24, buffer.readf64(ElementA, 24) + buffer.readf64(ElementB, 24))
-	buffer.writef64(Buf, 32, buffer.readf64(ElementA, 32) + buffer.readf64(ElementB, 32))
-	buffer.writef64(Buf, 40, buffer.readf64(ElementA, 40) + buffer.readf64(ElementB, 40))
-	buffer.writef64(Buf, 48, buffer.readf64(ElementA, 48) + buffer.readf64(ElementB, 48))
-	buffer.writef64(Buf, 56, buffer.readf64(ElementA, 56) + buffer.readf64(ElementB, 56))
-	buffer.writef64(Buf, 64, buffer.readf64(ElementA, 64) + buffer.readf64(ElementB, 64))
-	buffer.writef64(Buf, 72, buffer.readf64(ElementA, 72) + buffer.readf64(ElementB, 72))
-	buffer.writef64(Buf, 80, buffer.readf64(ElementA, 80) + buffer.readf64(ElementB, 80))
-	buffer.writef64(Buf, 88, buffer.readf64(ElementA, 88) + buffer.readf64(ElementB, 88))
+	buffer.writef64(Buf, 0, buffer.readf64(ElementA, 0) + buffer.readf64(ElementB, 0)); buffer.writef64(Buf, 8, buffer.readf64(ElementA, 8) + buffer.readf64(ElementB, 8)); buffer.writef64(Buf, 16, buffer.readf64(ElementA, 16) + buffer.readf64(ElementB, 16)); buffer.writef64(Buf, 24, buffer.readf64(ElementA, 24) + buffer.readf64(ElementB, 24))
+	buffer.writef64(Buf, 32, buffer.readf64(ElementA, 32) + buffer.readf64(ElementB, 32)); buffer.writef64(Buf, 40, buffer.readf64(ElementA, 40) + buffer.readf64(ElementB, 40)); buffer.writef64(Buf, 48, buffer.readf64(ElementA, 48) + buffer.readf64(ElementB, 48)); buffer.writef64(Buf, 56, buffer.readf64(ElementA, 56) + buffer.readf64(ElementB, 56))
+	buffer.writef64(Buf, 64, buffer.readf64(ElementA, 64) + buffer.readf64(ElementB, 64)); buffer.writef64(Buf, 72, buffer.readf64(ElementA, 72) + buffer.readf64(ElementB, 72)); buffer.writef64(Buf, 80, buffer.readf64(ElementA, 80) + buffer.readf64(ElementB, 80)); buffer.writef64(Buf, 88, buffer.readf64(ElementA, 88) + buffer.readf64(ElementB, 88))
 	return Buf
 end
 
 @native
 function FieldPrime.Sub(ElementA: buffer, ElementB: buffer, Storage: buffer?): buffer
 	local Buf = Storage or buffer.create(SIZE)
-	buffer.writef64(Buf, 0, buffer.readf64(ElementA, 0) - buffer.readf64(ElementB, 0))
-	buffer.writef64(Buf, 8, buffer.readf64(ElementA, 8) - buffer.readf64(ElementB, 8))
-	buffer.writef64(Buf, 16, buffer.readf64(ElementA, 16) - buffer.readf64(ElementB, 16))
-	buffer.writef64(Buf, 24, buffer.readf64(ElementA, 24) - buffer.readf64(ElementB, 24))
-	buffer.writef64(Buf, 32, buffer.readf64(ElementA, 32) - buffer.readf64(ElementB, 32))
-	buffer.writef64(Buf, 40, buffer.readf64(ElementA, 40) - buffer.readf64(ElementB, 40))
-	buffer.writef64(Buf, 48, buffer.readf64(ElementA, 48) - buffer.readf64(ElementB, 48))
-	buffer.writef64(Buf, 56, buffer.readf64(ElementA, 56) - buffer.readf64(ElementB, 56))
-	buffer.writef64(Buf, 64, buffer.readf64(ElementA, 64) - buffer.readf64(ElementB, 64))
-	buffer.writef64(Buf, 72, buffer.readf64(ElementA, 72) - buffer.readf64(ElementB, 72))
-	buffer.writef64(Buf, 80, buffer.readf64(ElementA, 80) - buffer.readf64(ElementB, 80))
-	buffer.writef64(Buf, 88, buffer.readf64(ElementA, 88) - buffer.readf64(ElementB, 88))
+	buffer.writef64(Buf, 0, buffer.readf64(ElementA, 0) - buffer.readf64(ElementB, 0)); buffer.writef64(Buf, 8, buffer.readf64(ElementA, 8) - buffer.readf64(ElementB, 8)); buffer.writef64(Buf, 16, buffer.readf64(ElementA, 16) - buffer.readf64(ElementB, 16)); buffer.writef64(Buf, 24, buffer.readf64(ElementA, 24) - buffer.readf64(ElementB, 24))
+	buffer.writef64(Buf, 32, buffer.readf64(ElementA, 32) - buffer.readf64(ElementB, 32)); buffer.writef64(Buf, 40, buffer.readf64(ElementA, 40) - buffer.readf64(ElementB, 40)); buffer.writef64(Buf, 48, buffer.readf64(ElementA, 48) - buffer.readf64(ElementB, 48)); buffer.writef64(Buf, 56, buffer.readf64(ElementA, 56) - buffer.readf64(ElementB, 56))
+	buffer.writef64(Buf, 64, buffer.readf64(ElementA, 64) - buffer.readf64(ElementB, 64)); buffer.writef64(Buf, 72, buffer.readf64(ElementA, 72) - buffer.readf64(ElementB, 72)); buffer.writef64(Buf, 80, buffer.readf64(ElementA, 80) - buffer.readf64(ElementB, 80)); buffer.writef64(Buf, 88, buffer.readf64(ElementA, 88) - buffer.readf64(ElementB, 88))
 	return Buf
 end
 
@@ -509,17 +482,9 @@ function FieldPrime.DecodeInto(EncodedBytes: buffer, Out: buffer): ()
 	local W11 = bit32.band(buffer.readu16(EncodedBytes, 30), 0x7FFF)
 
 	buffer.writef64(Out, 0, W00)
-	buffer.writef64(Out, 8, W01 * 2 ^ 24)
-	buffer.writef64(Out, 16, W02 * 2 ^ 48)
-	buffer.writef64(Out, 24, W03 * 2 ^ 64)
-	buffer.writef64(Out, 32, W04 * 2 ^ 88)
-	buffer.writef64(Out, 40, W05 * 2 ^ 112)
-	buffer.writef64(Out, 48, W06 * 2 ^ 128)
-	buffer.writef64(Out, 56, W07 * 2 ^ 152)
-	buffer.writef64(Out, 64, W08 * 2 ^ 176)
-	buffer.writef64(Out, 72, W09 * 2 ^ 192)
-	buffer.writef64(Out, 80, W10 * 2 ^ 216)
-	buffer.writef64(Out, 88, W11 * 2 ^ 240)
+	buffer.writef64(Out, 8, W01 * 2 ^ 24); buffer.writef64(Out, 16, W02 * 2 ^ 48); buffer.writef64(Out, 24, W03 * 2 ^ 64); buffer.writef64(Out, 32, W04 * 2 ^ 88)
+	buffer.writef64(Out, 40, W05 * 2 ^ 112); buffer.writef64(Out, 48, W06 * 2 ^ 128); buffer.writef64(Out, 56, W07 * 2 ^ 152); buffer.writef64(Out, 64, W08 * 2 ^ 176)
+	buffer.writef64(Out, 72, W09 * 2 ^ 192); buffer.writef64(Out, 80, W10 * 2 ^ 216); buffer.writef64(Out, 88, W11 * 2 ^ 240)
 	FieldPrime.Carry(Out, Out)
 end
 

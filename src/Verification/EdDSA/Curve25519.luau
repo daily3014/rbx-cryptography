@@ -145,36 +145,18 @@ function Curve25519.LadderUnitZ(DiffX: buffer, SecretKey: buffer, OutX: buffer, 
 		local R10, U10 = buffer.readf64(State, 184), buffer.readf64(State, 392); W = Swap * (U10 - R10); R10 += W; U10 -= W
 		local R11, U11 = buffer.readf64(State, 192), buffer.readf64(State, 400); W = Swap * (U11 - R11); R11 += W; U11 -= W
 
-		local A00, B00 = P00 + R00, P00 - R00
-		local A01, B01 = P01 + R01, P01 - R01
-		local A02, B02 = P02 + R02, P02 - R02
-		local A03, B03 = P03 + R03, P03 - R03
-		local A04, B04 = P04 + R04, P04 - R04
-		local A05, B05 = P05 + R05, P05 - R05
-		local A06, B06 = P06 + R06, P06 - R06
-		local A07, B07 = P07 + R07, P07 - R07
-		local A08, B08 = P08 + R08, P08 - R08
-		local A09, B09 = P09 + R09, P09 - R09
-		local A10, B10 = P10 + R10, P10 - R10
-		local A11, B11 = P11 + R11, P11 - R11
+		local A00, B00 = P00 + R00, P00 - R00; local A01, B01 = P01 + R01, P01 - R01; local A02, B02 = P02 + R02, P02 - R02; local A03, B03 = P03 + R03, P03 - R03
+		local A04, B04 = P04 + R04, P04 - R04; local A05, B05 = P05 + R05, P05 - R05; local A06, B06 = P06 + R06, P06 - R06; local A07, B07 = P07 + R07, P07 - R07
+		local A08, B08 = P08 + R08, P08 - R08; local A09, B09 = P09 + R09, P09 - R09; local A10, B10 = P10 + R10, P10 - R10; local A11, B11 = P11 + R11, P11 - R11
 
 		local AA00, AA01, AA02, AA03, AA04, AA05, AA06, AA07, AA08, AA09, AA10, AA11 = FieldSquare(A00, A01, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11)
 		if Swap < 0 then return end
 		local BB00, BB01, BB02, BB03, BB04, BB05, BB06, BB07, BB08, BB09, BB10, BB11 = FieldSquare(B00, B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11)
 		if Swap < 0 then return end
 
-		local C00, D00 = Q00 + U00, Q00 - U00
-		local C01, D01 = Q01 + U01, Q01 - U01
-		local C02, D02 = Q02 + U02, Q02 - U02
-		local C03, D03 = Q03 + U03, Q03 - U03
-		local C04, D04 = Q04 + U04, Q04 - U04
-		local C05, D05 = Q05 + U05, Q05 - U05
-		local C06, D06 = Q06 + U06, Q06 - U06
-		local C07, D07 = Q07 + U07, Q07 - U07
-		local C08, D08 = Q08 + U08, Q08 - U08
-		local C09, D09 = Q09 + U09, Q09 - U09
-		local C10, D10 = Q10 + U10, Q10 - U10
-		local C11, D11 = Q11 + U11, Q11 - U11
+		local C00, D00 = Q00 + U00, Q00 - U00; local C01, D01 = Q01 + U01, Q01 - U01; local C02, D02 = Q02 + U02, Q02 - U02; local C03, D03 = Q03 + U03, Q03 - U03
+		local C04, D04 = Q04 + U04, Q04 - U04; local C05, D05 = Q05 + U05, Q05 - U05; local C06, D06 = Q06 + U06, Q06 - U06; local C07, D07 = Q07 + U07, Q07 - U07
+		local C08, D08 = Q08 + U08, Q08 - U08; local C09, D09 = Q09 + U09, Q09 - U09; local C10, D10 = Q10 + U10, Q10 - U10; local C11, D11 = Q11 + U11, Q11 - U11
 
 		D00, D01, D02, D03, D04, D05, D06, D07, D08, D09, D10, D11 = FieldMul(D00, D01, D02, D03, D04, D05, D06, D07, D08, D09, D10, D11, A00, A01, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11)
 		if Swap < 0 then return end
