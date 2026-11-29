@@ -37,6 +37,13 @@ local MERGE_CV_SCRATCH: buffer = buffer.create(CV_SIZE)
 local PADDED_SCRATCH: buffer = buffer.create(BLOCK_SIZE)
 local OUTPUT_BLOCK_SCRATCH: buffer = buffer.create(EXTENDED_CV_SIZE)
 
+local function CopyCv(Target: buffer, TargetOffset: number, Source: buffer, SourceOffset: number): ()
+	buffer.writef64(Target, TargetOffset, buffer.readf64(Source, SourceOffset))
+	buffer.writef64(Target, TargetOffset + 8, buffer.readf64(Source, SourceOffset + 8))
+	buffer.writef64(Target, TargetOffset + 16, buffer.readf64(Source, SourceOffset + 16))
+	buffer.writef64(Target, TargetOffset + 24, buffer.readf64(Source, SourceOffset + 24))
+end
+
 @native
 local function CompressBlocks(
 	Cv: buffer,
@@ -463,22 +470,22 @@ local function ProcessChunks(
 		BlockOffset += 2 * CHUNK_SIZE
 		StateCounter += 2
 
-		buffer.copy(MergeBlock, 0, StateCv, 0, CV_SIZE)
-		buffer.copy(MergeBlock, CV_SIZE, StateCvB, 0, CV_SIZE)
+		CopyCv(MergeBlock, 0, StateCv, 0)
+		CopyCv(MergeBlock, CV_SIZE, StateCvB, 0)
 		CompressBlocks(InitialHashVector, MergeBlock, 0, 0, BLOCK_SIZE, FlagsParent, 1, MergeCv)
 
 		local CurrentCv = MergeCv
 		local MergeAmount = StateCounter / 2
 		while MergeAmount % 2 == 0 do
 			StackSize -= 1
-			buffer.copy(MergeBlock, 0, StateCvs, StackSize * CV_SIZE, CV_SIZE)
-			buffer.copy(MergeBlock, CV_SIZE, CurrentCv, 0, CV_SIZE)
+			CopyCv(MergeBlock, 0, StateCvs, StackSize * CV_SIZE)
+			CopyCv(MergeBlock, CV_SIZE, CurrentCv, 0)
 			CompressBlocks(InitialHashVector, MergeBlock, 0, 0, BLOCK_SIZE, FlagsParent, 1, MergeCv)
 			CurrentCv = MergeCv
 			MergeAmount /= 2
 		end
 
-		buffer.copy(StateCvs, StackSize * CV_SIZE, CurrentCv, 0, CV_SIZE)
+		CopyCv(StateCvs, StackSize * CV_SIZE, CurrentCv, 0)
 		StackSize += 1
 	end
 
@@ -492,14 +499,14 @@ local function ProcessChunks(
 		local MergeAmount = StateCounter
 		while MergeAmount % 2 == 0 do
 			StackSize -= 1
-			buffer.copy(MergeBlock, 0, StateCvs, StackSize * CV_SIZE, CV_SIZE)
-			buffer.copy(MergeBlock, CV_SIZE, CurrentCv, 0, CV_SIZE)
+			CopyCv(MergeBlock, 0, StateCvs, StackSize * CV_SIZE)
+			CopyCv(MergeBlock, CV_SIZE, CurrentCv, 0)
 			CompressBlocks(InitialHashVector, MergeBlock, 0, 0, BLOCK_SIZE, FlagsParent, 1, MergeCv)
 			CurrentCv = MergeCv
 			MergeAmount /= 2
 		end
 
-		buffer.copy(StateCvs, StackSize * CV_SIZE, CurrentCv, 0, CV_SIZE)
+		CopyCv(StateCvs, StackSize * CV_SIZE, CurrentCv, 0)
 		StackSize += 1
 	end
 
@@ -599,14 +606,14 @@ local function ProcessMessage(InitialHashVector: buffer, Flags: number, Message:
 		local ChunkCv = if StateStartFlag == CHUNK_START then InitialHashVector else StateCv
 		CompressBlocks(ChunkCv, LastBlock, LastOffset, StateCounter, LastLength, Flags + StateStartFlag + CHUNK_END, 1, MergeCv)
 		for Index = StackSize, 2, -1 do
-			buffer.copy(MergeBlock, 0, StateCvs, (Index - 1) * CV_SIZE, CV_SIZE)
-			buffer.copy(MergeBlock, CV_SIZE, MergeCv, 0, CV_SIZE)
+			CopyCv(MergeBlock, 0, StateCvs, (Index - 1) * CV_SIZE)
+			CopyCv(MergeBlock, CV_SIZE, MergeCv, 0)
 			CompressBlocks(InitialHashVector, MergeBlock, 0, 0, BLOCK_SIZE, FlagsParent, 1, MergeCv)
 		end
 
 		local OutputBlock = OUTPUT_BLOCK_SCRATCH
-		buffer.copy(OutputBlock, 0, StateCvs, 0, CV_SIZE)
-		buffer.copy(OutputBlock, CV_SIZE, MergeCv, 0, CV_SIZE)
+		CopyCv(OutputBlock, 0, StateCvs, 0)
+		CopyCv(OutputBlock, CV_SIZE, MergeCv, 0)
 		return EmitOutput(InitialHashVector, OutputBlock, 0, BLOCK_SIZE, Flags + ROOT_FLAG + PARENT_FLAG, Length)
 	end
 
