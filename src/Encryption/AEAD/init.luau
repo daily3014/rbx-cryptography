@@ -5,7 +5,6 @@
 		Key: 32 bytes
 		Nonce: 12 bytes (24 with XChaCha20)
 		Tag: 16 bytes
-		Rounds: even positive integer (default: 20)
 
 	Return type: buffer, buffer (ciphertext, tag)
 	Example usage:
@@ -14,8 +13,8 @@
 		local Nonce = buffer.fromstring(string.rep("n", 12))
 		local AAD = buffer.fromstring("additional data")
 
-		local Ciphertext, Tag = AEAD.Encrypt(Plaintext, Key, Nonce, AAD, Rounds, UseXChaCha20)
-		local DecryptedText = AEAD.Decrypt(Ciphertext, Key, Nonce, Tag, AAD, Rounds, UseXChaCha20)
+		local Ciphertext, Tag = AEAD.Encrypt(Plaintext, Key, Nonce, AAD, UseXChaCha20)
+		local DecryptedText = AEAD.Decrypt(Ciphertext, Key, Nonce, Tag, AAD, UseXChaCha20)
 --]=]
 
 --!strict
@@ -35,6 +34,21 @@ local POLY1305_TAG_SIZE = 16
 
 local EMPTY = buffer.create(0)
 
+local function ValidateBuffer(Name: string, Value: unknown, Length: number?): ()
+	if Value == nil then
+		error(`{Name} cannot be nil`, 3)
+	end
+
+	if typeof(Value) ~= "buffer" then
+		error(`{Name} must be a buffer, got {typeof(Value)}`, 3)
+	end
+
+	local ValueLength = buffer.len(Value)
+	if Length ~= nil and ValueLength ~= Length then
+		error(`{Name} must be exactly {Length} bytes long, got {ValueLength} bytes`, 3)
+	end
+end
+
 local AEAD = {
 	ChaCha20 = ChaCha.ChaCha20,
 	XChaCha20 = ChaCha.XChaCha20,
@@ -44,107 +58,24 @@ local AEAD = {
 	},
 }
 
-function AEAD.Encrypt(Message: buffer, Key: buffer, Nonce: buffer, AdditionalAuthData: buffer?, Rounds: number?, UseXChaCha20: boolean?): (buffer, buffer)
-	if Message == nil then
-		error("Message cannot be nil", 2)
+function AEAD.Encrypt(Message: buffer, Key: buffer, Nonce: buffer, AdditionalAuthData: buffer?, UseXChaCha20: boolean?): (buffer, buffer)
+	ValidateBuffer("Message", Message)
+	ValidateBuffer("Key", Key, CHACHA20_KEY_SIZE)
+	local XChaCha = UseXChaCha20 == true
+	ValidateBuffer("Nonce", Nonce, if XChaCha then XCHACHA20_NONCE_SIZE else CHACHA20_NONCE_SIZE)
+	if AdditionalAuthData ~= nil and typeof(AdditionalAuthData) ~= "buffer" then
+		error(`AdditionalAuthData must be a buffer, got {typeof(AdditionalAuthData)}`, 2)
 	end
 
-	if typeof(Message) ~= "buffer" then
-		error(`Message must be a buffer, got {typeof(Message)}`, 2)
-	end
-
-	if Key == nil then
-		error("Key cannot be nil", 2)
-	end
-
-	if typeof(Key) ~= "buffer" then
-		error(`Key must be a buffer, got {typeof(Key)}`, 2)
-	end
-
-	local KeyLength: number = buffer.len(Key)
-	if KeyLength ~= CHACHA20_KEY_SIZE then
-		error(`Key must be exactly {CHACHA20_KEY_SIZE} bytes long, got {KeyLength} bytes`, 2)
-	end
-
-	if Nonce == nil then
-		error("Nonce cannot be nil", 2)
-	end
-
-	if typeof(Nonce) ~= "buffer" then
-		error(`Nonce must be a buffer, got {typeof(Nonce)}`, 2)
-	end
-
-	if UseXChaCha20 ~= nil and typeof(UseXChaCha20) ~= "boolean" then
-		error(`UseXChaCha20 must be a boolean, got {typeof(UseXChaCha20)}`, 2)
-	end
-
-	local NonceLength: number = buffer.len(Nonce)
-	local RequiredNonceLength = if UseXChaCha20 then XCHACHA20_NONCE_SIZE else CHACHA20_NONCE_SIZE
-	if NonceLength ~= RequiredNonceLength then
-		error(`Nonce must be exactly {RequiredNonceLength} bytes long, got {NonceLength} bytes`, 2)
-	end
-
-	if AdditionalAuthData ~= nil then
-		if typeof(AdditionalAuthData) ~= "buffer" then
-			error(`AdditionalAuthData must be a buffer, got {typeof(AdditionalAuthData)}`, 2)
-		end
-	end
-
-	if Rounds ~= nil then
-		if typeof(Rounds) ~= "number" then
-			error(`Rounds must be a number, got {typeof(Rounds)}`, 2)
-		end
-
-		if Rounds <= 0 then
-			error(`Rounds must be positive, got {Rounds}`, 2)
-		end
-
-		if Rounds % 2 ~= 0 then
-			error(`Rounds must be even, got {Rounds}`, 2)
-		end
-	end
-
-	local BlockRounds = Rounds or 20
-	local AAD = AdditionalAuthData or EMPTY
-
-	local State, AuthenticationKey = AeadKeySetup(Key, Nonce, BlockRounds, UseXChaCha20)
-	local Ciphertext = AeadCrypt(State, Message, BlockRounds)
-	local Tag = AeadTag(AuthenticationKey, AAD, Ciphertext)
+	local State, AuthenticationKey = AeadKeySetup(Key, Nonce, XChaCha)
+	local Ciphertext = AeadCrypt(State, Message)
+	local Tag = AeadTag(AuthenticationKey, AdditionalAuthData or EMPTY, Ciphertext)
 
 	return Ciphertext, Tag
 end
 
-function AEAD.Decrypt(Ciphertext: buffer, Key: buffer, Nonce: buffer, Tag: buffer, AdditionalAuthData: buffer?, Rounds: number?, UseXChaCha20: boolean?): buffer?
-	if Key == nil then
-		error("Key cannot be nil", 2)
-	end
-
-	if typeof(Key) ~= "buffer" then
-		error(`Key must be a buffer, got {typeof(Key)}`, 2)
-	end
-
-	local KeyLength: number = buffer.len(Key)
-	if KeyLength ~= CHACHA20_KEY_SIZE then
-		error(`Key must be exactly {CHACHA20_KEY_SIZE} bytes long, got {KeyLength} bytes`, 2)
-	end
-
-	if UseXChaCha20 ~= nil and typeof(UseXChaCha20) ~= "boolean" then
-		error(`UseXChaCha20 must be a boolean, got {typeof(UseXChaCha20)}`, 2)
-	end
-
-	if Rounds ~= nil then
-		if typeof(Rounds) ~= "number" then
-			error(`Rounds must be a number, got {typeof(Rounds)}`, 2)
-		end
-
-		if Rounds <= 0 then
-			error(`Rounds must be positive, got {Rounds}`, 2)
-		end
-
-		if Rounds % 2 ~= 0 then
-			error(`Rounds must be even, got {Rounds}`, 2)
-		end
-	end
+function AEAD.Decrypt(Ciphertext: buffer, Key: buffer, Nonce: buffer, Tag: buffer, AdditionalAuthData: buffer?, UseXChaCha20: boolean?): buffer?
+	ValidateBuffer("Key", Key, CHACHA20_KEY_SIZE)
 
 	if typeof(Ciphertext) ~= "buffer" or typeof(Nonce) ~= "buffer" or typeof(Tag) ~= "buffer" then
 		return nil
@@ -154,20 +85,18 @@ function AEAD.Decrypt(Ciphertext: buffer, Key: buffer, Nonce: buffer, Tag: buffe
 		return nil
 	end
 
-	local RequiredNonceLength = if UseXChaCha20 then XCHACHA20_NONCE_SIZE else CHACHA20_NONCE_SIZE
+	local XChaCha = UseXChaCha20 == true
+	local RequiredNonceLength = if XChaCha then XCHACHA20_NONCE_SIZE else CHACHA20_NONCE_SIZE
 	if buffer.len(Nonce) ~= RequiredNonceLength or buffer.len(Tag) ~= POLY1305_TAG_SIZE then
 		return nil
 	end
 
-	local BlockRounds = Rounds or 20
-	local AAD = AdditionalAuthData or EMPTY
-
-	local State, AuthenticationKey = AeadKeySetup(Key, Nonce, BlockRounds, UseXChaCha20)
-	if not AeadVerify(AuthenticationKey, AAD, Ciphertext, Tag) then
+	local State, AuthenticationKey = AeadKeySetup(Key, Nonce, XChaCha)
+	if not AeadVerify(AuthenticationKey, AdditionalAuthData or EMPTY, Ciphertext, Tag) then
 		return nil
 	end
 
-	return AeadCrypt(State, Ciphertext, BlockRounds)
+	return AeadCrypt(State, Ciphertext)
 end
 
 return AEAD

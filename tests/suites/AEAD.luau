@@ -84,7 +84,7 @@ local function RunAeadTests(Data: AeadData, IsXChaCha: boolean)
 					if ExpectedResult == "valid" then
 						local Ct, Tag
 						if IsXChaCha then
-							Ct, Tag = AEAD.Encrypt(Msg, Key, Iv, Aad, 20, true)
+							Ct, Tag = AEAD.Encrypt(Msg, Key, Iv, Aad, true)
 						else
 							Ct, Tag = AEAD.Encrypt(Msg, Key, Iv, Aad)
 						end
@@ -94,7 +94,7 @@ local function RunAeadTests(Data: AeadData, IsXChaCha: boolean)
 
 						local Plaintext
 						if IsXChaCha then
-							Plaintext = AEAD.Decrypt(Ct, Key, Iv, Tag, Aad, 20, true)
+							Plaintext = AEAD.Decrypt(Ct, Key, Iv, Tag, Aad, true)
 						else
 							Plaintext = AEAD.Decrypt(Ct, Key, Iv, Tag, Aad)
 						end
@@ -106,7 +106,7 @@ local function RunAeadTests(Data: AeadData, IsXChaCha: boolean)
 					elseif ExpectedResult == "invalid" then
 						local Ok, Plaintext
 						if IsXChaCha then
-							Ok, Plaintext = pcall(AEAD.Decrypt, ExpectedCt, Key, Iv, ExpectedTag, Aad, 20, true)
+							Ok, Plaintext = pcall(AEAD.Decrypt, ExpectedCt, Key, Iv, ExpectedTag, Aad, true)
 						else
 							Ok, Plaintext = pcall(AEAD.Decrypt, ExpectedCt, Key, Iv, ExpectedTag, Aad, nil, nil)
 						end

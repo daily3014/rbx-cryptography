@@ -71,7 +71,7 @@ local function RunChaChaTests(Data: ChaChaData, IsXChaCha: boolean)
 
 					if Group.type == "HChaCha20" then
 						local Nonce = FromHex(Test.nonce :: string)
-						local Subkey = AEAD.Internal.HChaCha20(Key, Nonce, 20)
+						local Subkey = AEAD.Internal.HChaCha20(Key, Nonce)
 						Testing.Expect(ToHex(Subkey)).ToBe(Test.subkey :: string)
 						return
 					end
@@ -81,7 +81,7 @@ local function RunChaChaTests(Data: ChaChaData, IsXChaCha: boolean)
 					local ExpectedCt = Test.ct :: string
 
 					local Crypt = if IsXChaCha then AEAD.XChaCha20 else AEAD.ChaCha20
-					local Success, Ct = pcall(Crypt, Msg, Key, Iv, Test.counter :: number, 20)
+					local Success, Ct = pcall(Crypt, Msg, Key, Iv, Test.counter :: number)
 					if not Success then
 						Testing.Expect(Test.result).ToBe("acceptable")
 						return
