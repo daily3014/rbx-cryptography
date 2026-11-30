@@ -2,14 +2,13 @@
 	BLAKE3 Tadashi Test Suite
 
 	Test Vector Source:
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/blake3_test.json
+		tests/tadashi/blake3_test.luau
 --]=]
 
 --!strict
 --!optimize 2
 --!native
 
-local Bridge = require("../Bridge")
 local Testing = require("../")
 
 local Blake3 = require("../../src/Hashing/Blake3")
@@ -40,10 +39,10 @@ type Blake3Data = {
 	testGroups: { Blake3Group },
 }
 
-local BLAKE3_URL = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/blake3_test.json"
+local BLAKE3_VECTORS = require("../tadashi/blake3_test") :: any
 
 Testing.Describe("BLAKE3 Tadashi Tests", function()
-	local Data = Bridge.JSONDecode(Bridge.Get(BLAKE3_URL)) :: Blake3Data
+	local Data: Blake3Data = BLAKE3_VECTORS
 
 	for GroupIndex, Group in ipairs(Data.testGroups) do
 		Testing.Describe(`Group_{GroupIndex}: {Data.algorithm}`, function()

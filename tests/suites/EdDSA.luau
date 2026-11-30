@@ -2,14 +2,13 @@
 	Ed25519 Tadashi Test Suite
 
 	Test Vector Source:
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/ed25519_test.json
+		tests/tadashi/ed25519_test.luau
 --]=]
 
 --!strict
 --!optimize 2
 --!native
 
-local Bridge = require("../Bridge")
 local Testing = require("../")
 
 local EDDSA = require("../../src/Verification/EdDSA")
@@ -40,10 +39,10 @@ type Ed25519Data = {
 	testGroups: { Ed25519Group },
 }
 
-local ED25519_URL = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/ed25519_test.json"
+local ED25519_VECTORS = require("../tadashi/ed25519_test") :: any
 
 Testing.Describe("Ed25519 Tadashi Tests", function()
-	local Data = Bridge.JSONDecode(Bridge.Get(ED25519_URL)) :: Ed25519Data
+	local Data: Ed25519Data = ED25519_VECTORS
 
 	for GroupIndex, Group in ipairs(Data.testGroups) do
 		Testing.Describe(`Group_{GroupIndex}: {Data.algorithm}`, function()

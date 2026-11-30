@@ -2,14 +2,13 @@
 	SHA-256 Tadashi Test Suite
 
 	Test Vector Source:
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/sha256_test.json
+		tests/tadashi/sha256_test.luau
 --]=]
 
 --!strict
 --!optimize 2
 --!native
 
-local Bridge = require("../Bridge")
 local Testing = require("../")
 
 local SHA256 = require("../../src/Hashing/SHA2/SHA256").SHA256
@@ -39,10 +38,10 @@ type HashData = {
 	testGroups: { HashGroup },
 }
 
-local SHA256_URL = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/sha256_test.json"
+local SHA256_VECTORS = require("../tadashi/sha256_test") :: any
 
 Testing.Describe("SHA-256 Tadashi Tests", function()
-	local Data = Bridge.JSONDecode(Bridge.Get(SHA256_URL)) :: HashData
+	local Data: HashData = SHA256_VECTORS
 
 	for GroupIndex, Group in ipairs(Data.testGroups) do
 		Testing.Describe(`Group_{GroupIndex}: {Data.algorithm} ({Group.digestSize}-bit digest)`, function()

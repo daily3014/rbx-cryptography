@@ -2,15 +2,14 @@
 	ChaCha20-Poly1305 & XChaCha20-Poly1305 Tadashi Test Suite
 
 	Test Vector Sources:
-		ChaCha20:  https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/chacha20_poly1305_test.json
-		XChaCha20: https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/xchacha20_poly1305_test.json
+		ChaCha20:  tests/tadashi/chacha20_poly1305_test.luau
+		XChaCha20: tests/tadashi/xchacha20_poly1305_test.luau
 --]=]
 
 --!strict
 --!optimize 2
 --!native
 
-local Bridge = require("../Bridge")
 local Testing = require("../")
 
 local AEAD = require("../../src/Encryption/AEAD")
@@ -46,15 +45,8 @@ type AeadData = {
 	testGroups: { AeadGroup },
 }
 
-local CHACHA20_URL =
-	"https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/chacha20_poly1305_test.json"
-local XCHACHA20_URL =
-	"https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/xchacha20_poly1305_test.json"
-
-local function FetchTestVectors(Url: string): AeadData
-	local Response = Bridge.Get(Url)
-	return Bridge.JSONDecode(Response) :: AeadData
-end
+local CHACHA20_VECTORS = require("../tadashi/chacha20_poly1305_test") :: any
+local XCHACHA20_VECTORS = require("../tadashi/xchacha20_poly1305_test") :: any
 
 local function RunAeadTests(Data: AeadData, IsXChaCha: boolean)
 	for GroupIndex, Group in ipairs(Data.testGroups) do
@@ -125,12 +117,12 @@ local function RunAeadTests(Data: AeadData, IsXChaCha: boolean)
 end
 
 Testing.Describe("ChaCha20-Poly1305 Tadashi Tests", function()
-	local Data = FetchTestVectors(CHACHA20_URL)
+	local Data = CHACHA20_VECTORS
 	RunAeadTests(Data, false)
 end)
 
 Testing.Describe("XChaCha20-Poly1305 Tadashi Tests", function()
-	local Data = FetchTestVectors(XCHACHA20_URL)
+	local Data = XCHACHA20_VECTORS
 	RunAeadTests(Data, true)
 end)
 

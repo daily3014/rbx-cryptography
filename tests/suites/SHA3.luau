@@ -5,19 +5,18 @@
 	extendable-output functions, all per FIPS 202.
 
 	Test Vector Sources:
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/sha3_224_test.json
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/sha3_256_test.json
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/sha3_384_test.json
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/sha3_512_test.json
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/shake128_test.json
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/shake256_test.json
+		tests/tadashi/sha3_224_test.luau
+		tests/tadashi/sha3_256_test.luau
+		tests/tadashi/sha3_384_test.luau
+		tests/tadashi/sha3_512_test.luau
+		tests/tadashi/shake128_test.luau
+		tests/tadashi/shake256_test.luau
 --]=]
 
 --!strict
 --!optimize 2
 --!native
 
-local Bridge = require("../Bridge")
 local Testing = require("../")
 
 local SHA3 = require("../../src/Hashing/SHA3")
@@ -47,46 +46,41 @@ type DigestData = {
 	testGroups: { DigestGroup },
 }
 
-local SHA3_URLS = {
+local SHA3_VECTORS = {
 	{
 		Name = "SHA3-224",
-		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/sha3_224_test.json",
+		Vectors = require("../tadashi/sha3_224_test") :: any,
 		Fn = SHA3.SHA3_224,
 	},
 	{
 		Name = "SHA3-256",
-		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/sha3_256_test.json",
+		Vectors = require("../tadashi/sha3_256_test") :: any,
 		Fn = SHA3.SHA3_256,
 	},
 	{
 		Name = "SHA3-384",
-		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/sha3_384_test.json",
+		Vectors = require("../tadashi/sha3_384_test") :: any,
 		Fn = SHA3.SHA3_384,
 	},
 	{
 		Name = "SHA3-512",
-		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/sha3_512_test.json",
+		Vectors = require("../tadashi/sha3_512_test") :: any,
 		Fn = SHA3.SHA3_512,
 	},
 }
 
-local SHAKE_URLS = {
+local SHAKE_VECTORS = {
 	{
 		Name = "SHAKE128",
-		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/shake128_test.json",
+		Vectors = require("../tadashi/shake128_test") :: any,
 		Fn = SHA3.SHAKE128,
 	},
 	{
 		Name = "SHAKE256",
-		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/shake256_test.json",
+		Vectors = require("../tadashi/shake256_test") :: any,
 		Fn = SHA3.SHAKE256,
 	},
 }
-
-local function FetchTestVectors(Url: string): DigestData
-	local Response = Bridge.Get(Url)
-	return Bridge.JSONDecode(Response) :: DigestData
-end
 
 local function RunSha3Tests(Data: DigestData, HashFn: (buffer) -> (string, buffer))
 	for GroupIndex, Group in ipairs(Data.testGroups) do
@@ -132,15 +126,15 @@ local function RunShakeTests(Data: DigestData, ShakeFn: (buffer, number) -> (str
 	end
 end
 
-for _, Entry in ipairs(SHA3_URLS) do
+for _, Entry in ipairs(SHA3_VECTORS) do
 	Testing.Describe(`{Entry.Name} Tadashi Tests`, function()
-		RunSha3Tests(FetchTestVectors(Entry.Url), Entry.Fn)
+		RunSha3Tests(Entry.Vectors, Entry.Fn)
 	end)
 end
 
-for _, Entry in ipairs(SHAKE_URLS) do
+for _, Entry in ipairs(SHAKE_VECTORS) do
 	Testing.Describe(`{Entry.Name} Tadashi Tests`, function()
-		RunShakeTests(FetchTestVectors(Entry.Url), Entry.Fn)
+		RunShakeTests(Entry.Vectors, Entry.Fn)
 	end)
 end
 

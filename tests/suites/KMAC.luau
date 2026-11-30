@@ -2,15 +2,14 @@
 	KMAC Tadashi Test Suite
 
 	Test Vector Sources:
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/kmac128_test.json
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/kmac256_test.json
+		tests/tadashi/kmac128_test.luau
+		tests/tadashi/kmac256_test.luau
 --]=]
 
 --!strict
 --!optimize 2
 --!native
 
-local Bridge = require("../Bridge")
 local Testing = require("../")
 
 local KMAC = require("../../src/Hashing/KMAC")
@@ -44,20 +43,15 @@ type KmacData = {
 local KMAC_VARIANTS = {
 	{
 		Name = "KMAC128",
-		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/kmac128_test.json",
+		Vectors = require("../tadashi/kmac128_test") :: any,
 		Fn = KMAC.KMAC128,
 	},
 	{
 		Name = "KMAC256",
-		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/kmac256_test.json",
+		Vectors = require("../tadashi/kmac256_test") :: any,
 		Fn = KMAC.KMAC256,
 	},
 }
-
-local function FetchTestVectors(Url: string): KmacData
-	local Response = Bridge.Get(Url)
-	return Bridge.JSONDecode(Response) :: KmacData
-end
 
 local function RunKmacTests(Data: KmacData, KmacFn: any)
 	for GroupIndex, Group in ipairs(Data.testGroups) do
@@ -86,7 +80,7 @@ end
 
 for _, Variant in ipairs(KMAC_VARIANTS) do
 	Testing.Describe(`{Variant.Name} Tadashi Tests`, function()
-		RunKmacTests(FetchTestVectors(Variant.Url), Variant.Fn)
+		RunKmacTests(Variant.Vectors, Variant.Fn)
 	end)
 end
 

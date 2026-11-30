@@ -2,14 +2,13 @@
 	MD5 Tadashi Test Suite
 
 	Test Vector Source:
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/md5_test.json
+		tests/tadashi/md5_test.luau
 --]=]
 
 --!strict
 --!optimize 2
 --!native
 
-local Bridge = require("../Bridge")
 local Testing = require("../")
 
 local MD5 = require("../../src/Hashing/MD5")
@@ -38,10 +37,10 @@ type HashData = {
 	testGroups: { HashGroup },
 }
 
-local MD5_URL = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/md5_test.json"
+local MD5_VECTORS = require("../tadashi/md5_test") :: any
 
 Testing.Describe("MD5 Tadashi Tests", function()
-	local Data = Bridge.JSONDecode(Bridge.Get(MD5_URL)) :: HashData
+	local Data: HashData = MD5_VECTORS
 
 	for GroupIndex, Group in ipairs(Data.testGroups) do
 		Testing.Describe(`Group_{GroupIndex}: {Data.algorithm} ({Group.digestSize}-bit digest)`, function()

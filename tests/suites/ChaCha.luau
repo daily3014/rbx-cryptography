@@ -5,15 +5,14 @@
 	tests/AEAD.luau. This file covers the raw stream ciphers.
 
 	Test Vector Sources:
-		ChaCha20:  https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/chacha20_test.json
-		XChaCha20: https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/xchacha20_test.json
+		ChaCha20:  tests/tadashi/chacha20_test.luau
+		XChaCha20: tests/tadashi/xchacha20_test.luau
 --]=]
 
 --!strict
 --!optimize 2
 --!native
 
-local Bridge = require("../Bridge")
 local Testing = require("../")
 
 local AEAD = require("../../src/Encryption/AEAD")
@@ -46,14 +45,8 @@ type ChaChaData = {
 	testGroups: { ChaChaGroup },
 }
 
-local CHACHA20_URL = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/chacha20_test.json"
-local XCHACHA20_URL =
-	"https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/xchacha20_test.json"
-
-local function FetchTestVectors(Url: string): ChaChaData
-	local Response = Bridge.Get(Url)
-	return Bridge.JSONDecode(Response) :: ChaChaData
-end
+local CHACHA20_VECTORS = require("../tadashi/chacha20_test") :: any
+local XCHACHA20_VECTORS = require("../tadashi/xchacha20_test") :: any
 
 local function RunChaChaTests(Data: ChaChaData, IsXChaCha: boolean)
 	for GroupIndex, Group in ipairs(Data.testGroups) do
@@ -96,12 +89,12 @@ local function RunChaChaTests(Data: ChaChaData, IsXChaCha: boolean)
 end
 
 Testing.Describe("ChaCha20 Tadashi Tests", function()
-	local Data = FetchTestVectors(CHACHA20_URL)
+	local Data = CHACHA20_VECTORS
 	RunChaChaTests(Data, false)
 end)
 
 Testing.Describe("XChaCha20 Tadashi Tests", function()
-	local Data = FetchTestVectors(XCHACHA20_URL)
+	local Data = XCHACHA20_VECTORS
 	RunChaChaTests(Data, true)
 end)
 

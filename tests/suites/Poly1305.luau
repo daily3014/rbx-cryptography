@@ -2,14 +2,13 @@
 	Poly1305 Tadashi Test Suite
 
 	Test Vector Source:
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/poly1305_test.json
+		tests/tadashi/poly1305_test.luau
 --]=]
 
 --!strict
 --!optimize 2
 --!native
 
-local Bridge = require("../Bridge")
 local Testing = require("../")
 
 local Poly1305 = require("../../src/Encryption/AEAD/Poly1305").Tag
@@ -40,10 +39,10 @@ type PolyData = {
 	testGroups: { PolyGroup },
 }
 
-local POLY1305_URL = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/poly1305_test.json"
+local POLY1305_VECTORS = require("../tadashi/poly1305_test") :: any
 
 Testing.Describe("Poly1305 Tadashi Tests", function()
-	local Data = Bridge.JSONDecode(Bridge.Get(POLY1305_URL)) :: PolyData
+	local Data: PolyData = POLY1305_VECTORS
 
 	for GroupIndex, Group in ipairs(Data.testGroups) do
 		Testing.Describe(`Group_{GroupIndex}: {Data.algorithm}`, function()

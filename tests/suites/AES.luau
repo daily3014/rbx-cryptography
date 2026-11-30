@@ -2,7 +2,7 @@
 	AES-GCM Tadashi Test Suite
 
 	Test Vector Source:
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/aes_gcm_test.json
+		tests/tadashi/aes_gcm_test.luau
 
 	Covers AES-128/192/256 GCM with 96-bit IVs plus the non-96-bit IV path
 	(64-bit, 128-bit, 480-bit), which forces the J0 = GHASH(IV) derivation.
@@ -12,7 +12,6 @@
 --!optimize 2
 --!native
 
-local Bridge = require("../Bridge")
 local Testing = require("../")
 
 local AES = require("../../src/Encryption/AES")
@@ -47,10 +46,10 @@ type AesData = {
 	testGroups: { AesGroup },
 }
 
-local AES_GCM_URL = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/aes_gcm_test.json"
+local AES_GCM_VECTORS = require("../tadashi/aes_gcm_test") :: any
 
 Testing.Describe("AES-GCM Tadashi Tests", function()
-	local Data = Bridge.JSONDecode(Bridge.Get(AES_GCM_URL)) :: AesData
+	local Data: AesData = AES_GCM_VECTORS
 
 	for GroupIndex, Group in ipairs(Data.testGroups) do
 		local KeySize = Group.keySize

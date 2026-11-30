@@ -2,15 +2,14 @@
 	HKDF Tadashi Test Suite
 
 	Test Vector Sources:
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/hkdf_sha256_test.json
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/hkdf_sha512_test.json
+		tests/tadashi/hkdf_sha256_test.luau
+		tests/tadashi/hkdf_sha512_test.luau
 --]=]
 
 --!strict
 --!optimize 2
 --!native
 
-local Bridge = require("../Bridge")
 local Testing = require("../")
 
 local HKDF = require("../../src/Hashing/HKDF")
@@ -47,24 +46,19 @@ type HkdfData = {
 local HKDF_VARIANTS = {
 	{
 		Name = "HKDF-SHA256",
-		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/hkdf_sha256_test.json",
+		Vectors = require("../tadashi/hkdf_sha256_test") :: any,
 		HashFn = SHA2.SHA256,
 		BlockSize = 64,
 		HashLen = 32,
 	},
 	{
 		Name = "HKDF-SHA512",
-		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/hkdf_sha512_test.json",
+		Vectors = require("../tadashi/hkdf_sha512_test") :: any,
 		HashFn = SHA2.SHA512,
 		BlockSize = 128,
 		HashLen = 64,
 	},
 }
-
-local function FetchTestVectors(Url: string): HkdfData
-	local Response = Bridge.Get(Url)
-	return Bridge.JSONDecode(Response) :: HkdfData
-end
 
 local function RunHkdfTests(Data: HkdfData, HashFn: any, BlockSize: number, HashLen: number)
 	for GroupIndex, Group in ipairs(Data.testGroups) do
@@ -100,7 +94,7 @@ end
 
 for _, Variant in ipairs(HKDF_VARIANTS) do
 	Testing.Describe(`{Variant.Name} Tadashi Tests`, function()
-		RunHkdfTests(FetchTestVectors(Variant.Url), Variant.HashFn, Variant.BlockSize, Variant.HashLen)
+		RunHkdfTests(Variant.Vectors, Variant.HashFn, Variant.BlockSize, Variant.HashLen)
 	end)
 end
 

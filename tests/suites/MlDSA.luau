@@ -2,9 +2,9 @@
 	ML-DSA Tadashi Test Suite
 
 	Test Vector Sources:
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/mldsa_44_test.json
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/mldsa_65_test.json
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/mldsa_87_test.json
+		tests/tadashi/mldsa_44_test.luau
+		tests/tadashi/mldsa_65_test.luau
+		tests/tadashi/mldsa_87_test.luau
 
 	Each file has three test groups: MlDsaKeyGen, MlDsaSign, MlDsaVerify. All
 	Sign tests use rnd = 0^32 for FIPS-204 deterministic mode (matches both
@@ -15,7 +15,6 @@
 --!optimize 2
 --!native
 
-local Bridge = require("../Bridge")
 local Testing = require("../")
 
 local MlDsa = require("../../src/Verification/MlDSA")
@@ -53,25 +52,20 @@ type MlDsaData = {
 local MLDSA_VARIANTS = {
 	{
 		Name = "ML-DSA-44",
-		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/mldsa_44_test.json",
+		Vectors = require("../tadashi/mldsa_44_test") :: any,
 		Params = MlDsa.ML_DSA_44,
 	},
 	{
 		Name = "ML-DSA-65",
-		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/mldsa_65_test.json",
+		Vectors = require("../tadashi/mldsa_65_test") :: any,
 		Params = MlDsa.ML_DSA_65,
 	},
 	{
 		Name = "ML-DSA-87",
-		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/mldsa_87_test.json",
+		Vectors = require("../tadashi/mldsa_87_test") :: any,
 		Params = MlDsa.ML_DSA_87,
 	},
 }
-
-local function FetchTestVectors(Url: string): MlDsaData
-	local Response = Bridge.Get(Url)
-	return Bridge.JSONDecode(Response) :: MlDsaData
-end
 
 local function Sha3_256Hex(Data: buffer): string
 	return (SHA3.SHA3_256(Data))
@@ -130,7 +124,7 @@ end
 
 for _, Variant in ipairs(MLDSA_VARIANTS) do
 	Testing.Describe(`{Variant.Name} Tadashi Tests`, function()
-		RunMlDsaTests(FetchTestVectors(Variant.Url), Variant.Params)
+		RunMlDsaTests(Variant.Vectors, Variant.Params)
 	end)
 end
 

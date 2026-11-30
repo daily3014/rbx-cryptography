@@ -2,9 +2,9 @@
 	ML-KEM Tadashi Test Suite
 
 	Test Vector Sources:
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/mlkem_512_test.json
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/mlkem_768_test.json
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/mlkem_1024_test.json
+		tests/tadashi/mlkem_512_test.luau
+		tests/tadashi/mlkem_768_test.luau
+		tests/tadashi/mlkem_1024_test.luau
 
 	Each file has three test groups: MlKemKeyGen, MlKemEncapsulate, MlKemDecapsulate.
 	Tests store seeds (D, Z) so runners regenerate the keys; KeyGen tests publish
@@ -15,7 +15,6 @@
 --!optimize 2
 --!native
 
-local Bridge = require("../Bridge")
 local Testing = require("../")
 
 local MlKem = require("../../src/Verification/MlKEM")
@@ -61,22 +60,17 @@ type MlKemData = {
 local MLKEM_VARIANTS = {
 	{
 		Name = "ML-KEM-512",
-		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/mlkem_512_test.json",
+		Vectors = require("../tadashi/mlkem_512_test") :: any,
 	},
 	{
 		Name = "ML-KEM-768",
-		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/mlkem_768_test.json",
+		Vectors = require("../tadashi/mlkem_768_test") :: any,
 	},
 	{
 		Name = "ML-KEM-1024",
-		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/mlkem_1024_test.json",
+		Vectors = require("../tadashi/mlkem_1024_test") :: any,
 	},
 }
-
-local function FetchTestVectors(Url: string): MlKemData
-	local Response = Bridge.Get(Url)
-	return Bridge.JSONDecode(Response) :: MlKemData
-end
 
 local function Sha3_256Hex(Data: buffer): string
 	return (SHA3.SHA3_256(Data))
@@ -157,7 +151,7 @@ end
 
 for _, Variant in ipairs(MLKEM_VARIANTS) do
 	Testing.Describe(`{Variant.Name} Tadashi Tests`, function()
-		RunMlKemTests(FetchTestVectors(Variant.Url))
+		RunMlKemTests(Variant.Vectors)
 	end)
 end
 

@@ -2,14 +2,13 @@
 	BLAKE2b Tadashi Test Suite
 
 	Test Vector Source:
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/blake2b_test.json
+		tests/tadashi/blake2b_test.luau
 --]=]
 
 --!strict
 --!optimize 2
 --!native
 
-local Bridge = require("../Bridge")
 local Testing = require("../")
 
 local Blake2b = require("../../src/Hashing/Blake2b")
@@ -38,10 +37,10 @@ type Blake2bData = {
 	testGroups: { Blake2bGroup },
 }
 
-local BLAKE2B_URL = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/blake2b_test.json"
+local BLAKE2B_VECTORS = require("../tadashi/blake2b_test") :: any
 
 Testing.Describe("BLAKE2b Tadashi Tests", function()
-	local Data = Bridge.JSONDecode(Bridge.Get(BLAKE2B_URL)) :: Blake2bData
+	local Data: Blake2bData = BLAKE2B_VECTORS
 
 	for GroupIndex, Group in ipairs(Data.testGroups) do
 		Testing.Describe(`Group_{GroupIndex}: {Data.algorithm}`, function()

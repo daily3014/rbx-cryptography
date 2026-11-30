@@ -2,15 +2,14 @@
 	HMAC Tadashi Test Suite
 
 	Test Vector Sources:
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/hmac_sha256_test.json
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/hmac_sha512_test.json
+		tests/tadashi/hmac_sha256_test.luau
+		tests/tadashi/hmac_sha512_test.luau
 --]=]
 
 --!strict
 --!optimize 2
 --!native
 
-local Bridge = require("../Bridge")
 local Testing = require("../")
 
 local HMAC = require("../../src/Hashing/HMAC")
@@ -44,22 +43,17 @@ type HmacData = {
 local HMAC_VARIANTS = {
 	{
 		Name = "HMAC-SHA256",
-		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/hmac_sha256_test.json",
+		Vectors = require("../tadashi/hmac_sha256_test") :: any,
 		HashFn = SHA2.SHA256,
 		BlockSize = 64,
 	},
 	{
 		Name = "HMAC-SHA512",
-		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/hmac_sha512_test.json",
+		Vectors = require("../tadashi/hmac_sha512_test") :: any,
 		HashFn = SHA2.SHA512,
 		BlockSize = 128,
 	},
 }
-
-local function FetchTestVectors(Url: string): HmacData
-	local Response = Bridge.Get(Url)
-	return Bridge.JSONDecode(Response) :: HmacData
-end
 
 local function RunHmacTests(Data: HmacData, HashFn: any, BlockSize: number)
 	for GroupIndex, Group in ipairs(Data.testGroups) do
@@ -86,7 +80,7 @@ end
 
 for _, Variant in ipairs(HMAC_VARIANTS) do
 	Testing.Describe(`{Variant.Name} Tadashi Tests`, function()
-		RunHmacTests(FetchTestVectors(Variant.Url), Variant.HashFn, Variant.BlockSize)
+		RunHmacTests(Variant.Vectors, Variant.HashFn, Variant.BlockSize)
 	end)
 end
 

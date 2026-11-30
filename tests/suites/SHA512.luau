@@ -2,14 +2,13 @@
 	SHA-512 Tadashi Test Suite
 
 	Test Vector Source:
-		https://raw.githubusercontent.com/XoifaiI/Tadashi/main/testvectors/sha512_test.json
+		tests/tadashi/sha512_test.luau
 --]=]
 
 --!strict
 --!optimize 2
 --!native
 
-local Bridge = require("../Bridge")
 local Testing = require("../")
 
 local SHA512 = require("../../src/Hashing/SHA2/SHA512").SHA512
@@ -39,10 +38,10 @@ type HashData = {
 	testGroups: { HashGroup },
 }
 
-local SHA512_URL = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/sha512_test.json"
+local SHA512_VECTORS = require("../tadashi/sha512_test") :: any
 
 Testing.Describe("SHA-512 Tadashi Tests", function()
-	local Data = Bridge.JSONDecode(Bridge.Get(SHA512_URL)) :: HashData
+	local Data: HashData = SHA512_VECTORS
 
 	for GroupIndex, Group in ipairs(Data.testGroups) do
 		Testing.Describe(`Group_{GroupIndex}: {Data.algorithm} ({Group.digestSize}-bit digest)`, function()
