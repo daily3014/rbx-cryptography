@@ -10,7 +10,7 @@ type TestVector = {
 	Key: string,
 }
 
-local function ToHex(Buffer: buffer) : string
+local function ToHex(Buffer: buffer): string
 	local Hex = ""
 	for Index = 0, buffer.len(Buffer) - 1 do
 		Hex ..= string.format("%02x", buffer.readu8(Buffer, Index))
@@ -19,79 +19,78 @@ local function ToHex(Buffer: buffer) : string
 	return Hex
 end
 
-
 local XOR = require("../../src/Utilities/XOR")
 
-local TestVectors: {TestVector} = {
+local TestVectors: { TestVector } = {
 	{
 		Description = "Single byte key - Hello World!",
 		Input = "Hello World!",
-		Key = "X"
+		Key = "X",
 	},
 	{
 		Description = "Four byte key - Testing 1234",
 		Input = "Testing 1234",
-		Key = "ABCD"
+		Key = "ABCD",
 	},
 	{
 		Description = "Three byte key - Hello World!",
 		Input = "Hello World!",
-		Key = "KEY"
+		Key = "KEY",
 	},
 	{
 		Description = "150 characters with 5 byte key",
 		Input = string.rep("a", 150),
-		Key = "@@@@@"
+		Key = "@@@@@",
 	},
 	{
 		Description = "Empty string",
 		Input = "",
-		Key = "KEY"
+		Key = "KEY",
 	},
 	{
 		Description = "Single character",
 		Input = "A",
-		Key = "C"
+		Key = "C",
 	},
 	{
 		Description = "Binary data",
 		Input = "\xFF\x00\xFF\x00\xFF\x00\xFF\x00",
-		Key = "\x55"
+		Key = "\x55",
 	},
 	{
 		Description = "Two byte key - Test Message",
 		Input = "Test Message",
-		Key = "AB"
+		Key = "AB",
 	},
 	{
 		Description = "Key longer than message",
 		Input = "Short",
-		Key = "VeryLongKeyThatIsLongerThanMessage"
+		Key = "VeryLongKeyThatIsLongerThanMessage",
 	},
 	{
 		Description = "String with null byte",
 		Input = "Test\0Message",
-		Key = "ABC"
+		Key = "ABC",
 	},
 	{
 		Description = "3 byte string",
 		Input = "123",
-		Key = "BAD"
+		Key = "BAD",
 	},
 	{
 		Description = "5 byte string",
 		Input = "12345",
-		Key = "BAD"
+		Key = "BAD",
 	},
 	{
 		Description = "17 byte key",
 		Input = "This is a test message for XOR encryption",
-		Key = "LARGEKEY12345678X"
+		Key = "LARGEKEY12345678X",
 	},
 	{
 		Description = "Key repetition pattern",
 		Input = "ABCDEFGHIJKLMNOP",
-		Key = "CAB"
+		Key = "CAB",
 	},
 }
 
@@ -171,7 +170,5 @@ Testing.Describe("XOR Encryption Algorithm Tests", function()
 		end
 	end)
 end)
-
-Testing.Complete()
 
 return 0

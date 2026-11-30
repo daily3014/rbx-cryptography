@@ -21,8 +21,8 @@ local ToHex = Testing.ToHex
 type HkdfTest = {
 	tcId: number,
 	comment: string?,
-	targets: {string}?,
-	flags: {string}?,
+	targets: { string }?,
+	flags: { string }?,
 	ikm: string,
 	salt: string,
 	info: string,
@@ -35,13 +35,13 @@ type HkdfGroup = {
 	type: string,
 	hashLen: number,
 	blockSize: number,
-	tests: {HkdfTest},
+	tests: { HkdfTest },
 }
 
 type HkdfData = {
 	algorithm: string,
 	numberOfTests: number,
-	testGroups: {HkdfGroup},
+	testGroups: { HkdfGroup },
 }
 
 local HKDF_VARIANTS = {
@@ -103,7 +103,5 @@ for _, Variant in ipairs(HKDF_VARIANTS) do
 		RunHkdfTests(FetchTestVectors(Variant.Url), Variant.HashFn, Variant.BlockSize, Variant.HashLen)
 	end)
 end
-
-Testing.Complete()
 
 return 0

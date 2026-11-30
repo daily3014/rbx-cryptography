@@ -22,8 +22,8 @@ local BuffersEqual = Testing.BuffersEqual
 type AesTest = {
 	tcId: number,
 	comment: string?,
-	targets: {string}?,
-	flags: {string}?,
+	targets: { string }?,
+	flags: { string }?,
 	key: string,
 	iv: string,
 	aad: string?,
@@ -38,13 +38,13 @@ type AesGroup = {
 	keySize: number,
 	ivSize: number,
 	tagSize: number,
-	tests: {AesTest},
+	tests: { AesTest },
 }
 
 type AesData = {
 	algorithm: string,
 	numberOfTests: number,
-	testGroups: {AesGroup},
+	testGroups: { AesGroup },
 }
 
 local AES_GCM_URL = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/aes_gcm_test.json"
@@ -98,7 +98,5 @@ Testing.Describe("AES-GCM Tadashi Tests", function()
 		end)
 	end
 end)
-
-Testing.Complete()
 
 return 0

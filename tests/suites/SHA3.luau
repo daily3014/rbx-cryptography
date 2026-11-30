@@ -26,8 +26,8 @@ local FromHex = Testing.FromHex
 type DigestTest = {
 	tcId: number,
 	comment: string?,
-	targets: {string}?,
-	flags: {string}?,
+	targets: { string }?,
+	flags: { string }?,
 	msg: string,
 	outputLen: number?,
 	digest: string,
@@ -38,25 +38,49 @@ type DigestGroup = {
 	type: string,
 	digestSize: number?,
 	rate: number,
-	tests: {DigestTest},
+	tests: { DigestTest },
 }
 
 type DigestData = {
 	algorithm: string,
 	numberOfTests: number,
-	testGroups: {DigestGroup},
+	testGroups: { DigestGroup },
 }
 
 local SHA3_URLS = {
-	{Name = "SHA3-224", Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/sha3_224_test.json", Fn = SHA3.SHA3_224},
-	{Name = "SHA3-256", Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/sha3_256_test.json", Fn = SHA3.SHA3_256},
-	{Name = "SHA3-384", Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/sha3_384_test.json", Fn = SHA3.SHA3_384},
-	{Name = "SHA3-512", Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/sha3_512_test.json", Fn = SHA3.SHA3_512},
+	{
+		Name = "SHA3-224",
+		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/sha3_224_test.json",
+		Fn = SHA3.SHA3_224,
+	},
+	{
+		Name = "SHA3-256",
+		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/sha3_256_test.json",
+		Fn = SHA3.SHA3_256,
+	},
+	{
+		Name = "SHA3-384",
+		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/sha3_384_test.json",
+		Fn = SHA3.SHA3_384,
+	},
+	{
+		Name = "SHA3-512",
+		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/sha3_512_test.json",
+		Fn = SHA3.SHA3_512,
+	},
 }
 
 local SHAKE_URLS = {
-	{Name = "SHAKE128", Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/shake128_test.json", Fn = SHA3.SHAKE128},
-	{Name = "SHAKE256", Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/shake256_test.json", Fn = SHA3.SHAKE256},
+	{
+		Name = "SHAKE128",
+		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/shake128_test.json",
+		Fn = SHA3.SHAKE128,
+	},
+	{
+		Name = "SHAKE256",
+		Url = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/shake256_test.json",
+		Fn = SHA3.SHAKE256,
+	},
 }
 
 local function FetchTestVectors(Url: string): DigestData
@@ -119,7 +143,5 @@ for _, Entry in ipairs(SHAKE_URLS) do
 		RunShakeTests(FetchTestVectors(Entry.Url), Entry.Fn)
 	end)
 end
-
-Testing.Complete()
 
 return 0

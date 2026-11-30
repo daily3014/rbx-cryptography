@@ -19,8 +19,8 @@ local FromHex = Testing.FromHex
 type KmacTest = {
 	tcId: number,
 	comment: string?,
-	targets: {string}?,
-	flags: {string}?,
+	targets: { string }?,
+	flags: { string }?,
 	key: string,
 	msg: string,
 	custom: string?,
@@ -32,13 +32,13 @@ type KmacTest = {
 type KmacGroup = {
 	type: string,
 	rate: number,
-	tests: {KmacTest},
+	tests: { KmacTest },
 }
 
 type KmacData = {
 	algorithm: string,
 	numberOfTests: number,
-	testGroups: {KmacGroup},
+	testGroups: { KmacGroup },
 }
 
 local KMAC_VARIANTS = {
@@ -89,7 +89,5 @@ for _, Variant in ipairs(KMAC_VARIANTS) do
 		RunKmacTests(FetchTestVectors(Variant.Url), Variant.Fn)
 	end)
 end
-
-Testing.Complete()
 
 return 0

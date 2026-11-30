@@ -19,8 +19,8 @@ local ToHex = Testing.ToHex
 type PolyTest = {
 	tcId: number,
 	comment: string?,
-	targets: {string}?,
-	flags: {string}?,
+	targets: { string }?,
+	flags: { string }?,
 	key: string,
 	msg: string,
 	tag: string,
@@ -31,13 +31,13 @@ type PolyGroup = {
 	type: string,
 	keySize: number,
 	tagSize: number,
-	tests: {PolyTest},
+	tests: { PolyTest },
 }
 
 type PolyData = {
 	algorithm: string,
 	numberOfTests: number,
-	testGroups: {PolyGroup},
+	testGroups: { PolyGroup },
 }
 
 local POLY1305_URL = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/poly1305_test.json"
@@ -62,7 +62,5 @@ Testing.Describe("Poly1305 Tadashi Tests", function()
 		end)
 	end
 end)
-
-Testing.Complete()
 
 return 0

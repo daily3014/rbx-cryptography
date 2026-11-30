@@ -19,8 +19,8 @@ local ToHex = Testing.ToHex
 type X25519Test = {
 	tcId: number,
 	comment: string?,
-	targets: {string}?,
-	flags: {string}?,
+	targets: { string }?,
+	flags: { string }?,
 	sk: string,
 	pk: string,
 	iterations: number?,
@@ -31,13 +31,13 @@ type X25519Test = {
 type X25519Group = {
 	type: string,
 	keySize: number?,
-	tests: {X25519Test},
+	tests: { X25519Test },
 }
 
 type X25519Data = {
 	algorithm: string,
 	numberOfTests: number,
-	testGroups: {X25519Group},
+	testGroups: { X25519Group },
 }
 
 local ZERO_SHARED = string.rep("00", 32)
@@ -77,7 +77,5 @@ Testing.Describe("X25519 Tadashi Tests", function()
 		end)
 	end
 end)
-
-Testing.Complete()
 
 return 0

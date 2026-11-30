@@ -23,8 +23,8 @@ local ToHex = Testing.ToHex
 type ChaChaTest = {
 	tcId: number,
 	comment: string?,
-	targets: {string}?,
-	flags: {string}?,
+	targets: { string }?,
+	flags: { string }?,
 	key: string?,
 	iv: string?,
 	counter: number?,
@@ -37,17 +37,18 @@ type ChaChaTest = {
 
 type ChaChaGroup = {
 	type: string,
-	tests: {ChaChaTest},
+	tests: { ChaChaTest },
 }
 
 type ChaChaData = {
 	algorithm: string,
 	numberOfTests: number,
-	testGroups: {ChaChaGroup},
+	testGroups: { ChaChaGroup },
 }
 
 local CHACHA20_URL = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/chacha20_test.json"
-local XCHACHA20_URL = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/xchacha20_test.json"
+local XCHACHA20_URL =
+	"https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/xchacha20_test.json"
 
 local function FetchTestVectors(Url: string): ChaChaData
 	local Response = Bridge.Get(Url)
@@ -103,7 +104,5 @@ Testing.Describe("XChaCha20 Tadashi Tests", function()
 	local Data = FetchTestVectors(XCHACHA20_URL)
 	RunChaChaTests(Data, true)
 end)
-
-Testing.Complete()
 
 return 0
