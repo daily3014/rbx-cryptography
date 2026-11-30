@@ -150,7 +150,7 @@ return {
 			effect = [[Length-tolerant parsers admit malleable or forged encodings.]]
 		}
 	},
-	numberOfTests = 62,
+	numberOfTests = 63,
 	testGroups = {
 		{
 			type = [[Ed25519]],
@@ -1430,6 +1430,28 @@ return {
 					pk = [[7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa]],
 					msg = [[3f]],
 					sig = [[edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7fedffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f]],
+					result = [[invalid]]
+				},
+				{
+					tcId = 63,
+					comment = [[Otherwise valid signature whose R is the identity point encoded with the non-canonical y = p + 1 (S = k * a mod L, so [S]B = R + [k]A holds). Only the canonical-y check rejects it; tcId 20's R is rejected for other reasons too.]],
+					targets = {
+						[[NonCanonicalY]]
+					},
+					flags = {
+						[[NonCanonicalY]]
+					},
+					source = {
+						name = [[tadashi]],
+						version = [[0.1.0]],
+						crossChecked = {
+							[[rbx-cryptography]]
+						}
+					},
+					sk = [[]],
+					pk = [[03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8]],
+					msg = [[616263]],
+					sig = [[eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7fd7268e7047d59aa1861952e61b5ef95dad7501bde84daf4ae97fd0422c435902]],
 					result = [[invalid]]
 				}
 			}
