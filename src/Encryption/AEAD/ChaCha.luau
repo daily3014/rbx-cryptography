@@ -260,74 +260,29 @@ local function FillState(State: buffer, Key: buffer, KeyLength: number, Nonce: b
 	buffer.writeu32(State, 60, buffer.readu32(Nonce, 8))
 end
 
-local function ValidateBuffer(Name: string, Value: unknown, Length: number?): number
-	if Value == nil then
-		error(`{Name} cannot be nil`, 3)
-	end
-
-	if typeof(Value) ~= "buffer" then
-		error(`{Name} must be a buffer, got {typeof(Value)}`, 3)
-	end
-
-	local ValueLength = buffer.len(Value)
-	if Length ~= nil and ValueLength ~= Length then
-		error(`{Name} must be exactly {Length} bytes long, got {ValueLength} bytes`, 3)
-	end
-
-	return ValueLength
-end
-
-local function ValidateKey(Key: unknown): number
-	if Key == nil then
-		error("Key cannot be nil", 3)
-	end
-
-	if typeof(Key) ~= "buffer" then
-		error(`Key must be a buffer, got {typeof(Key)}`, 3)
-	end
-
-	local KeyLength = buffer.len(Key)
-	if KeyLength ~= CHACHA20_KEY_SIZE_16 and KeyLength ~= CHACHA20_KEY_SIZE_32 then
-		error(`Key must be {CHACHA20_KEY_SIZE_16} or {CHACHA20_KEY_SIZE_32} bytes long, got {KeyLength} bytes`, 3)
-	end
-
-	return KeyLength
-end
-
-local function ValidateCounter(Counter: unknown, DataLength: number): number
-	if Counter == nil then
-		return 1
-	end
-
-	if typeof(Counter) ~= "number" then
-		error(`Counter must be a number, got {typeof(Counter)}`, 3)
-	end
-
-	if Counter < 0 then
-		error(`Counter cannot be negative, got {Counter}`, 3)
-	end
-
-	if Counter ~= math.floor(Counter) then
-		error(`Counter must be an integer, got {Counter}`, 3)
-	end
-
-	if Counter >= 2^32 then
-		error(`Counter must be less than 2^32, got {Counter}`, 3)
-	end
-
-	local BlockCount = (DataLength + 63) // 64
-	if Counter + BlockCount > 2^32 then
-		error(`Counter would exceed 2^32 blocks, got {Counter} with {BlockCount} blocks of data`, 3)
-	end
-
-	return Counter
-end
-
 function ChaCha.ChaCha20(Data: buffer, Key: buffer, Nonce: buffer, Counter: number?): buffer
-	local DataLength = ValidateBuffer("Data", Data)
-	local KeyLength = ValidateKey(Key)
-	ValidateBuffer("Nonce", Nonce, CHACHA20_NONCE_SIZE)
-	local InitialCounter = ValidateCounter(Counter, DataLength)
+	if Data == nil then error("Data cannot be nil", 2) end
+	if typeof(Data) ~= "buffer" then error(`Data must be a buffer, got {typeof(Data)}`, 2) end
+	if Key == nil then error("Key cannot be nil", 2) end
+	if typeof(Key) ~= "buffer" then error(`Key must be a buffer, got {typeof(Key)}`, 2) end
+	local KeyLength = buffer.len(Key)
+	if KeyLength ~= CHACHA20_KEY_SIZE_16 and KeyLength ~= CHACHA20_KEY_SIZE_32 then error(`Key must be {CHACHA20_KEY_SIZE_16} or {CHACHA20_KEY_SIZE_32} bytes long, got {KeyLength} bytes`, 2) end
+	if Nonce == nil then error("Nonce cannot be nil", 2) end
+	if typeof(Nonce) ~= "buffer" then error(`Nonce must be a buffer, got {typeof(Nonce)}`, 2) end
+	if buffer.len(Nonce) ~= CHACHA20_NONCE_SIZE then error(`Nonce must be exactly {CHACHA20_NONCE_SIZE} bytes long, got {buffer.len(Nonce)} bytes`, 2) end
+	local DataLength = buffer.len(Data)
+	local InitialCounter = 1
+	if Counter ~= nil then
+		if typeof(Counter) ~= "number" then error(`Counter must be a number, got {typeof(Counter)}`, 2) end
+		if Counter < 0 then error(`Counter cannot be negative, got {Counter}`, 2) end
+		if Counter ~= math.floor(Counter) then error(`Counter must be an integer, got {Counter}`, 2) end
+		if Counter >= 2^32 then error(`Counter must be less than 2^32, got {Counter}`, 2) end
+		local BlockCount = (DataLength + 63) // 64
+		if Counter + BlockCount > 2^32 then error(`Counter would exceed 2^32 blocks, got {Counter} with {BlockCount} blocks of data`, 2) end
+
+		InitialCounter = Counter
+	end
+
 	if DataLength == 0 then
 		return buffer.create(0)
 	end
@@ -340,8 +295,13 @@ function ChaCha.ChaCha20(Data: buffer, Key: buffer, Nonce: buffer, Counter: numb
 end
 
 function ChaCha.HChaCha20(Key: buffer, Nonce: buffer): buffer
-	local KeyLength = ValidateKey(Key)
-	ValidateBuffer("Nonce", Nonce, 16)
+	if Key == nil then error("Key cannot be nil", 2) end
+	if typeof(Key) ~= "buffer" then error(`Key must be a buffer, got {typeof(Key)}`, 2) end
+	local KeyLength = buffer.len(Key)
+	if KeyLength ~= CHACHA20_KEY_SIZE_16 and KeyLength ~= CHACHA20_KEY_SIZE_32 then error(`Key must be {CHACHA20_KEY_SIZE_16} or {CHACHA20_KEY_SIZE_32} bytes long, got {KeyLength} bytes`, 2) end
+	if Nonce == nil then error("Nonce cannot be nil", 2) end
+	if typeof(Nonce) ~= "buffer" then error(`Nonce must be a buffer, got {typeof(Nonce)}`, 2) end
+	if buffer.len(Nonce) ~= 16 then error(`Nonce must be exactly 16 bytes long, got {buffer.len(Nonce)} bytes`, 2) end
 
 	local Subkey = buffer.create(32)
 	HChaChaCore(Key, KeyLength, Nonce, Subkey, 0)
@@ -349,10 +309,28 @@ function ChaCha.HChaCha20(Key: buffer, Nonce: buffer): buffer
 end
 
 function ChaCha.XChaCha20(Data: buffer, Key: buffer, Nonce: buffer, Counter: number?): buffer
-	local DataLength = ValidateBuffer("Data", Data)
-	local KeyLength = ValidateKey(Key)
-	ValidateBuffer("Nonce", Nonce, XCHACHA20_NONCE_SIZE)
-	local InitialCounter = ValidateCounter(Counter, DataLength)
+	if Data == nil then error("Data cannot be nil", 2) end
+	if typeof(Data) ~= "buffer" then error(`Data must be a buffer, got {typeof(Data)}`, 2) end
+	if Key == nil then error("Key cannot be nil", 2) end
+	if typeof(Key) ~= "buffer" then error(`Key must be a buffer, got {typeof(Key)}`, 2) end
+	local KeyLength = buffer.len(Key)
+	if KeyLength ~= CHACHA20_KEY_SIZE_16 and KeyLength ~= CHACHA20_KEY_SIZE_32 then error(`Key must be {CHACHA20_KEY_SIZE_16} or {CHACHA20_KEY_SIZE_32} bytes long, got {KeyLength} bytes`, 2) end
+	if Nonce == nil then error("Nonce cannot be nil", 2) end
+	if typeof(Nonce) ~= "buffer" then error(`Nonce must be a buffer, got {typeof(Nonce)}`, 2) end
+	if buffer.len(Nonce) ~= XCHACHA20_NONCE_SIZE then error(`Nonce must be exactly {XCHACHA20_NONCE_SIZE} bytes long, got {buffer.len(Nonce)} bytes`, 2) end
+	local DataLength = buffer.len(Data)
+	local InitialCounter = 1
+	if Counter ~= nil then
+		if typeof(Counter) ~= "number" then error(`Counter must be a number, got {typeof(Counter)}`, 2) end
+		if Counter < 0 then error(`Counter cannot be negative, got {Counter}`, 2) end
+		if Counter ~= math.floor(Counter) then error(`Counter must be an integer, got {Counter}`, 2) end
+		if Counter >= 2^32 then error(`Counter must be less than 2^32, got {Counter}`, 2) end
+		local BlockCount = (DataLength + 63) // 64
+		if Counter + BlockCount > 2^32 then error(`Counter would exceed 2^32 blocks, got {Counter} with {BlockCount} blocks of data`, 2) end
+
+		InitialCounter = Counter
+	end
+
 	if DataLength == 0 then
 		return buffer.create(0)
 	end

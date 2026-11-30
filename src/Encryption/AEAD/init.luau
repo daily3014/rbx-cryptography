@@ -34,21 +34,6 @@ local POLY1305_TAG_SIZE = 16
 
 local EMPTY = buffer.create(0)
 
-local function ValidateBuffer(Name: string, Value: unknown, Length: number?): ()
-	if Value == nil then
-		error(`{Name} cannot be nil`, 3)
-	end
-
-	if typeof(Value) ~= "buffer" then
-		error(`{Name} must be a buffer, got {typeof(Value)}`, 3)
-	end
-
-	local ValueLength = buffer.len(Value)
-	if Length ~= nil and ValueLength ~= Length then
-		error(`{Name} must be exactly {Length} bytes long, got {ValueLength} bytes`, 3)
-	end
-end
-
 local AEAD = {
 	ChaCha20 = ChaCha.ChaCha20,
 	XChaCha20 = ChaCha.XChaCha20,
@@ -59,13 +44,17 @@ local AEAD = {
 }
 
 function AEAD.Encrypt(Message: buffer, Key: buffer, Nonce: buffer, AdditionalAuthData: buffer?, UseXChaCha20: boolean?): (buffer, buffer)
-	ValidateBuffer("Message", Message)
-	ValidateBuffer("Key", Key, CHACHA20_KEY_SIZE)
+	if Message == nil then error("Message cannot be nil", 2) end
+	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+	if Key == nil then error("Key cannot be nil", 2) end
+	if typeof(Key) ~= "buffer" then error(`Key must be a buffer, got {typeof(Key)}`, 2) end
+	if buffer.len(Key) ~= CHACHA20_KEY_SIZE then error(`Key must be exactly {CHACHA20_KEY_SIZE} bytes long, got {buffer.len(Key)} bytes`, 2) end
 	local XChaCha = UseXChaCha20 == true
-	ValidateBuffer("Nonce", Nonce, if XChaCha then XCHACHA20_NONCE_SIZE else CHACHA20_NONCE_SIZE)
-	if AdditionalAuthData ~= nil and typeof(AdditionalAuthData) ~= "buffer" then
-		error(`AdditionalAuthData must be a buffer, got {typeof(AdditionalAuthData)}`, 2)
-	end
+	local NonceSize = if XChaCha then XCHACHA20_NONCE_SIZE else CHACHA20_NONCE_SIZE
+	if Nonce == nil then error("Nonce cannot be nil", 2) end
+	if typeof(Nonce) ~= "buffer" then error(`Nonce must be a buffer, got {typeof(Nonce)}`, 2) end
+	if buffer.len(Nonce) ~= NonceSize then error(`Nonce must be exactly {NonceSize} bytes long, got {buffer.len(Nonce)} bytes`, 2) end
+	if AdditionalAuthData ~= nil and typeof(AdditionalAuthData) ~= "buffer" then error(`AdditionalAuthData must be a buffer, got {typeof(AdditionalAuthData)}`, 2) end
 
 	local State, AuthenticationKey = AeadKeySetup(Key, Nonce, XChaCha)
 	local Ciphertext = AeadCrypt(State, Message)
@@ -75,7 +64,9 @@ function AEAD.Encrypt(Message: buffer, Key: buffer, Nonce: buffer, AdditionalAut
 end
 
 function AEAD.Decrypt(Ciphertext: buffer, Key: buffer, Nonce: buffer, Tag: buffer, AdditionalAuthData: buffer?, UseXChaCha20: boolean?): buffer?
-	ValidateBuffer("Key", Key, CHACHA20_KEY_SIZE)
+	if Key == nil then error("Key cannot be nil", 2) end
+	if typeof(Key) ~= "buffer" then error(`Key must be a buffer, got {typeof(Key)}`, 2) end
+	if buffer.len(Key) ~= CHACHA20_KEY_SIZE then error(`Key must be exactly {CHACHA20_KEY_SIZE} bytes long, got {buffer.len(Key)} bytes`, 2) end
 
 	if typeof(Ciphertext) ~= "buffer" or typeof(Nonce) ~= "buffer" or typeof(Tag) ~= "buffer" then
 		return nil
