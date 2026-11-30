@@ -3,7 +3,7 @@
 
 	Arithmetic in GF(2^255 - 19) using 12 weighted IEEE-754 f64 limbs
 	and 2-half split carry propagation.
-
+	
 	Example usage:
 		local ElementA = FieldPrime.Num(42)
 		local ElementB = FieldPrime.Num(17)
@@ -312,34 +312,221 @@ function FieldPrime.Eq(ElementA: buffer, ElementB: buffer): boolean
 	return Acc == 0
 end
 
-function FieldPrime.Invert(ElementA: buffer, Storage: buffer?): buffer
-	local Mul = FieldPrime.Mul
-	local Square = FieldPrime.Square
-	local NSquare = FieldPrime.NSquare
-	local T0, T1, T2, T3, T4 = INV_T0, INV_T1, INV_T2, INV_T3, INV_T4
+local RADIX25 = 33554432
+local INV_RADIX25 = 2 ^ -25
+local INV19_MOD_2_25 = 7064091
+local M25 = 3 * 2 ^ 76
+local M5 = 3 * 2 ^ 56
+local C19_32 = 19 / 32
+local TWO_POW_32 = 4294967296
 
-	Square(ElementA, T0)
-	NSquare(T0, 2, T1)
-	Mul(ElementA, T1, T1)
-	Mul(T1, T0, T0)
-	Square(T0, T2)
-	Mul(T2, T1, T1)
-	NSquare(T1, 5, T2)
-	Mul(T2, T1, T2)
-	NSquare(T2, 10, T3)
-	Mul(T3, T2, T3)
-	NSquare(T3, 20, T4)
-	Mul(T4, T3, T3)
-	NSquare(T3, 10, T3)
-	Mul(T3, T2, T2)
-	NSquare(T2, 50, T3)
-	Mul(T3, T2, T3)
-	NSquare(T3, 100, T4)
-	Mul(T4, T3, T3)
-	NSquare(T3, 50, T3)
-	Mul(T3, T2, T3)
-	NSquare(T3, 5, T3)
-	return Mul(T3, T0, Storage)
+@native
+local function Divsteps25(ZetaIn: number, FIn: number, GIn: number): (number, number, number, number, number)
+	local Zeta = bit32.bor(ZetaIn, 0)
+	local F = bit32.bor(FIn, 0)
+	local G = bit32.bor(GIn, 0)
+	local U, V, Q, R = 1, 0, 0, 1
+
+	for _ = 1, 5 do
+		do
+			local C2 = bit32.arshift(bit32.lshift(G, 31), 31)
+			local C1 = bit32.band(bit32.arshift(Zeta, 31), C2)
+			Zeta = bit32.bor(bit32.bxor(Zeta, C1) - 1, 0)
+			local TF = bit32.bxor(bit32.band(F, C2), C1)
+			local TU = bit32.bxor(bit32.band(U, C2), C1)
+			local TV = bit32.bxor(bit32.band(V, C2), C1)
+			F = bit32.bxor(F, bit32.band(bit32.bxor(F, G), C1))
+			U = bit32.lshift(bit32.bxor(U, bit32.band(bit32.bxor(U, Q), C1)), 1)
+			V = bit32.lshift(bit32.bxor(V, bit32.band(bit32.bxor(V, R), C1)), 1)
+			G = bit32.arshift(bit32.bor(G + TF - C1, 0), 1)
+			Q = bit32.bor(Q + TU - C1, 0)
+			R = bit32.bor(R + TV - C1, 0)
+		end
+		do
+			local C2 = bit32.arshift(bit32.lshift(G, 31), 31)
+			local C1 = bit32.band(bit32.arshift(Zeta, 31), C2)
+			Zeta = bit32.bor(bit32.bxor(Zeta, C1) - 1, 0)
+			local TF = bit32.bxor(bit32.band(F, C2), C1)
+			local TU = bit32.bxor(bit32.band(U, C2), C1)
+			local TV = bit32.bxor(bit32.band(V, C2), C1)
+			F = bit32.bxor(F, bit32.band(bit32.bxor(F, G), C1))
+			U = bit32.lshift(bit32.bxor(U, bit32.band(bit32.bxor(U, Q), C1)), 1)
+			V = bit32.lshift(bit32.bxor(V, bit32.band(bit32.bxor(V, R), C1)), 1)
+			G = bit32.arshift(bit32.bor(G + TF - C1, 0), 1)
+			Q = bit32.bor(Q + TU - C1, 0)
+			R = bit32.bor(R + TV - C1, 0)
+		end
+		do
+			local C2 = bit32.arshift(bit32.lshift(G, 31), 31)
+			local C1 = bit32.band(bit32.arshift(Zeta, 31), C2)
+			Zeta = bit32.bor(bit32.bxor(Zeta, C1) - 1, 0)
+			local TF = bit32.bxor(bit32.band(F, C2), C1)
+			local TU = bit32.bxor(bit32.band(U, C2), C1)
+			local TV = bit32.bxor(bit32.band(V, C2), C1)
+			F = bit32.bxor(F, bit32.band(bit32.bxor(F, G), C1))
+			U = bit32.lshift(bit32.bxor(U, bit32.band(bit32.bxor(U, Q), C1)), 1)
+			V = bit32.lshift(bit32.bxor(V, bit32.band(bit32.bxor(V, R), C1)), 1)
+			G = bit32.arshift(bit32.bor(G + TF - C1, 0), 1)
+			Q = bit32.bor(Q + TU - C1, 0)
+			R = bit32.bor(R + TV - C1, 0)
+		end
+		do
+			local C2 = bit32.arshift(bit32.lshift(G, 31), 31)
+			local C1 = bit32.band(bit32.arshift(Zeta, 31), C2)
+			Zeta = bit32.bor(bit32.bxor(Zeta, C1) - 1, 0)
+			local TF = bit32.bxor(bit32.band(F, C2), C1)
+			local TU = bit32.bxor(bit32.band(U, C2), C1)
+			local TV = bit32.bxor(bit32.band(V, C2), C1)
+			F = bit32.bxor(F, bit32.band(bit32.bxor(F, G), C1))
+			U = bit32.lshift(bit32.bxor(U, bit32.band(bit32.bxor(U, Q), C1)), 1)
+			V = bit32.lshift(bit32.bxor(V, bit32.band(bit32.bxor(V, R), C1)), 1)
+			G = bit32.arshift(bit32.bor(G + TF - C1, 0), 1)
+			Q = bit32.bor(Q + TU - C1, 0)
+			R = bit32.bor(R + TV - C1, 0)
+		end
+		do
+			local C2 = bit32.arshift(bit32.lshift(G, 31), 31)
+			local C1 = bit32.band(bit32.arshift(Zeta, 31), C2)
+			Zeta = bit32.bor(bit32.bxor(Zeta, C1) - 1, 0)
+			local TF = bit32.bxor(bit32.band(F, C2), C1)
+			local TU = bit32.bxor(bit32.band(U, C2), C1)
+			local TV = bit32.bxor(bit32.band(V, C2), C1)
+			F = bit32.bxor(F, bit32.band(bit32.bxor(F, G), C1))
+			U = bit32.lshift(bit32.bxor(U, bit32.band(bit32.bxor(U, Q), C1)), 1)
+			V = bit32.lshift(bit32.bxor(V, bit32.band(bit32.bxor(V, R), C1)), 1)
+			G = bit32.arshift(bit32.bor(G + TF - C1, 0), 1)
+			Q = bit32.bor(Q + TU - C1, 0)
+			R = bit32.bor(R + TV - C1, 0)
+		end
+	end
+
+	return Zeta,
+		U - bit32.rshift(U, 31) * TWO_POW_32,
+		V - bit32.rshift(V, 31) * TWO_POW_32,
+		Q - bit32.rshift(Q, 31) * TWO_POW_32,
+		R - bit32.rshift(R, 31) * TWO_POW_32
+end
+
+@native
+function FieldPrime.Invert(ElementA: buffer, Storage: buffer?): buffer
+	local Canonical = FieldPrime.Canonicalize(ElementA, CANON_SCRATCH)
+	local FB, GB, DB, EB = INV_T0, INV_T1, INV_T2, INV_T3
+
+	buffer.writef64(FB, 0, RADIX25 - 19)
+	buffer.writef64(FB, 8, RADIX25 - 1); buffer.writef64(FB, 16, RADIX25 - 1); buffer.writef64(FB, 24, RADIX25 - 1)
+	buffer.writef64(FB, 32, RADIX25 - 1); buffer.writef64(FB, 40, RADIX25 - 1); buffer.writef64(FB, 48, RADIX25 - 1)
+	buffer.writef64(FB, 56, RADIX25 - 1); buffer.writef64(FB, 64, RADIX25 - 1); buffer.writef64(FB, 72, RADIX25 - 1)
+	buffer.writef64(FB, 80, 31)
+
+	local Acc = buffer.readf64(Canonical, 0) + buffer.readf64(Canonical, 8)
+	local C = math.floor(Acc * INV_RADIX25); buffer.writef64(GB, 0, Acc - C * RADIX25); Acc = C
+	Acc += buffer.readf64(Canonical, 16) * 2 ^ -25
+	C = math.floor(Acc * INV_RADIX25); buffer.writef64(GB, 8, Acc - C * RADIX25); Acc = C
+	Acc += buffer.readf64(Canonical, 24) * 2 ^ -50
+	C = math.floor(Acc * INV_RADIX25); buffer.writef64(GB, 16, Acc - C * RADIX25); Acc = C
+	Acc += buffer.readf64(Canonical, 32) * 2 ^ -75
+	C = math.floor(Acc * INV_RADIX25); buffer.writef64(GB, 24, Acc - C * RADIX25); Acc = C
+	Acc += buffer.readf64(Canonical, 40) * 2 ^ -100
+	C = math.floor(Acc * INV_RADIX25); buffer.writef64(GB, 32, Acc - C * RADIX25); Acc = C
+	Acc += (buffer.readf64(Canonical, 48) + buffer.readf64(Canonical, 56)) * 2 ^ -125
+	C = math.floor(Acc * INV_RADIX25); buffer.writef64(GB, 40, Acc - C * RADIX25); Acc = C
+	Acc += buffer.readf64(Canonical, 64) * 2 ^ -150
+	C = math.floor(Acc * INV_RADIX25); buffer.writef64(GB, 48, Acc - C * RADIX25); Acc = C
+	Acc += buffer.readf64(Canonical, 72) * 2 ^ -175
+	C = math.floor(Acc * INV_RADIX25); buffer.writef64(GB, 56, Acc - C * RADIX25); Acc = C
+	Acc += buffer.readf64(Canonical, 80) * 2 ^ -200
+	C = math.floor(Acc * INV_RADIX25); buffer.writef64(GB, 64, Acc - C * RADIX25); Acc = C
+	Acc += buffer.readf64(Canonical, 88) * 2 ^ -225
+	C = math.floor(Acc * INV_RADIX25); buffer.writef64(GB, 72, Acc - C * RADIX25); buffer.writef64(GB, 80, C)
+
+	buffer.fill(DB, 0, 0, 88)
+	buffer.fill(EB, 0, 0, 88)
+	buffer.writef64(EB, 0, 1)
+
+	local Zeta = 0xFFFFFFFF
+	for _ = 1, 24 do
+		local U: number, V: number, Q: number, R: number
+		Zeta, U, V, Q, R = Divsteps25(Zeta, buffer.readf64(FB, 0), buffer.readf64(GB, 0))
+
+		local CF = (U * buffer.readf64(FB, 0) + V * buffer.readf64(GB, 0)) * INV_RADIX25
+		local CG = (Q * buffer.readf64(FB, 0) + R * buffer.readf64(GB, 0)) * INV_RADIX25
+		do local Fi, Gi = buffer.readf64(FB, 8), buffer.readf64(GB, 8); local TF = U * Fi + V * Gi + CF; local K = TF + M25 - M25; buffer.writef64(FB, 0, TF - K); CF = K * INV_RADIX25; local TG = Q * Fi + R * Gi + CG; K = TG + M25 - M25; buffer.writef64(GB, 0, TG - K); CG = K * INV_RADIX25 end
+		do local Fi, Gi = buffer.readf64(FB, 16), buffer.readf64(GB, 16); local TF = U * Fi + V * Gi + CF; local K = TF + M25 - M25; buffer.writef64(FB, 8, TF - K); CF = K * INV_RADIX25; local TG = Q * Fi + R * Gi + CG; K = TG + M25 - M25; buffer.writef64(GB, 8, TG - K); CG = K * INV_RADIX25 end
+		do local Fi, Gi = buffer.readf64(FB, 24), buffer.readf64(GB, 24); local TF = U * Fi + V * Gi + CF; local K = TF + M25 - M25; buffer.writef64(FB, 16, TF - K); CF = K * INV_RADIX25; local TG = Q * Fi + R * Gi + CG; K = TG + M25 - M25; buffer.writef64(GB, 16, TG - K); CG = K * INV_RADIX25 end
+		do local Fi, Gi = buffer.readf64(FB, 32), buffer.readf64(GB, 32); local TF = U * Fi + V * Gi + CF; local K = TF + M25 - M25; buffer.writef64(FB, 24, TF - K); CF = K * INV_RADIX25; local TG = Q * Fi + R * Gi + CG; K = TG + M25 - M25; buffer.writef64(GB, 24, TG - K); CG = K * INV_RADIX25 end
+		do local Fi, Gi = buffer.readf64(FB, 40), buffer.readf64(GB, 40); local TF = U * Fi + V * Gi + CF; local K = TF + M25 - M25; buffer.writef64(FB, 32, TF - K); CF = K * INV_RADIX25; local TG = Q * Fi + R * Gi + CG; K = TG + M25 - M25; buffer.writef64(GB, 32, TG - K); CG = K * INV_RADIX25 end
+		do local Fi, Gi = buffer.readf64(FB, 48), buffer.readf64(GB, 48); local TF = U * Fi + V * Gi + CF; local K = TF + M25 - M25; buffer.writef64(FB, 40, TF - K); CF = K * INV_RADIX25; local TG = Q * Fi + R * Gi + CG; K = TG + M25 - M25; buffer.writef64(GB, 40, TG - K); CG = K * INV_RADIX25 end
+		do local Fi, Gi = buffer.readf64(FB, 56), buffer.readf64(GB, 56); local TF = U * Fi + V * Gi + CF; local K = TF + M25 - M25; buffer.writef64(FB, 48, TF - K); CF = K * INV_RADIX25; local TG = Q * Fi + R * Gi + CG; K = TG + M25 - M25; buffer.writef64(GB, 48, TG - K); CG = K * INV_RADIX25 end
+		do local Fi, Gi = buffer.readf64(FB, 64), buffer.readf64(GB, 64); local TF = U * Fi + V * Gi + CF; local K = TF + M25 - M25; buffer.writef64(FB, 56, TF - K); CF = K * INV_RADIX25; local TG = Q * Fi + R * Gi + CG; K = TG + M25 - M25; buffer.writef64(GB, 56, TG - K); CG = K * INV_RADIX25 end
+		do local Fi, Gi = buffer.readf64(FB, 72), buffer.readf64(GB, 72); local TF = U * Fi + V * Gi + CF; local K = TF + M25 - M25; buffer.writef64(FB, 64, TF - K); CF = K * INV_RADIX25; local TG = Q * Fi + R * Gi + CG; K = TG + M25 - M25; buffer.writef64(GB, 64, TG - K); CG = K * INV_RADIX25 end
+		do local Fi, Gi = buffer.readf64(FB, 80), buffer.readf64(GB, 80); local TF = U * Fi + V * Gi + CF; local K = TF + M25 - M25; buffer.writef64(FB, 72, TF - K); CF = K * INV_RADIX25; local TG = Q * Fi + R * Gi + CG; K = TG + M25 - M25; buffer.writef64(GB, 72, TG - K); CG = K * INV_RADIX25 end
+		buffer.writef64(FB, 80, CF)
+		buffer.writef64(GB, 80, CG)
+
+		local D0 = buffer.readf64(DB, 0)
+		local E0 = buffer.readf64(EB, 0)
+		local TD0 = U * D0 + V * E0
+		local MD = TD0 - (TD0 + M25 - M25)
+		local PD = MD * INV19_MOD_2_25
+		local KD = PD - (PD + M25 - M25)
+		local CD = (TD0 - 19 * KD) * INV_RADIX25
+
+		local TE0 = Q * D0 + R * E0
+		local ME = TE0 - (TE0 + M25 - M25)
+		local PE = ME * INV19_MOD_2_25
+		local KE = PE - (PE + M25 - M25)
+		local CE = (TE0 - 19 * KE) * INV_RADIX25
+
+		do local Di, Ei = buffer.readf64(DB, 8), buffer.readf64(EB, 8); local TD = U * Di + V * Ei + CD; local K = TD + M25 - M25; buffer.writef64(DB, 0, TD - K); CD = K * INV_RADIX25; local TE = Q * Di + R * Ei + CE; K = TE + M25 - M25; buffer.writef64(EB, 0, TE - K); CE = K * INV_RADIX25 end
+		do local Di, Ei = buffer.readf64(DB, 16), buffer.readf64(EB, 16); local TD = U * Di + V * Ei + CD; local K = TD + M25 - M25; buffer.writef64(DB, 8, TD - K); CD = K * INV_RADIX25; local TE = Q * Di + R * Ei + CE; K = TE + M25 - M25; buffer.writef64(EB, 8, TE - K); CE = K * INV_RADIX25 end
+		do local Di, Ei = buffer.readf64(DB, 24), buffer.readf64(EB, 24); local TD = U * Di + V * Ei + CD; local K = TD + M25 - M25; buffer.writef64(DB, 16, TD - K); CD = K * INV_RADIX25; local TE = Q * Di + R * Ei + CE; K = TE + M25 - M25; buffer.writef64(EB, 16, TE - K); CE = K * INV_RADIX25 end
+		do local Di, Ei = buffer.readf64(DB, 32), buffer.readf64(EB, 32); local TD = U * Di + V * Ei + CD; local K = TD + M25 - M25; buffer.writef64(DB, 24, TD - K); CD = K * INV_RADIX25; local TE = Q * Di + R * Ei + CE; K = TE + M25 - M25; buffer.writef64(EB, 24, TE - K); CE = K * INV_RADIX25 end
+		do local Di, Ei = buffer.readf64(DB, 40), buffer.readf64(EB, 40); local TD = U * Di + V * Ei + CD; local K = TD + M25 - M25; buffer.writef64(DB, 32, TD - K); CD = K * INV_RADIX25; local TE = Q * Di + R * Ei + CE; K = TE + M25 - M25; buffer.writef64(EB, 32, TE - K); CE = K * INV_RADIX25 end
+		do local Di, Ei = buffer.readf64(DB, 48), buffer.readf64(EB, 48); local TD = U * Di + V * Ei + CD; local K = TD + M25 - M25; buffer.writef64(DB, 40, TD - K); CD = K * INV_RADIX25; local TE = Q * Di + R * Ei + CE; K = TE + M25 - M25; buffer.writef64(EB, 40, TE - K); CE = K * INV_RADIX25 end
+		do local Di, Ei = buffer.readf64(DB, 56), buffer.readf64(EB, 56); local TD = U * Di + V * Ei + CD; local K = TD + M25 - M25; buffer.writef64(DB, 48, TD - K); CD = K * INV_RADIX25; local TE = Q * Di + R * Ei + CE; K = TE + M25 - M25; buffer.writef64(EB, 48, TE - K); CE = K * INV_RADIX25 end
+		do local Di, Ei = buffer.readf64(DB, 64), buffer.readf64(EB, 64); local TD = U * Di + V * Ei + CD; local K = TD + M25 - M25; buffer.writef64(DB, 56, TD - K); CD = K * INV_RADIX25; local TE = Q * Di + R * Ei + CE; K = TE + M25 - M25; buffer.writef64(EB, 56, TE - K); CE = K * INV_RADIX25 end
+		do local Di, Ei = buffer.readf64(DB, 72), buffer.readf64(EB, 72); local TD = U * Di + V * Ei + CD; local K = TD + M25 - M25; buffer.writef64(DB, 64, TD - K); CD = K * INV_RADIX25; local TE = Q * Di + R * Ei + CE; K = TE + M25 - M25; buffer.writef64(EB, 64, TE - K); CE = K * INV_RADIX25 end
+
+		local D10 = buffer.readf64(DB, 80)
+		local E10 = buffer.readf64(EB, 80)
+		local TD9 = U * D10 + V * E10 + CD + KD * 32
+		local K9D = TD9 + M25 - M25
+		buffer.writef64(DB, 72, TD9 - K9D)
+		CD = K9D * INV_RADIX25
+		local TopD = CD + M5 - M5
+		buffer.writef64(DB, 80, CD - TopD)
+		local WD0 = buffer.readf64(DB, 0) + TopD * C19_32
+		local WKD = WD0 + M25 - M25
+		buffer.writef64(DB, 0, WD0 - WKD)
+		buffer.writef64(DB, 8, buffer.readf64(DB, 8) + WKD * INV_RADIX25)
+
+		local TE9 = Q * D10 + R * E10 + CE + KE * 32
+		local K9E = TE9 + M25 - M25
+		buffer.writef64(EB, 72, TE9 - K9E)
+		CE = K9E * INV_RADIX25
+		local TopE = CE + M5 - M5
+		buffer.writef64(EB, 80, CE - TopE)
+		local WE0 = buffer.readf64(EB, 0) + TopE * C19_32
+		local WKE = WE0 + M25 - M25
+		buffer.writef64(EB, 0, WE0 - WKE)
+		buffer.writef64(EB, 8, buffer.readf64(EB, 8) + WKE * INV_RADIX25)
+	end
+
+	local Sign = 1 - 2 * bit32.rshift(bit32.bor(buffer.readf64(FB, 0), 0), 31)
+	local Buf = Storage or buffer.create(SIZE)
+	buffer.writef64(Buf, 0, buffer.readf64(DB, 0) * Sign)
+	buffer.writef64(Buf, 8, buffer.readf64(DB, 8) * (Sign * 2 ^ 25))
+	buffer.writef64(Buf, 16, buffer.readf64(DB, 16) * (Sign * 2 ^ 50))
+	buffer.writef64(Buf, 24, buffer.readf64(DB, 24) * (Sign * 2 ^ 75))
+	buffer.writef64(Buf, 32, buffer.readf64(DB, 32) * (Sign * 2 ^ 100))
+	buffer.writef64(Buf, 40, buffer.readf64(DB, 40) * (Sign * 2 ^ 125))
+	buffer.writef64(Buf, 48, 0)
+	buffer.writef64(Buf, 56, buffer.readf64(DB, 48) * (Sign * 2 ^ 150))
+	buffer.writef64(Buf, 64, buffer.readf64(DB, 56) * (Sign * 2 ^ 175))
+	buffer.writef64(Buf, 72, buffer.readf64(DB, 64) * (Sign * 2 ^ 200))
+	buffer.writef64(Buf, 80, buffer.readf64(DB, 72) * (Sign * 2 ^ 225))
+	buffer.writef64(Buf, 88, buffer.readf64(DB, 80) * (Sign * 2 ^ 250))
+	return FieldPrime.Carry(Buf, Buf)
 end
 
 function FieldPrime.SqrtDiv(ElementU: buffer, ElementV: buffer, Storage: buffer?): buffer?

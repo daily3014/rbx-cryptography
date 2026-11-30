@@ -55,11 +55,15 @@ local DECODE_PAIR = buffer.create(131072) do
 	end
 end
 
+local HEX_SCRATCH = buffer.create(128)
+
 local Conversions = {}
 
 function Conversions.ToHex(Buffer: buffer): string
 	local Length: number = buffer.len(Buffer)
-	local Hex = buffer.create(Length * 2)
+	local HexLength = Length * 2
+	local UseScratch = HexLength <= 128
+	local Hex = if UseScratch then HEX_SCRATCH else buffer.create(HexLength)
 	local Pairs = ENCODE_PAIR
 
 	local Leftover = Length % 16
@@ -87,7 +91,7 @@ function Conversions.ToHex(Buffer: buffer): string
 		buffer.writeu16(Hex, Index * 2, buffer.readu16(Lookup, bit32.lshift(buffer.readu8(Buffer, Index), 1)))
 	end
 
-	return buffer.tostring(Hex)
+	return if UseScratch then buffer.readstring(Hex, 0, HexLength) else buffer.tostring(Hex)
 end
 
 function Conversions.FromHex(Hex: string | buffer): buffer?

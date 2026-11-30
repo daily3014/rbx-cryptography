@@ -36,9 +36,10 @@ local Extract = SHA3.Extract_Internal
 
 local KMAC = {}
 
-local LEFT_ENCODE_RESULT = buffer.create(6)
-local RIGHT_ENCODE_RESULT = buffer.create(6)
+local LEFT_ENCODE_RESULT: buffer = buffer.create(6)
+local RIGHT_ENCODE_RESULT: buffer = buffer.create(6)
 
+@native
 local function LeftEncode(Value: number): (buffer, number)
 	local Result = LEFT_ENCODE_RESULT
 
@@ -67,6 +68,7 @@ local function LeftEncode(Value: number): (buffer, number)
 	return Result, ByteLength + 1
 end
 
+@native
 local function RightEncode(Value: number): (buffer, number)
 	local Result = RIGHT_ENCODE_RESULT
 
@@ -95,11 +97,12 @@ local function RightEncode(Value: number): (buffer, number)
 	return Result, ByteLength + 1
 end
 
-local STATE_A = buffer.create(100)
-local STATE_B = buffer.create(100)
-local TAIL = buffer.create(2 * 168)
-local PAD_BLOCK = buffer.create(2 * 168)
+local STATE_A: buffer = buffer.create(100)
+local STATE_B: buffer = buffer.create(100)
+local TAIL: buffer = buffer.create(2 * 168)
+local PAD_BLOCK: buffer = buffer.create(2 * 168)
 
+@native
 local function KMACCore(Data: buffer, Key: buffer, Output: buffer, CustomBuffer: buffer?, RateBytes: number): ()
 	local LanesLow = STATE_A
 	local LanesHigh = STATE_B
@@ -109,7 +112,7 @@ local function KMACCore(Data: buffer, Key: buffer, Output: buffer, CustomBuffer:
 	local CustomLength = if CustomBuffer then buffer.len(CustomBuffer) else 0
 	local CustomEncoding, CustomEncodingSize = LeftEncode(CustomLength * 8)
 	local PrefixSize = 8 + CustomEncodingSize + CustomLength
-	local PrefixPadded = PrefixSize + (-PrefixSize) % RateBytes
+	local PrefixPadded = PrefixSize + -PrefixSize % RateBytes
 	local Prefix = if PrefixPadded <= 336 then PAD_BLOCK else buffer.create(PrefixPadded)
 	buffer.fill(Prefix, 0, 0, PrefixPadded)
 	buffer.writeu8(Prefix, 0, 1)
@@ -125,7 +128,7 @@ local function KMACCore(Data: buffer, Key: buffer, Output: buffer, CustomBuffer:
 	local KeyLength: number = buffer.len(Key)
 	local KeyEncoding, KeyEncodingSize = LeftEncode(KeyLength * 8)
 	local KeySize = 2 + KeyEncodingSize + KeyLength
-	local KeyPadded = KeySize + (-KeySize) % RateBytes
+	local KeyPadded = KeySize + -KeySize % RateBytes
 	local KeyBlock = if KeyPadded <= 336 then PAD_BLOCK else buffer.create(KeyPadded)
 	buffer.fill(KeyBlock, 0, 0, KeyPadded)
 	buffer.writeu8(KeyBlock, 0, 1)
@@ -178,12 +181,14 @@ local function KMACCore(Data: buffer, Key: buffer, Output: buffer, CustomBuffer:
 	end
 end
 
+@native
 function KMAC.KMAC128(Data: buffer, Key: buffer, Output: buffer, CustomBuffer: buffer?): (string, buffer)
 	KMACCore(Data, Key, Output, CustomBuffer, 168)
 
 	return ToHex(Output), Output
 end
 
+@native
 function KMAC.KMAC256(Data: buffer, Key: buffer, Output: buffer, CustomBuffer: buffer?): (string, buffer)
 	KMACCore(Data, Key, Output, CustomBuffer, 136)
 

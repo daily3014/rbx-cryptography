@@ -424,32 +424,28 @@ function Sampling.SampleInBall(Seed: buffer, SeedOffset: number, SeedLength: num
 	Permute(StateA, StateB)
 	Extract(StateA, StateB, Squeeze, 0, 136)
 
-	local TauBitsLow = buffer.readu32(Squeeze, 0)
+	local TauBits = buffer.readu32(Squeeze, 0)
 	local TauBitsHigh = buffer.readu32(Squeeze, 4)
 	local From = N - Tau
+	local Mid = From + 32
 	local I = From
-	local Modulus = Q
+	local ModulusMinus1 = Q - 1
 	local ByteOffset = 8
 
 	while true do
 		while I < N and ByteOffset < 136 do
-			local Word = buffer.readu32(Squeeze, ByteOffset)
-			for Shift = 0, 24, 8 do
-				if I >= N then
-					break
-				end
-				local J = bit32.band(bit32.rshift(Word, Shift), 0xFF)
-				if J <= I then
-					local TauBit = I - From
-					local S = if TauBit < 32
-						then bit32.band(bit32.rshift(TauBitsLow, TauBit), 1)
-						else bit32.band(bit32.rshift(TauBitsHigh, TauBit - 32), 1)
-					buffer.writeu32(Poly, I * 4, buffer.readu32(Poly, J * 4))
-					buffer.writeu32(Poly, J * 4, if S == 0 then 1 else Modulus - 1)
-					I += 1
+			local J = buffer.readu8(Squeeze, ByteOffset)
+			ByteOffset += 1
+			if J <= I then
+				local S = bit32.band(TauBits, 1)
+				TauBits = bit32.rshift(TauBits, 1)
+				buffer.writeu32(Poly, I * 4, buffer.readu32(Poly, J * 4))
+				buffer.writeu32(Poly, J * 4, if S == 0 then 1 else ModulusMinus1)
+				I += 1
+				if I == Mid then
+					TauBits = TauBitsHigh
 				end
 			end
-			ByteOffset += 4
 		end
 		if I >= N then
 			break

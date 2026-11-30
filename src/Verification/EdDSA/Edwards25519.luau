@@ -18,8 +18,9 @@ local FieldPrime = require("./FieldPrime")
 local POINT_SIZE = 416
 local COORD_SIZE = 104
 local AFFINE_NIELS_SIZE = 312
-local BASE_RADIX_WIDTH = 6
-local BASE_POINT_ROW = 32
+local COMB_TABLE_SIZE = 128
+local TWO_POW_32 = 4294967296
+local INV_2_32 = 2 ^ -32
 local C19 = 19 / 2 ^ 255
 local M00, M01, M02, M03 = 3 * 2 ^ 73, 3 * 2 ^ 94, 3 * 2 ^ 115, 3 * 2 ^ 136
 local M04, M05, M06, M07 = 3 * 2 ^ 158, 3 * 2 ^ 179, 3 * 2 ^ 200, 3 * 2 ^ 221
@@ -73,11 +74,12 @@ buffer.writef64(IDENTITY_O, 2 * COORD_SIZE, 1)
 local ONE: buffer = buffer.create(COORD_SIZE)
 buffer.writef64(ONE, 0, 1)
 
-local MULG_DUMMY: buffer = buffer.create(POINT_SIZE)
 local NAF_WORK: buffer = buffer.create(POINT_SIZE)
 local NAF_STEP: buffer = buffer.create(POINT_SIZE)
 local JOINT_DIGITS_P: buffer = buffer.create(136)
 local JOINT_DIGITS_Q: buffer = buffer.create(136)
+local JOINT_DIGITS_B0: buffer = buffer.create(136)
+local JOINT_DIGITS_B1: buffer = buffer.create(136)
 
 local SCRATCH_A: buffer = buffer.create(COORD_SIZE)
 local SCRATCH_B: buffer = buffer.create(COORD_SIZE)
@@ -87,6 +89,7 @@ local SCRATCH_E: buffer = buffer.create(COORD_SIZE)
 local DECODE_WORK: buffer = buffer.create(32)
 
 local AFFINE_BASEPOINT_TABLE: buffer? = nil
+local VERIFY_BASE_TABLE: buffer? = nil
 
 local Edwards25519 = {}
 
@@ -390,36 +393,7 @@ function Edwards25519.DecodeInto(EncodedBuffer: buffer, OutPoint: buffer): boole
 	return true
 end
 
-local function GetBaseTable(): buffer
-	local Cached = AFFINE_BASEPOINT_TABLE
-	if Cached then
-		return Cached
-	end
-
-	local MaxWindows = 43
-	local Count = MaxWindows * BASE_POINT_ROW
-	local Points = buffer.create(Count * POINT_SIZE)
-	local Current = buffer.create(POINT_SIZE)
-	local Working = buffer.create(POINT_SIZE)
-	local Step = buffer.create(POINT_SIZE)
-	buffer.copy(Current, 0, BASEPOINT_G, 0, POINT_SIZE)
-
-	for WindowIndex = 0, MaxWindows - 1 do
-		local Base = WindowIndex * BASE_POINT_ROW * POINT_SIZE
-		buffer.copy(Points, Base, Current, 0, POINT_SIZE)
-		buffer.copy(Working, 0, Current, 0, POINT_SIZE)
-		Edwards25519.NielsInto(Current, Step, 0)
-
-		for Multiple = 1, BASE_POINT_ROW - 1 do
-			AddInPlace(Working, Step, 0, 104, 312, 208, 1, true)
-			buffer.copy(Points, Base + Multiple * POINT_SIZE, Working, 0, POINT_SIZE)
-		end
-
-		for _ = 1, BASE_RADIX_WIDTH do
-			Edwards25519.DoubleInPlace(Current, true)
-		end
-	end
-
+local function BatchAffineNiels(Points: buffer, Count: number, TableData: buffer): ()
 	local Mul = FieldPrime.Mul
 	local Prefix = buffer.create(Count * COORD_SIZE)
 	buffer.copy(Prefix, 0, Points, 2 * COORD_SIZE, COORD_SIZE)
@@ -432,7 +406,6 @@ local function GetBaseTable(): buffer
 
 	buffer.copy(SCRATCH_A, 0, Prefix, (Count - 1) * COORD_SIZE, COORD_SIZE)
 	local Inverse = FieldPrime.Invert(SCRATCH_A)
-	local TableData = buffer.create(Count * AFFINE_NIELS_SIZE)
 
 	for Index = Count - 1, 0, -1 do
 		local PointOffset = Index * POINT_SIZE
@@ -459,50 +432,161 @@ local function GetBaseTable(): buffer
 		buffer.copy(TableData, Offset + COORD_SIZE, SCRATCH_E, 0, COORD_SIZE)
 		buffer.copy(TableData, Offset + 2 * COORD_SIZE, SCRATCH_D, 0, COORD_SIZE)
 	end
+end
 
+local function GetBaseTable(): buffer
+	local Cached = AFFINE_BASEPOINT_TABLE
+	if Cached then
+		return Cached
+	end
+
+	local Count = 8 * COMB_TABLE_SIZE
+	local Points = buffer.create(Count * POINT_SIZE)
+	local Teeth = buffer.create(8 * POINT_SIZE)
+	local Step = buffer.create(POINT_SIZE)
+	local Working = buffer.create(POINT_SIZE)
+
+	buffer.copy(Working, 0, BASEPOINT_G, 0, POINT_SIZE)
+	buffer.copy(Teeth, 0, Working, 0, POINT_SIZE)
+	for Tooth = 1, 7 do
+		for _ = 1, 32 do
+			Edwards25519.DoubleInPlace(Working, true)
+		end
+		buffer.copy(Teeth, Tooth * POINT_SIZE, Working, 0, POINT_SIZE)
+	end
+
+	for Comb = 0, 7 do
+		local BaseSlot = Comb * COMB_TABLE_SIZE
+		buffer.copy(Working, 0, Teeth, 7 * POINT_SIZE, POINT_SIZE)
+		for Tooth = 0, 6 do
+			buffer.copy(Step, 0, Teeth, Tooth * POINT_SIZE, POINT_SIZE)
+			Edwards25519.NielsInto(Step, Step, 0)
+			AddInPlace(Working, Step, 104, 0, 312, 208, -1, true)
+		end
+		buffer.copy(Points, BaseSlot * POINT_SIZE, Working, 0, POINT_SIZE)
+
+		for Tooth = 0, 6 do
+			local Span = bit32.lshift(1, Tooth)
+			buffer.copy(Step, 0, Teeth, Tooth * POINT_SIZE, POINT_SIZE)
+			Edwards25519.DoubleInPlace(Step, true)
+			Edwards25519.NielsInto(Step, Step, 0)
+			for U = 0, Span - 1 do
+				buffer.copy(Working, 0, Points, (BaseSlot + U) * POINT_SIZE, POINT_SIZE)
+				AddInPlace(Working, Step, 0, 104, 312, 208, 1, true)
+				buffer.copy(Points, (BaseSlot + U + Span) * POINT_SIZE, Working, 0, POINT_SIZE)
+			end
+		end
+
+		if Comb < 7 then
+			for Tooth = 0, 7 do
+				buffer.copy(Working, 0, Teeth, Tooth * POINT_SIZE, POINT_SIZE)
+				for _ = 1, 4 do
+					Edwards25519.DoubleInPlace(Working, true)
+				end
+				buffer.copy(Teeth, Tooth * POINT_SIZE, Working, 0, POINT_SIZE)
+			end
+		end
+	end
+
+	local TableData = buffer.create(Count * AFFINE_NIELS_SIZE)
+	BatchAffineNiels(Points, Count, TableData)
 	AFFINE_BASEPOINT_TABLE = TableData
+	return TableData
+end
+
+local function GetVerifyBaseTable(): buffer
+	local Cached = VERIFY_BASE_TABLE
+	if Cached then
+		return Cached
+	end
+
+	local Points = buffer.create(128 * POINT_SIZE)
+	local Current = buffer.create(POINT_SIZE)
+	local Working = buffer.create(POINT_SIZE)
+	local Step = buffer.create(POINT_SIZE)
+
+	buffer.copy(Current, 0, BASEPOINT_G, 0, POINT_SIZE)
+	for Half = 0, 1 do
+		local BaseIdx = Half * 64
+		buffer.copy(Working, 0, Current, 0, POINT_SIZE)
+		Edwards25519.DoubleInPlace(Working, true)
+		Edwards25519.NielsInto(Working, Step, 0)
+
+		buffer.copy(Working, 0, Current, 0, POINT_SIZE)
+		buffer.copy(Points, BaseIdx * POINT_SIZE, Working, 0, POINT_SIZE)
+		for Slot = 1, 63 do
+			AddInPlace(Working, Step, 0, 104, 312, 208, 1, true)
+			buffer.copy(Points, (BaseIdx + Slot) * POINT_SIZE, Working, 0, POINT_SIZE)
+		end
+
+		if Half == 0 then
+			for _ = 1, 128 do
+				Edwards25519.DoubleInPlace(Current, true)
+			end
+		end
+	end
+
+	local TableData = buffer.create(128 * AFFINE_NIELS_SIZE)
+	BatchAffineNiels(Points, 128, TableData)
+	VERIFY_BASE_TABLE = TableData
 	return TableData
 end
 
 @native
 function Edwards25519.MulGBytes(Scalar32: buffer, OutPoint: buffer, Public: boolean): ()
-	local AffineTable = GetBaseTable()
+	local CombTable = GetBaseTable()
+
+	local W0 = buffer.readu32(Scalar32, 0)
+	local W1 = buffer.readu32(Scalar32, 4)
+	local W2 = buffer.readu32(Scalar32, 8)
+	local W3 = buffer.readu32(Scalar32, 12)
+	local W4 = buffer.readu32(Scalar32, 16)
+	local W5 = buffer.readu32(Scalar32, 20)
+	local W6 = buffer.readu32(Scalar32, 24)
+	local W7 = buffer.readu32(Scalar32, 28)
+
+	local K = (1 - bit32.band(W0, 1)) * (1 - 2 * bit32.rshift(W7, 31))
+	local S = W0 + K * 0x5CF5D3ED; local C = math.floor(S * INV_2_32); W0 = S - C * TWO_POW_32
+	S = W1 + K * 0x5812631A + C; C = math.floor(S * INV_2_32); W1 = S - C * TWO_POW_32
+	S = W2 + K * 0xA2F79CD6 + C; C = math.floor(S * INV_2_32); W2 = S - C * TWO_POW_32
+	S = W3 + K * 0x14DEF9DE + C; C = math.floor(S * INV_2_32); W3 = S - C * TWO_POW_32
+	S = W4 + C; C = math.floor(S * INV_2_32); W4 = S - C * TWO_POW_32
+	S = W5 + C; C = math.floor(S * INV_2_32); W5 = S - C * TWO_POW_32
+	S = W6 + C; C = math.floor(S * INV_2_32); W6 = S - C * TWO_POW_32
+	W7 = W7 + K * 0x10000000 + C
+
+	local M0 = bit32.bor(bit32.rshift(W0, 1), bit32.lshift(W1, 31))
+	local M1 = bit32.bor(bit32.rshift(W1, 1), bit32.lshift(W2, 31))
+	local M2 = bit32.bor(bit32.rshift(W2, 1), bit32.lshift(W3, 31))
+	local M3 = bit32.bor(bit32.rshift(W3, 1), bit32.lshift(W4, 31))
+	local M4 = bit32.bor(bit32.rshift(W4, 1), bit32.lshift(W5, 31))
+	local M5 = bit32.bor(bit32.rshift(W5, 1), bit32.lshift(W6, 31))
+	local M6 = bit32.bor(bit32.rshift(W6, 1), bit32.lshift(W7, 31))
+	local M7 = bit32.bor(bit32.rshift(W7, 1), 0x80000000)
+
 	buffer.copy(OutPoint, 0, IDENTITY_O, 0, POINT_SIZE)
-	local DummyPoint = MULG_DUMMY
-	if not Public then
-		buffer.copy(DummyPoint, 0, IDENTITY_O, 0, POINT_SIZE)
-	end
 
-	local Carry = 0
-	for WindowIndex = 0, 42 do
-		local BitPos = WindowIndex * 6
-		local BytePos = bit32.rshift(BitPos, 3)
-		local BitOff = bit32.band(BitPos, 7)
-		local Bits: number
-		if BytePos <= 30 then
-			Bits = bit32.band(bit32.rshift(buffer.readu16(Scalar32, BytePos), BitOff), 63)
-		elseif BytePos == 31 then
-			Bits = bit32.rshift(buffer.readu8(Scalar32, 31), BitOff)
-		else
-			Bits = 0
+	for Round = 3, 0, -1 do
+		if Round < 3 then
+			Edwards25519.DoubleInPlace(OutPoint, true)
 		end
-		local Digit = Bits + Carry
-		if Digit >= 32 then
-			Digit -= 64
-			Carry = 1
-		else
-			Carry = 0
-		end
-
-		local BaseOffset = WindowIndex * BASE_POINT_ROW * AFFINE_NIELS_SIZE
-		local NeedT = WindowIndex < 42 or Public
-		if Digit > 0 then
-			AddInPlace(OutPoint, AffineTable, BaseOffset + (Digit - 1) * AFFINE_NIELS_SIZE, BaseOffset + (Digit - 1) * AFFINE_NIELS_SIZE + 104, BaseOffset + (Digit - 1) * AFFINE_NIELS_SIZE + 208, -1, 1, NeedT)
-		elseif Digit < 0 then
-			local Idx = (-Digit - 1) * AFFINE_NIELS_SIZE + BaseOffset
-			AddInPlace(OutPoint, AffineTable, Idx + 104, Idx, Idx + 208, -1, -1, NeedT)
-		elseif not Public then
-			AddInPlace(DummyPoint, AffineTable, BaseOffset, BaseOffset + 104, BaseOffset + 208, -1, 1, NeedT)
+		for Comb = 0, 7 do
+			local Pos = Round + Comb * 4
+			local SignBit = bit32.band(bit32.rshift(M7, Pos), 1)
+			local Idx = bit32.bxor(
+				bit32.band(bit32.rshift(M0, Pos), 1)
+					+ bit32.lshift(bit32.band(bit32.rshift(M1, Pos), 1), 1)
+					+ bit32.lshift(bit32.band(bit32.rshift(M2, Pos), 1), 2)
+					+ bit32.lshift(bit32.band(bit32.rshift(M3, Pos), 1), 3)
+					+ bit32.lshift(bit32.band(bit32.rshift(M4, Pos), 1), 4)
+					+ bit32.lshift(bit32.band(bit32.rshift(M5, Pos), 1), 5)
+					+ bit32.lshift(bit32.band(bit32.rshift(M6, Pos), 1), 6),
+				(1 - SignBit) * 127
+			)
+			local Off = (Comb * COMB_TABLE_SIZE + Idx) * AFFINE_NIELS_SIZE
+			local Swap = (1 - SignBit) * 104
+			local NeedT = Round > 0 or Comb < 7 or Public
+			AddInPlace(OutPoint, CombTable, Off + Swap, Off + 104 - Swap, Off + 208, -1, 2 * SignBit - 1, NeedT)
 		end
 	end
 end
@@ -523,6 +607,26 @@ function Edwards25519.WindowedNAFTable(BasePoint: buffer, WindowWidth: number, S
 		Edwards25519.NielsInto(NAF_WORK, TableData, (OddMultiple - 1) * POINT_SIZE)
 	end
 
+	return TableData
+end
+
+function Edwards25519.WindowedNAFAffineTable(BasePoint: buffer, WindowWidth: number, Storage: buffer?): buffer
+	local OddCount = bit32.lshift(1, WindowWidth - 2)
+	local Points = buffer.create(OddCount * POINT_SIZE)
+
+	buffer.copy(NAF_WORK, 0, BasePoint, 0, POINT_SIZE)
+	Edwards25519.DoubleInPlace(NAF_WORK, true)
+	Edwards25519.NielsInto(NAF_WORK, NAF_STEP, 0)
+
+	buffer.copy(NAF_WORK, 0, BasePoint, 0, POINT_SIZE)
+	buffer.copy(Points, 0, NAF_WORK, 0, POINT_SIZE)
+	for Slot = 1, OddCount - 1 do
+		AddInPlace(NAF_WORK, NAF_STEP, 0, 104, 312, 208, 1, true)
+		buffer.copy(Points, Slot * POINT_SIZE, NAF_WORK, 0, POINT_SIZE)
+	end
+
+	local TableData = Storage or buffer.create(OddCount * AFFINE_NIELS_SIZE)
+	BatchAffineNiels(Points, OddCount, TableData)
 	return TableData
 end
 
@@ -557,61 +661,106 @@ local function PackedNaf(Packed: buffer, Base: number, WindowWidth: number, BitC
 end
 
 @native
-function Edwards25519.MulDoubleWithTables(
-	TableP: buffer,
-	WidthP: number,
-	BaseP: number,
-	TableQ: buffer,
-	WidthQ: number,
-	BaseQ: number,
-	Packed: buffer,
-	BitCount: number,
-	NegateQ: boolean,
+function Edwards25519.MulVerifyWithTables(
+	TableR: buffer,
+	WidthR: number,
+	BaseR: number,
+	TableA: buffer,
+	WidthA: number,
+	BaseA: number,
+	AffineA: boolean,
+	PackedRA: buffer,
+	NegateA: boolean,
+	PackedB: buffer,
 	OutPoint: buffer
 ): ()
-	local DigitsP = JOINT_DIGITS_P
-	local DigitsQ = JOINT_DIGITS_Q
-	local Top = math.max(PackedNaf(Packed, BaseP, WidthP, BitCount, DigitsP), PackedNaf(Packed, BaseQ, WidthQ, BitCount, DigitsQ))
-	local SignQ = if NegateQ then -1 else 1
+	local BaseTable = GetVerifyBaseTable()
+	local DigitsR = JOINT_DIGITS_P
+	local DigitsA = JOINT_DIGITS_Q
+	local DigitsB0 = JOINT_DIGITS_B0
+	local DigitsB1 = JOINT_DIGITS_B1
+	local Top = math.max(
+		PackedNaf(PackedRA, BaseR, WidthR, 128, DigitsR),
+		PackedNaf(PackedRA, BaseA, WidthA, 128, DigitsA),
+		PackedNaf(PackedB, 0, 8, 128, DigitsB0),
+		PackedNaf(PackedB, 20, 8, 128, DigitsB1)
+	)
+	local SignA = if NegateA then -1 else 1
 
 	buffer.copy(OutPoint, 0, IDENTITY_O, 0, POINT_SIZE)
 
 	for Position = Top - 1, 0, -1 do
-		local DigitP = buffer.readi8(DigitsP, Position)
-		local DigitQ = buffer.readi8(DigitsQ, Position) * SignQ
-		local IsLast = Position == 0
+		local DigitR = buffer.readi8(DigitsR, Position)
+		local DigitA = buffer.readi8(DigitsA, Position) * SignA
+		local DigitB0 = buffer.readi8(DigitsB0, Position)
+		local DigitB1 = buffer.readi8(DigitsB1, Position)
 
-		Edwards25519.DoubleInPlace(OutPoint, DigitP ~= 0 or DigitQ ~= 0 or IsLast)
+		if Position < Top - 1 then
+			Edwards25519.DoubleInPlace(OutPoint, DigitR ~= 0 or DigitA ~= 0 or DigitB0 ~= 0 or DigitB1 ~= 0)
+		end
 
-		if DigitP ~= 0 then
-			local NeedT = DigitQ ~= 0 or IsLast
-			if DigitP > 0 then
-				local Off = (DigitP - 1) * POINT_SIZE
-				AddInPlace(OutPoint, TableP, Off, Off + 104, Off + 312, Off + 208, 1, NeedT)
+		if DigitR ~= 0 then
+			local NeedT = DigitA ~= 0 or DigitB0 ~= 0 or DigitB1 ~= 0
+			if DigitR > 0 then
+				local Off = (DigitR - 1) * POINT_SIZE
+				AddInPlace(OutPoint, TableR, Off, Off + 104, Off + 312, Off + 208, 1, NeedT)
 			else
-				local Off = (-DigitP - 1) * POINT_SIZE
-				AddInPlace(OutPoint, TableP, Off + 104, Off, Off + 312, Off + 208, -1, NeedT)
+				local Off = (-DigitR - 1) * POINT_SIZE
+				AddInPlace(OutPoint, TableR, Off + 104, Off, Off + 312, Off + 208, -1, NeedT)
 			end
 		end
 
-		if DigitQ ~= 0 then
-			if DigitQ > 0 then
-				local Off = (DigitQ - 1) * POINT_SIZE
-				AddInPlace(OutPoint, TableQ, Off, Off + 104, Off + 312, Off + 208, 1, IsLast)
+		if DigitA ~= 0 then
+			local NeedT = DigitB0 ~= 0 or DigitB1 ~= 0
+			if AffineA then
+				if DigitA > 0 then
+					local Off = bit32.rshift(DigitA, 1) * AFFINE_NIELS_SIZE
+					AddInPlace(OutPoint, TableA, Off, Off + 104, Off + 208, -1, 1, NeedT)
+				else
+					local Off = bit32.rshift(-DigitA, 1) * AFFINE_NIELS_SIZE
+					AddInPlace(OutPoint, TableA, Off + 104, Off, Off + 208, -1, -1, NeedT)
+				end
 			else
-				local Off = (-DigitQ - 1) * POINT_SIZE
-				AddInPlace(OutPoint, TableQ, Off + 104, Off, Off + 312, Off + 208, -1, IsLast)
+				if DigitA > 0 then
+					local Off = (DigitA - 1) * POINT_SIZE
+					AddInPlace(OutPoint, TableA, Off, Off + 104, Off + 312, Off + 208, 1, NeedT)
+				else
+					local Off = (-DigitA - 1) * POINT_SIZE
+					AddInPlace(OutPoint, TableA, Off + 104, Off, Off + 312, Off + 208, -1, NeedT)
+				end
+			end
+		end
+
+		if DigitB0 ~= 0 then
+			local NeedT = DigitB1 ~= 0
+			if DigitB0 > 0 then
+				local Off = bit32.rshift(DigitB0, 1) * AFFINE_NIELS_SIZE
+				AddInPlace(OutPoint, BaseTable, Off + 104, Off, Off + 208, -1, -1, NeedT)
+			else
+				local Off = bit32.rshift(-DigitB0, 1) * AFFINE_NIELS_SIZE
+				AddInPlace(OutPoint, BaseTable, Off, Off + 104, Off + 208, -1, 1, NeedT)
+			end
+		end
+
+		if DigitB1 ~= 0 then
+			if DigitB1 > 0 then
+				local Off = (64 + bit32.rshift(DigitB1, 1)) * AFFINE_NIELS_SIZE
+				AddInPlace(OutPoint, BaseTable, Off + 104, Off, Off + 208, -1, -1, false)
+			else
+				local Off = (64 + bit32.rshift(-DigitB1, 1)) * AFFINE_NIELS_SIZE
+				AddInPlace(OutPoint, BaseTable, Off, Off + 104, Off + 208, -1, 1, false)
 			end
 		end
 	end
 end
 
 function Edwards25519.ClearCaches(): ()
-	buffer.fill(MULG_DUMMY, 0, 0)
 	buffer.fill(NAF_WORK, 0, 0)
 	buffer.fill(NAF_STEP, 0, 0)
 	buffer.fill(JOINT_DIGITS_P, 0, 0)
 	buffer.fill(JOINT_DIGITS_Q, 0, 0)
+	buffer.fill(JOINT_DIGITS_B0, 0, 0)
+	buffer.fill(JOINT_DIGITS_B1, 0, 0)
 	buffer.fill(SCRATCH_A, 0, 0)
 	buffer.fill(SCRATCH_B, 0, 0)
 	buffer.fill(SCRATCH_C, 0, 0)

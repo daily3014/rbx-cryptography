@@ -38,7 +38,10 @@ local function Unmasked32(R: number): number
 end
 
 local function Unmasked88(R: number): number
-	return bit32.rshift(bit32.rshift(R + 127, 7) * 11275 + 8388608, 24)
+	local B = bit32.rshift(R + 127, 7)
+	local B1025 = bit32.bor(bit32.lshift(B, 10) + B, 0)
+	local Prod = bit32.bor(bit32.bor(bit32.lshift(B1025, 3) + bit32.lshift(B1025, 1), 0) + B1025, 0)
+	return bit32.rshift(bit32.bor(Prod + 8388608, 0), 24)
 end
 
 local function Center32(Unmasked: number): number

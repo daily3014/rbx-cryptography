@@ -10,7 +10,7 @@
 --!native
 
 local Q = 3329
-local INV_N = 3303
+local INV_N = -26
 local INV_Q = 1 / Q
 local IZ01_SCALED = -1652
 
@@ -625,10 +625,6 @@ function Ntt.NttAt(Poly: buffer, BaseOffset: number): ()
 		do local T = C13 * NZ03; C13 = C09 - T; C09 += T end
 		do local T = C14 * NZ03; C14 = C10 - T; C10 += T end
 		do local T = C15 * NZ03; C15 = C11 - T; C11 += T end
-		C00 = ModQ(C00); C01 = ModQ(C01); C02 = ModQ(C02); C03 = ModQ(C03)
-		C04 = ModQ(C04); C05 = ModQ(C05); C06 = ModQ(C06); C07 = ModQ(C07)
-		C08 = ModQ(C08); C09 = ModQ(C09); C10 = ModQ(C10); C11 = ModQ(C11)
-		C12 = ModQ(C12); C13 = ModQ(C13); C14 = ModQ(C14); C15 = ModQ(C15)
 		do local T = C02 * NZ04; C02 = C00 - T; C00 += T end
 		do local T = C03 * NZ04; C03 = C01 - T; C01 += T end
 		do local T = C06 * NZ05; C06 = C04 - T; C04 += T end
@@ -637,6 +633,8 @@ function Ntt.NttAt(Poly: buffer, BaseOffset: number): ()
 		do local T = C11 * NZ06; C11 = C09 - T; C09 += T end
 		do local T = C14 * NZ07; C14 = C12 - T; C12 += T end
 		do local T = C15 * NZ07; C15 = C13 - T; C13 += T end
+		C01 = ModQ(C01); C03 = ModQ(C03); C05 = ModQ(C05); C07 = ModQ(C07)
+		C09 = ModQ(C09); C11 = ModQ(C11); C13 = ModQ(C13); C15 = ModQ(C15)
 		do local T = C01 * NZ08; C01 = C00 - T; C00 += T end
 		do local T = C03 * NZ09; C03 = C02 - T; C02 += T end
 		do local T = C05 * NZ10; C05 = C04 - T; C04 += T end
@@ -762,9 +760,7 @@ function Ntt.InttAt(Poly: buffer, BaseOffset: number): ()
 		do local S = C09 + C11; C11 = (C09 - C11) * IZ05; C09 = S end
 		do local S = C12 + C14; C14 = (C12 - C14) * IZ04; C12 = S end
 		do local S = C13 + C15; C15 = (C13 - C15) * IZ04; C13 = S end
-		C01 = ModQ(C01); C02 = ModQ(C02); C03 = ModQ(C03); C05 = ModQ(C05)
-		C06 = ModQ(C06); C07 = ModQ(C07); C09 = ModQ(C09); C10 = ModQ(C10)
-		C11 = ModQ(C11); C13 = ModQ(C13); C14 = ModQ(C14); C15 = ModQ(C15)
+		C03 = ModQ(C03); C07 = ModQ(C07); C11 = ModQ(C11); C15 = ModQ(C15)
 		do local S = C00 + C04; C04 = (C00 - C04) * IZ03; C00 = S end
 		do local S = C01 + C05; C05 = (C01 - C05) * IZ03; C01 = S end
 		do local S = C02 + C06; C06 = (C02 - C06) * IZ03; C02 = S end

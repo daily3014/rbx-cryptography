@@ -54,6 +54,8 @@ local INV_2_32 = 2 ^ -32
 local INV_2_53 = 2 ^ -53
 local MAX_SAFE_INTEGER = 2 ^ 53
 local LEMIRE_MAX_RANGE = 2097152
+local DEFAULT_BATCH4 = 87 ^ 4
+local DEFAULT_BATCH4_THRESHOLD = TWO_POW_32 % DEFAULT_BATCH4
 
 local POOL_BLOCKS = 64
 local POOL_SIZE = POOL_BLOCKS * 64
@@ -292,27 +294,83 @@ local function GetRandomString(Length: number, CharacterSet: buffer?, AsBuffer: 
 		end
 
 		if SetLen <= 65535 then
-			local Threshold = 65536 % SetLen
-			for Index = 0, Length - 1 do
-				if Pos > POOL_SIZE - 2 then
-					GenerateBlock()
-					Pos = 0
-				end
-				local Prod = buffer.readu16(STREAM, Pos) * SetLen
-				Pos += 2
-				local Low = bit32.band(Prod, 0xFFFF)
-				if Low < SetLen then
-					while Low < Threshold do
-						if Pos > POOL_SIZE - 2 then
-							GenerateBlock()
-							Pos = 0
-						end
-						Prod = buffer.readu16(STREAM, Pos) * SetLen
-						Pos += 2
-						Low = bit32.band(Prod, 0xFFFF)
+			local Start = 0
+			if SetLen <= 128 and Length >= 4 then
+				local BatchMod = SetLen * SetLen * SetLen * SetLen
+				local BatchThreshold = TWO_POW_32 % BatchMod
+				local MainEnd = Length - Length % 4
+				for Index = 0, MainEnd - 4, 4 do
+					if Pos > POOL_SIZE - 4 then
+						GenerateBlock()
+						Pos = 0
 					end
+					local Word = buffer.readu32(STREAM, Pos)
+					Pos += 4
+					local P1 = Word * SetLen
+					local C1 = math.floor(P1 * INV_2_32)
+					local P2 = (P1 - C1 * TWO_POW_32) * SetLen
+					local C2 = math.floor(P2 * INV_2_32)
+					local P3 = (P2 - C2 * TWO_POW_32) * SetLen
+					local C3 = math.floor(P3 * INV_2_32)
+					local P4 = (P3 - C3 * TWO_POW_32) * SetLen
+					local C4 = math.floor(P4 * INV_2_32)
+					local Low = P4 - C4 * TWO_POW_32
+					if Low < BatchMod then
+						while Low < BatchThreshold do
+							if Pos > POOL_SIZE - 4 then
+								GenerateBlock()
+								Pos = 0
+							end
+							Word = buffer.readu32(STREAM, Pos)
+							Pos += 4
+							P1 = Word * SetLen
+							C1 = math.floor(P1 * INV_2_32)
+							P2 = (P1 - C1 * TWO_POW_32) * SetLen
+							C2 = math.floor(P2 * INV_2_32)
+							P3 = (P2 - C2 * TWO_POW_32) * SetLen
+							C3 = math.floor(P3 * INV_2_32)
+							P4 = (P3 - C3 * TWO_POW_32) * SetLen
+							C4 = math.floor(P4 * INV_2_32)
+							Low = P4 - C4 * TWO_POW_32
+						end
+					end
+					buffer.writeu32(
+						Characters,
+						Index,
+						bit32.bor(
+							buffer.readu8(CharacterSet, C1),
+							bit32.lshift(buffer.readu8(CharacterSet, C2), 8),
+							bit32.lshift(buffer.readu8(CharacterSet, C3), 16),
+							bit32.lshift(buffer.readu8(CharacterSet, C4), 24)
+						)
+					)
 				end
-				buffer.writeu8(Characters, Index, buffer.readu8(CharacterSet, bit32.rshift(Prod, 16)))
+				Start = MainEnd
+			end
+
+			if Start < Length then
+				local Threshold = 65536 % SetLen
+				for Index = Start, Length - 1 do
+					if Pos > POOL_SIZE - 2 then
+						GenerateBlock()
+						Pos = 0
+					end
+					local Prod = buffer.readu16(STREAM, Pos) * SetLen
+					Pos += 2
+					local Low = bit32.band(Prod, 0xFFFF)
+					if Low < SetLen then
+						while Low < Threshold do
+							if Pos > POOL_SIZE - 2 then
+								GenerateBlock()
+								Pos = 0
+							end
+							Prod = buffer.readu16(STREAM, Pos) * SetLen
+							Pos += 2
+							Low = bit32.band(Prod, 0xFFFF)
+						end
+					end
+					buffer.writeu8(Characters, Index, buffer.readu8(CharacterSet, bit32.rshift(Prod, 16)))
+				end
 			end
 		else
 			for Index = 0, Length - 1 do
@@ -323,7 +381,55 @@ local function GetRandomString(Length: number, CharacterSet: buffer?, AsBuffer: 
 			end
 		end
 	else
-		for Index = 0, Length - 1 do
+		local MainEnd = Length - Length % 4
+		for Index = 0, MainEnd - 4, 4 do
+			if Pos > POOL_SIZE - 4 then
+				GenerateBlock()
+				Pos = 0
+			end
+			local Word = buffer.readu32(STREAM, Pos)
+			Pos += 4
+			local P1 = Word * 87
+			local C1 = math.floor(P1 * INV_2_32)
+			local P2 = (P1 - C1 * TWO_POW_32) * 87
+			local C2 = math.floor(P2 * INV_2_32)
+			local P3 = (P2 - C2 * TWO_POW_32) * 87
+			local C3 = math.floor(P3 * INV_2_32)
+			local P4 = (P3 - C3 * TWO_POW_32) * 87
+			local C4 = math.floor(P4 * INV_2_32)
+			local Low = P4 - C4 * TWO_POW_32
+			if Low < DEFAULT_BATCH4 then
+				while Low < DEFAULT_BATCH4_THRESHOLD do
+					if Pos > POOL_SIZE - 4 then
+						GenerateBlock()
+						Pos = 0
+					end
+					Word = buffer.readu32(STREAM, Pos)
+					Pos += 4
+					P1 = Word * 87
+					C1 = math.floor(P1 * INV_2_32)
+					P2 = (P1 - C1 * TWO_POW_32) * 87
+					C2 = math.floor(P2 * INV_2_32)
+					P3 = (P2 - C2 * TWO_POW_32) * 87
+					C3 = math.floor(P3 * INV_2_32)
+					P4 = (P3 - C3 * TWO_POW_32) * 87
+					C4 = math.floor(P4 * INV_2_32)
+					Low = P4 - C4 * TWO_POW_32
+				end
+			end
+			buffer.writeu32(
+				Characters,
+				Index,
+				bit32.bor(
+					36 + C1,
+					bit32.lshift(36 + C2, 8),
+					bit32.lshift(36 + C3, 16),
+					bit32.lshift(36 + C4, 24)
+				)
+			)
+		end
+
+		for Index = MainEnd, Length - 1 do
 			if Pos > POOL_SIZE - 2 then
 				GenerateBlock()
 				Pos = 0

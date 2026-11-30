@@ -33,7 +33,10 @@ local SIGN_PREFIX: buffer = buffer.create(32)
 
 type VerifyKey = {
 	PublicKey: buffer,
+	Point: buffer,
 	Table: buffer,
+	AffineTable: buffer,
+	IsAffine: boolean,
 }
 
 type EdDSA = {
@@ -53,8 +56,7 @@ local SCALAR_BYTES: buffer = buffer.create(32)
 local SCALAR_A: buffer = buffer.create(96)
 local SCALAR_B: buffer = buffer.create(96)
 local POINT_A: buffer = buffer.create(POINT_SIZE)
-local POINT_B: buffer = buffer.create(POINT_SIZE)
-local POINT_NIELS: buffer = buffer.create(POINT_SIZE)
+local VERIFY_B_SCALARS: buffer = buffer.create(40)
 local VERIFY_R_TABLE: buffer = buffer.create(8 * POINT_SIZE)
 
 local SMALL_ORDER: buffer = buffer.create(160)
@@ -259,7 +261,12 @@ local function Verify(Message: buffer, PublicKey: buffer, Signature: buffer): bo
 	end
 
 	local Known = VERIFY_KEY
-	if not (Known and Differs(PublicKey, 0, Known.PublicKey, 0) == 0) then
+	if Known and Differs(PublicKey, 0, Known.PublicKey, 0) == 0 then
+		if not Known.IsAffine then
+			Edwards25519.WindowedNAFAffineTable(Known.Point, 6, Known.AffineTable)
+			Known.IsAffine = true
+		end
+	else
 		if IsSmallOrder(PublicKey) then
 			return false
 		end
@@ -268,22 +275,21 @@ local function Verify(Message: buffer, PublicKey: buffer, Signature: buffer): bo
 			return false
 		end
 
-		local Copy: buffer
-		local Table: buffer
-		if Known then
-			Copy = Known.PublicKey
-			Table = Known.Table
-		else
-			Copy = buffer.create(32)
-			Table = buffer.create(16 * POINT_SIZE)
+		if not Known then
 			Known = {
-				PublicKey = Copy,
-				Table = Table,
+				PublicKey = buffer.create(32),
+				Point = buffer.create(POINT_SIZE),
+				Table = buffer.create(16 * POINT_SIZE),
+				AffineTable = buffer.create(16 * 312),
+				IsAffine = false,
 			}
 			VERIFY_KEY = Known
 		end
-		buffer.copy(Copy, 0, PublicKey, 0, 32)
-		Edwards25519.WindowedNAFTable(POINT_A, 5, Table)
+		local ActiveKnown = Known :: VerifyKey
+		buffer.copy(ActiveKnown.PublicKey, 0, PublicKey, 0, 32)
+		buffer.copy(ActiveKnown.Point, 0, POINT_A, 0, POINT_SIZE)
+		Edwards25519.WindowedNAFTable(POINT_A, 5, ActiveKnown.Table)
+		ActiveKnown.IsAffine = false
 	end
 
 	if not Edwards25519.DecodeInto(Signature, POINT_A) then
@@ -303,13 +309,15 @@ local function Verify(Message: buffer, PublicKey: buffer, Signature: buffer): bo
 	FieldQuadratic.Montgomery(SCALE_REGULAR, SCALAR_B)
 	FieldQuadratic.Mul(SCALAR_B, SCALAR_A, SCALAR_A)
 	FieldQuadratic.EncodeInto(SCALAR_A, SCALAR_BYTES)
-	Edwards25519.MulGBytes(SCALAR_BYTES, POINT_B, true)
 
+	buffer.copy(VERIFY_B_SCALARS, 0, SCALAR_BYTES, 0, 16)
+	buffer.copy(VERIFY_B_SCALARS, 20, SCALAR_BYTES, 16, 16)
+
+	local ActiveKnown = Known :: VerifyKey
+	local ActiveTable = if ActiveKnown.IsAffine then ActiveKnown.AffineTable else ActiveKnown.Table
+	local ActiveWidth = if ActiveKnown.IsAffine then 6 else 5
 	Edwards25519.WindowedNAFTable(POINT_A, 4, VERIFY_R_TABLE)
-	Edwards25519.MulDoubleWithTables(VERIFY_R_TABLE, 4, 120, (Known :: VerifyKey).Table, 5, 96, Halves, 128, Negative, POINT_A)
-
-	Edwards25519.NielsInto(POINT_B, POINT_NIELS, 0)
-	Edwards25519.SubNielsInPlace(POINT_A, POINT_NIELS)
+	Edwards25519.MulVerifyWithTables(VERIFY_R_TABLE, 4, 120, ActiveTable, ActiveWidth, 96, ActiveKnown.IsAffine, Halves, Negative, VERIFY_B_SCALARS, POINT_A)
 
 	Edwards25519.DoubleInPlace(POINT_A, false)
 	Edwards25519.DoubleInPlace(POINT_A, false)
@@ -328,8 +336,7 @@ local function ClearCaches(): ()
 	buffer.fill(SCALAR_A, 0, 0)
 	buffer.fill(SCALAR_B, 0, 0)
 	buffer.fill(POINT_A, 0, 0)
-	buffer.fill(POINT_B, 0, 0)
-	buffer.fill(POINT_NIELS, 0, 0)
+	buffer.fill(VERIFY_B_SCALARS, 0, 0)
 	buffer.fill(VERIFY_R_TABLE, 0, 0)
 	VERIFY_KEY = nil
 
