@@ -131,43 +131,6 @@ local function FieldMul(
 end
 
 @native
-local function FieldSquare(
-	A00: number, A01: number, A02: number, A03: number, A04: number, A05: number,
-	A06: number, A07: number, A08: number, A09: number, A10: number, A11: number
-): (number, number, number, number, number, number, number, number, number, number, number, number)
-	local D00, D01, D02, D03, D04, D05 = A00 * 2, A01 * 2, A02 * 2, A03 * 2, A04 * 2, A05 * 2
-	local D06, D07, D08, D09, D10 = A06 * 2, A07 * 2, A08 * 2, A09 * 2, A10 * 2
-	local C00 = (A11 * D01 + A10 * D02 + A09 * D03 + A08 * D04 + A07 * D05 + A06 * A06) * C19 + A00 * A00
-	local C01 = (A11 * D02 + A10 * D03 + A09 * D04 + A08 * D05 + A07 * D06) * C19 + A01 * D00
-	local C02 = (A11 * D03 + A10 * D04 + A09 * D05 + A08 * D06 + A07 * A07) * C19 + (A02 * D00 + A01 * A01)
-	local C03 = (A11 * D04 + A10 * D05 + A09 * D06 + A08 * D07) * C19 + (A03 * D00 + A02 * D01)
-	local C04 = (A11 * D05 + A10 * D06 + A09 * D07 + A08 * A08) * C19 + (A04 * D00 + A03 * D01 + A02 * A02)
-	local C05 = (A11 * D06 + A10 * D07 + A09 * D08) * C19 + (A05 * D00 + A04 * D01 + A03 * D02)
-	local C06 = (A11 * D07 + A10 * D08 + A09 * A09) * C19 + (A06 * D00 + A05 * D01 + A04 * D02 + A03 * A03)
-	local C07 = (A11 * D08 + A10 * D09) * C19 + (A07 * D00 + A06 * D01 + A05 * D02 + A04 * D03)
-	local C08 = (A11 * D09 + A10 * A10) * C19 + (A08 * D00 + A07 * D01 + A06 * D02 + A05 * D03 + A04 * A04)
-	local C09 = (A11 * D10) * C19 + (A09 * D00 + A08 * D01 + A07 * D02 + A06 * D03 + A05 * D04)
-	local C10 = (A11 * A11) * C19 + (A10 * D00 + A09 * D01 + A08 * D02 + A07 * D03 + A06 * D04 + A05 * A05)
-	local C11 = A11 * D00 + A10 * D01 + A09 * D02 + A08 * D03 + A07 * D04 + A06 * D05
-	local K: number
-	K = C00 + M00 - M00; C00 -= K; C01 += K
-	K = C06 + M06 - M06; C06 -= K; C07 += K
-	K = C01 + M01 - M01; C01 -= K; C02 += K
-	K = C07 + M07 - M07; C07 -= K; C08 += K
-	K = C02 + M02 - M02; C02 -= K; C03 += K
-	K = C08 + M08 - M08; C08 -= K; C09 += K
-	K = C03 + M03 - M03; C03 -= K; C04 += K
-	K = C09 + M09 - M09; C09 -= K; C10 += K
-	K = C04 + M04 - M04; C04 -= K; C05 += K
-	K = C10 + M10 - M10; C10 -= K; C11 += K
-	K = C05 + M05 - M05; C05 -= K; C06 += K
-	K = C11 + M11 - M11; C11 -= K; C00 += K * C19
-	K = C06 + M06 - M06; C06 -= K; C07 += K
-	K = C00 + M00 - M00; C00 -= K; C01 += K
-	return C00, C01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C11
-end
-
-@native
 function Edwards25519.DoubleInPlace(Point: buffer, WithT: boolean): ()
 	local X00, X01, X02, X03, X04, X05 = buffer.readf64(Point, 0), buffer.readf64(Point, 8), buffer.readf64(Point, 16), buffer.readf64(Point, 24), buffer.readf64(Point, 32), buffer.readf64(Point, 40)
 	local X06, X07, X08, X09, X10, X11 = buffer.readf64(Point, 48), buffer.readf64(Point, 56), buffer.readf64(Point, 64), buffer.readf64(Point, 72), buffer.readf64(Point, 80), buffer.readf64(Point, 88)
@@ -176,11 +139,106 @@ function Edwards25519.DoubleInPlace(Point: buffer, WithT: boolean): ()
 	local Z00, Z01, Z02, Z03, Z04, Z05 = buffer.readf64(Point, 208), buffer.readf64(Point, 216), buffer.readf64(Point, 224), buffer.readf64(Point, 232), buffer.readf64(Point, 240), buffer.readf64(Point, 248)
 	local Z06, Z07, Z08, Z09, Z10, Z11 = buffer.readf64(Point, 256), buffer.readf64(Point, 264), buffer.readf64(Point, 272), buffer.readf64(Point, 280), buffer.readf64(Point, 288), buffer.readf64(Point, 296)
 
-	local A00, A01, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11 = FieldSquare(X00, X01, X02, X03, X04, X05, X06, X07, X08, X09, X10, X11)
+	local A00, A01, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11
+	do
+		local D00, D01, D02, D03, D04, D05 = X00 * 2, X01 * 2, X02 * 2, X03 * 2, X04 * 2, X05 * 2
+		local D06, D07, D08, D09, D10 = X06 * 2, X07 * 2, X08 * 2, X09 * 2, X10 * 2
+		local C00 = (X11 * D01 + X10 * D02 + X09 * D03 + X08 * D04 + X07 * D05 + X06 * X06) * C19 + X00 * X00
+		local C01 = (X11 * D02 + X10 * D03 + X09 * D04 + X08 * D05 + X07 * D06) * C19 + X01 * D00
+		local C02 = (X11 * D03 + X10 * D04 + X09 * D05 + X08 * D06 + X07 * X07) * C19 + (X02 * D00 + X01 * X01)
+		local C03 = (X11 * D04 + X10 * D05 + X09 * D06 + X08 * D07) * C19 + (X03 * D00 + X02 * D01)
+		local C04 = (X11 * D05 + X10 * D06 + X09 * D07 + X08 * X08) * C19 + (X04 * D00 + X03 * D01 + X02 * X02)
+		local C05 = (X11 * D06 + X10 * D07 + X09 * D08) * C19 + (X05 * D00 + X04 * D01 + X03 * D02)
+		local C06 = (X11 * D07 + X10 * D08 + X09 * X09) * C19 + (X06 * D00 + X05 * D01 + X04 * D02 + X03 * X03)
+		local C07 = (X11 * D08 + X10 * D09) * C19 + (X07 * D00 + X06 * D01 + X05 * D02 + X04 * D03)
+		local C08 = (X11 * D09 + X10 * X10) * C19 + (X08 * D00 + X07 * D01 + X06 * D02 + X05 * D03 + X04 * X04)
+		local C09 = (X11 * D10) * C19 + (X09 * D00 + X08 * D01 + X07 * D02 + X06 * D03 + X05 * D04)
+		local C10 = (X11 * X11) * C19 + (X10 * D00 + X09 * D01 + X08 * D02 + X07 * D03 + X06 * D04 + X05 * X05)
+		local C11 = X11 * D00 + X10 * D01 + X09 * D02 + X08 * D03 + X07 * D04 + X06 * D05
+		local K: number
+		K = C00 + M00 - M00; C00 -= K; C01 += K
+		K = C06 + M06 - M06; C06 -= K; C07 += K
+		K = C01 + M01 - M01; C01 -= K; C02 += K
+		K = C07 + M07 - M07; C07 -= K; C08 += K
+		K = C02 + M02 - M02; C02 -= K; C03 += K
+		K = C08 + M08 - M08; C08 -= K; C09 += K
+		K = C03 + M03 - M03; C03 -= K; C04 += K
+		K = C09 + M09 - M09; C09 -= K; C10 += K
+		K = C04 + M04 - M04; C04 -= K; C05 += K
+		K = C10 + M10 - M10; C10 -= K; C11 += K
+		K = C05 + M05 - M05; C05 -= K; C06 += K
+		K = C11 + M11 - M11; C11 -= K; C00 += K * C19
+		K = C06 + M06 - M06; C06 -= K; C07 += K
+		K = C00 + M00 - M00; C00 -= K; C01 += K
+		A00, A01, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11 = C00, C01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C11
+	end
 	if not Point then return end
-	local B00, B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11 = FieldSquare(Y00, Y01, Y02, Y03, Y04, Y05, Y06, Y07, Y08, Y09, Y10, Y11)
+	local B00, B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11
+	do
+		local D00, D01, D02, D03, D04, D05 = Y00 * 2, Y01 * 2, Y02 * 2, Y03 * 2, Y04 * 2, Y05 * 2
+		local D06, D07, D08, D09, D10 = Y06 * 2, Y07 * 2, Y08 * 2, Y09 * 2, Y10 * 2
+		local C00 = (Y11 * D01 + Y10 * D02 + Y09 * D03 + Y08 * D04 + Y07 * D05 + Y06 * Y06) * C19 + Y00 * Y00
+		local C01 = (Y11 * D02 + Y10 * D03 + Y09 * D04 + Y08 * D05 + Y07 * D06) * C19 + Y01 * D00
+		local C02 = (Y11 * D03 + Y10 * D04 + Y09 * D05 + Y08 * D06 + Y07 * Y07) * C19 + (Y02 * D00 + Y01 * Y01)
+		local C03 = (Y11 * D04 + Y10 * D05 + Y09 * D06 + Y08 * D07) * C19 + (Y03 * D00 + Y02 * D01)
+		local C04 = (Y11 * D05 + Y10 * D06 + Y09 * D07 + Y08 * Y08) * C19 + (Y04 * D00 + Y03 * D01 + Y02 * Y02)
+		local C05 = (Y11 * D06 + Y10 * D07 + Y09 * D08) * C19 + (Y05 * D00 + Y04 * D01 + Y03 * D02)
+		local C06 = (Y11 * D07 + Y10 * D08 + Y09 * Y09) * C19 + (Y06 * D00 + Y05 * D01 + Y04 * D02 + Y03 * Y03)
+		local C07 = (Y11 * D08 + Y10 * D09) * C19 + (Y07 * D00 + Y06 * D01 + Y05 * D02 + Y04 * D03)
+		local C08 = (Y11 * D09 + Y10 * Y10) * C19 + (Y08 * D00 + Y07 * D01 + Y06 * D02 + Y05 * D03 + Y04 * Y04)
+		local C09 = (Y11 * D10) * C19 + (Y09 * D00 + Y08 * D01 + Y07 * D02 + Y06 * D03 + Y05 * D04)
+		local C10 = (Y11 * Y11) * C19 + (Y10 * D00 + Y09 * D01 + Y08 * D02 + Y07 * D03 + Y06 * D04 + Y05 * Y05)
+		local C11 = Y11 * D00 + Y10 * D01 + Y09 * D02 + Y08 * D03 + Y07 * D04 + Y06 * D05
+		local K: number
+		K = C00 + M00 - M00; C00 -= K; C01 += K
+		K = C06 + M06 - M06; C06 -= K; C07 += K
+		K = C01 + M01 - M01; C01 -= K; C02 += K
+		K = C07 + M07 - M07; C07 -= K; C08 += K
+		K = C02 + M02 - M02; C02 -= K; C03 += K
+		K = C08 + M08 - M08; C08 -= K; C09 += K
+		K = C03 + M03 - M03; C03 -= K; C04 += K
+		K = C09 + M09 - M09; C09 -= K; C10 += K
+		K = C04 + M04 - M04; C04 -= K; C05 += K
+		K = C10 + M10 - M10; C10 -= K; C11 += K
+		K = C05 + M05 - M05; C05 -= K; C06 += K
+		K = C11 + M11 - M11; C11 -= K; C00 += K * C19
+		K = C06 + M06 - M06; C06 -= K; C07 += K
+		K = C00 + M00 - M00; C00 -= K; C01 += K
+		B00, B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11 = C00, C01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C11
+	end
 	if not Point then return end
-	Z00, Z01, Z02, Z03, Z04, Z05, Z06, Z07, Z08, Z09, Z10, Z11 = FieldSquare(Z00, Z01, Z02, Z03, Z04, Z05, Z06, Z07, Z08, Z09, Z10, Z11)
+	do
+		local D00, D01, D02, D03, D04, D05 = Z00 * 2, Z01 * 2, Z02 * 2, Z03 * 2, Z04 * 2, Z05 * 2
+		local D06, D07, D08, D09, D10 = Z06 * 2, Z07 * 2, Z08 * 2, Z09 * 2, Z10 * 2
+		local C00 = (Z11 * D01 + Z10 * D02 + Z09 * D03 + Z08 * D04 + Z07 * D05 + Z06 * Z06) * C19 + Z00 * Z00
+		local C01 = (Z11 * D02 + Z10 * D03 + Z09 * D04 + Z08 * D05 + Z07 * D06) * C19 + Z01 * D00
+		local C02 = (Z11 * D03 + Z10 * D04 + Z09 * D05 + Z08 * D06 + Z07 * Z07) * C19 + (Z02 * D00 + Z01 * Z01)
+		local C03 = (Z11 * D04 + Z10 * D05 + Z09 * D06 + Z08 * D07) * C19 + (Z03 * D00 + Z02 * D01)
+		local C04 = (Z11 * D05 + Z10 * D06 + Z09 * D07 + Z08 * Z08) * C19 + (Z04 * D00 + Z03 * D01 + Z02 * Z02)
+		local C05 = (Z11 * D06 + Z10 * D07 + Z09 * D08) * C19 + (Z05 * D00 + Z04 * D01 + Z03 * D02)
+		local C06 = (Z11 * D07 + Z10 * D08 + Z09 * Z09) * C19 + (Z06 * D00 + Z05 * D01 + Z04 * D02 + Z03 * Z03)
+		local C07 = (Z11 * D08 + Z10 * D09) * C19 + (Z07 * D00 + Z06 * D01 + Z05 * D02 + Z04 * D03)
+		local C08 = (Z11 * D09 + Z10 * Z10) * C19 + (Z08 * D00 + Z07 * D01 + Z06 * D02 + Z05 * D03 + Z04 * Z04)
+		local C09 = (Z11 * D10) * C19 + (Z09 * D00 + Z08 * D01 + Z07 * D02 + Z06 * D03 + Z05 * D04)
+		local C10 = (Z11 * Z11) * C19 + (Z10 * D00 + Z09 * D01 + Z08 * D02 + Z07 * D03 + Z06 * D04 + Z05 * Z05)
+		local C11 = Z11 * D00 + Z10 * D01 + Z09 * D02 + Z08 * D03 + Z07 * D04 + Z06 * D05
+		local K: number
+		K = C00 + M00 - M00; C00 -= K; C01 += K
+		K = C06 + M06 - M06; C06 -= K; C07 += K
+		K = C01 + M01 - M01; C01 -= K; C02 += K
+		K = C07 + M07 - M07; C07 -= K; C08 += K
+		K = C02 + M02 - M02; C02 -= K; C03 += K
+		K = C08 + M08 - M08; C08 -= K; C09 += K
+		K = C03 + M03 - M03; C03 -= K; C04 += K
+		K = C09 + M09 - M09; C09 -= K; C10 += K
+		K = C04 + M04 - M04; C04 -= K; C05 += K
+		K = C10 + M10 - M10; C10 -= K; C11 += K
+		K = C05 + M05 - M05; C05 -= K; C06 += K
+		K = C11 + M11 - M11; C11 -= K; C00 += K * C19
+		K = C06 + M06 - M06; C06 -= K; C07 += K
+		K = C00 + M00 - M00; C00 -= K; C01 += K
+		Z00, Z01, Z02, Z03, Z04, Z05, Z06, Z07, Z08, Z09, Z10, Z11 = C00, C01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C11
+	end
 	if not Point then return end
 
 	X00 += Y00; X01 += Y01; X02 += Y02; X03 += Y03; X04 += Y04; X05 += Y05
@@ -188,7 +246,38 @@ function Edwards25519.DoubleInPlace(Point: buffer, WithT: boolean): ()
 	Y00 = A00 + B00; Y01 = A01 + B01; Y02 = A02 + B02; Y03 = A03 + B03; Y04 = A04 + B04; Y05 = A05 + B05
 	Y06 = A06 + B06; Y07 = A07 + B07; Y08 = A08 + B08; Y09 = A09 + B09; Y10 = A10 + B10; Y11 = A11 + B11
 
-	X00, X01, X02, X03, X04, X05, X06, X07, X08, X09, X10, X11 = FieldSquare(X00, X01, X02, X03, X04, X05, X06, X07, X08, X09, X10, X11)
+	do
+		local D00, D01, D02, D03, D04, D05 = X00 * 2, X01 * 2, X02 * 2, X03 * 2, X04 * 2, X05 * 2
+		local D06, D07, D08, D09, D10 = X06 * 2, X07 * 2, X08 * 2, X09 * 2, X10 * 2
+		local C00 = (X11 * D01 + X10 * D02 + X09 * D03 + X08 * D04 + X07 * D05 + X06 * X06) * C19 + X00 * X00
+		local C01 = (X11 * D02 + X10 * D03 + X09 * D04 + X08 * D05 + X07 * D06) * C19 + X01 * D00
+		local C02 = (X11 * D03 + X10 * D04 + X09 * D05 + X08 * D06 + X07 * X07) * C19 + (X02 * D00 + X01 * X01)
+		local C03 = (X11 * D04 + X10 * D05 + X09 * D06 + X08 * D07) * C19 + (X03 * D00 + X02 * D01)
+		local C04 = (X11 * D05 + X10 * D06 + X09 * D07 + X08 * X08) * C19 + (X04 * D00 + X03 * D01 + X02 * X02)
+		local C05 = (X11 * D06 + X10 * D07 + X09 * D08) * C19 + (X05 * D00 + X04 * D01 + X03 * D02)
+		local C06 = (X11 * D07 + X10 * D08 + X09 * X09) * C19 + (X06 * D00 + X05 * D01 + X04 * D02 + X03 * X03)
+		local C07 = (X11 * D08 + X10 * D09) * C19 + (X07 * D00 + X06 * D01 + X05 * D02 + X04 * D03)
+		local C08 = (X11 * D09 + X10 * X10) * C19 + (X08 * D00 + X07 * D01 + X06 * D02 + X05 * D03 + X04 * X04)
+		local C09 = (X11 * D10) * C19 + (X09 * D00 + X08 * D01 + X07 * D02 + X06 * D03 + X05 * D04)
+		local C10 = (X11 * X11) * C19 + (X10 * D00 + X09 * D01 + X08 * D02 + X07 * D03 + X06 * D04 + X05 * X05)
+		local C11 = X11 * D00 + X10 * D01 + X09 * D02 + X08 * D03 + X07 * D04 + X06 * D05
+		local K: number
+		K = C00 + M00 - M00; C00 -= K; C01 += K
+		K = C06 + M06 - M06; C06 -= K; C07 += K
+		K = C01 + M01 - M01; C01 -= K; C02 += K
+		K = C07 + M07 - M07; C07 -= K; C08 += K
+		K = C02 + M02 - M02; C02 -= K; C03 += K
+		K = C08 + M08 - M08; C08 -= K; C09 += K
+		K = C03 + M03 - M03; C03 -= K; C04 += K
+		K = C09 + M09 - M09; C09 -= K; C10 += K
+		K = C04 + M04 - M04; C04 -= K; C05 += K
+		K = C10 + M10 - M10; C10 -= K; C11 += K
+		K = C05 + M05 - M05; C05 -= K; C06 += K
+		K = C11 + M11 - M11; C11 -= K; C00 += K * C19
+		K = C06 + M06 - M06; C06 -= K; C07 += K
+		K = C00 + M00 - M00; C00 -= K; C01 += K
+		X00, X01, X02, X03, X04, X05, X06, X07, X08, X09, X10, X11 = C00, C01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C11
+	end
 	if not Point then return end
 
 	X00 -= Y00; X01 -= Y01; X02 -= Y02; X03 -= Y03; X04 -= Y04; X05 -= Y05
@@ -199,28 +288,148 @@ function Edwards25519.DoubleInPlace(Point: buffer, WithT: boolean): ()
 	Z06 = Z06 * 2 - B06; Z07 = Z07 * 2 - B07; Z08 = Z08 * 2 - B08; Z09 = Z09 * 2 - B09; Z10 = Z10 * 2 - B10; Z11 = Z11 * 2 - B11
 
 	do
-		local O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11 = FieldMul(X00, X01, X02, X03, X04, X05, X06, X07, X08, X09, X10, X11, Z00, Z01, Z02, Z03, Z04, Z05, Z06, Z07, Z08, Z09, Z10, Z11)
+		local O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11
+		do
+			local C00 = (X01 * Z11 + X02 * Z10 + X03 * Z09 + X04 * Z08 + X05 * Z07 + X06 * Z06 + X07 * Z05 + X08 * Z04 + X09 * Z03 + X10 * Z02 + X11 * Z01) * C19 + X00 * Z00
+			local C01 = (X02 * Z11 + X03 * Z10 + X04 * Z09 + X05 * Z08 + X06 * Z07 + X07 * Z06 + X08 * Z05 + X09 * Z04 + X10 * Z03 + X11 * Z02) * C19 + (X00 * Z01 + X01 * Z00)
+			local C02 = (X03 * Z11 + X04 * Z10 + X05 * Z09 + X06 * Z08 + X07 * Z07 + X08 * Z06 + X09 * Z05 + X10 * Z04 + X11 * Z03) * C19 + (X00 * Z02 + X01 * Z01 + X02 * Z00)
+			local C03 = (X04 * Z11 + X05 * Z10 + X06 * Z09 + X07 * Z08 + X08 * Z07 + X09 * Z06 + X10 * Z05 + X11 * Z04) * C19 + (X00 * Z03 + X01 * Z02 + X02 * Z01 + X03 * Z00)
+			local C04 = (X05 * Z11 + X06 * Z10 + X07 * Z09 + X08 * Z08 + X09 * Z07 + X10 * Z06 + X11 * Z05) * C19 + (X00 * Z04 + X01 * Z03 + X02 * Z02 + X03 * Z01 + X04 * Z00)
+			local C05 = (X06 * Z11 + X07 * Z10 + X08 * Z09 + X09 * Z08 + X10 * Z07 + X11 * Z06) * C19 + (X00 * Z05 + X01 * Z04 + X02 * Z03 + X03 * Z02 + X04 * Z01 + X05 * Z00)
+			local C06 = (X07 * Z11 + X08 * Z10 + X09 * Z09 + X10 * Z08 + X11 * Z07) * C19 + (X00 * Z06 + X01 * Z05 + X02 * Z04 + X03 * Z03 + X04 * Z02 + X05 * Z01 + X06 * Z00)
+			local C07 = (X08 * Z11 + X09 * Z10 + X10 * Z09 + X11 * Z08) * C19 + (X00 * Z07 + X01 * Z06 + X02 * Z05 + X03 * Z04 + X04 * Z03 + X05 * Z02 + X06 * Z01 + X07 * Z00)
+			local C08 = (X09 * Z11 + X10 * Z10 + X11 * Z09) * C19 + (X00 * Z08 + X01 * Z07 + X02 * Z06 + X03 * Z05 + X04 * Z04 + X05 * Z03 + X06 * Z02 + X07 * Z01 + X08 * Z00)
+			local C09 = (X10 * Z11 + X11 * Z10) * C19 + (X00 * Z09 + X01 * Z08 + X02 * Z07 + X03 * Z06 + X04 * Z05 + X05 * Z04 + X06 * Z03 + X07 * Z02 + X08 * Z01 + X09 * Z00)
+			local C10 = (X11 * Z11) * C19 + (X00 * Z10 + X01 * Z09 + X02 * Z08 + X03 * Z07 + X04 * Z06 + X05 * Z05 + X06 * Z04 + X07 * Z03 + X08 * Z02 + X09 * Z01 + X10 * Z00)
+			local C11 = X00 * Z11 + X01 * Z10 + X02 * Z09 + X03 * Z08 + X04 * Z07 + X05 * Z06 + X06 * Z05 + X07 * Z04 + X08 * Z03 + X09 * Z02 + X10 * Z01 + X11 * Z00
+			local K: number
+			K = C00 + M00 - M00; C00 -= K; C01 += K
+			K = C06 + M06 - M06; C06 -= K; C07 += K
+			K = C01 + M01 - M01; C01 -= K; C02 += K
+			K = C07 + M07 - M07; C07 -= K; C08 += K
+			K = C02 + M02 - M02; C02 -= K; C03 += K
+			K = C08 + M08 - M08; C08 -= K; C09 += K
+			K = C03 + M03 - M03; C03 -= K; C04 += K
+			K = C09 + M09 - M09; C09 -= K; C10 += K
+			K = C04 + M04 - M04; C04 -= K; C05 += K
+			K = C10 + M10 - M10; C10 -= K; C11 += K
+			K = C05 + M05 - M05; C05 -= K; C06 += K
+			K = C11 + M11 - M11; C11 -= K; C00 += K * C19
+			K = C06 + M06 - M06; C06 -= K; C07 += K
+			K = C00 + M00 - M00; C00 -= K; C01 += K
+			O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11 = C00, C01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C11
+		end
 		buffer.writef64(Point, 0, O00); buffer.writef64(Point, 8, O01); buffer.writef64(Point, 16, O02); buffer.writef64(Point, 24, O03)
 		buffer.writef64(Point, 32, O04); buffer.writef64(Point, 40, O05); buffer.writef64(Point, 48, O06); buffer.writef64(Point, 56, O07)
 		buffer.writef64(Point, 64, O08); buffer.writef64(Point, 72, O09); buffer.writef64(Point, 80, O10); buffer.writef64(Point, 88, O11)
 	end
 	if not Point then return end
 	do
-		local O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11 = FieldMul(B00, B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11, Y00, Y01, Y02, Y03, Y04, Y05, Y06, Y07, Y08, Y09, Y10, Y11)
+		local O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11
+		do
+			local C00 = (B01 * Y11 + B02 * Y10 + B03 * Y09 + B04 * Y08 + B05 * Y07 + B06 * Y06 + B07 * Y05 + B08 * Y04 + B09 * Y03 + B10 * Y02 + B11 * Y01) * C19 + B00 * Y00
+			local C01 = (B02 * Y11 + B03 * Y10 + B04 * Y09 + B05 * Y08 + B06 * Y07 + B07 * Y06 + B08 * Y05 + B09 * Y04 + B10 * Y03 + B11 * Y02) * C19 + (B00 * Y01 + B01 * Y00)
+			local C02 = (B03 * Y11 + B04 * Y10 + B05 * Y09 + B06 * Y08 + B07 * Y07 + B08 * Y06 + B09 * Y05 + B10 * Y04 + B11 * Y03) * C19 + (B00 * Y02 + B01 * Y01 + B02 * Y00)
+			local C03 = (B04 * Y11 + B05 * Y10 + B06 * Y09 + B07 * Y08 + B08 * Y07 + B09 * Y06 + B10 * Y05 + B11 * Y04) * C19 + (B00 * Y03 + B01 * Y02 + B02 * Y01 + B03 * Y00)
+			local C04 = (B05 * Y11 + B06 * Y10 + B07 * Y09 + B08 * Y08 + B09 * Y07 + B10 * Y06 + B11 * Y05) * C19 + (B00 * Y04 + B01 * Y03 + B02 * Y02 + B03 * Y01 + B04 * Y00)
+			local C05 = (B06 * Y11 + B07 * Y10 + B08 * Y09 + B09 * Y08 + B10 * Y07 + B11 * Y06) * C19 + (B00 * Y05 + B01 * Y04 + B02 * Y03 + B03 * Y02 + B04 * Y01 + B05 * Y00)
+			local C06 = (B07 * Y11 + B08 * Y10 + B09 * Y09 + B10 * Y08 + B11 * Y07) * C19 + (B00 * Y06 + B01 * Y05 + B02 * Y04 + B03 * Y03 + B04 * Y02 + B05 * Y01 + B06 * Y00)
+			local C07 = (B08 * Y11 + B09 * Y10 + B10 * Y09 + B11 * Y08) * C19 + (B00 * Y07 + B01 * Y06 + B02 * Y05 + B03 * Y04 + B04 * Y03 + B05 * Y02 + B06 * Y01 + B07 * Y00)
+			local C08 = (B09 * Y11 + B10 * Y10 + B11 * Y09) * C19 + (B00 * Y08 + B01 * Y07 + B02 * Y06 + B03 * Y05 + B04 * Y04 + B05 * Y03 + B06 * Y02 + B07 * Y01 + B08 * Y00)
+			local C09 = (B10 * Y11 + B11 * Y10) * C19 + (B00 * Y09 + B01 * Y08 + B02 * Y07 + B03 * Y06 + B04 * Y05 + B05 * Y04 + B06 * Y03 + B07 * Y02 + B08 * Y01 + B09 * Y00)
+			local C10 = (B11 * Y11) * C19 + (B00 * Y10 + B01 * Y09 + B02 * Y08 + B03 * Y07 + B04 * Y06 + B05 * Y05 + B06 * Y04 + B07 * Y03 + B08 * Y02 + B09 * Y01 + B10 * Y00)
+			local C11 = B00 * Y11 + B01 * Y10 + B02 * Y09 + B03 * Y08 + B04 * Y07 + B05 * Y06 + B06 * Y05 + B07 * Y04 + B08 * Y03 + B09 * Y02 + B10 * Y01 + B11 * Y00
+			local K: number
+			K = C00 + M00 - M00; C00 -= K; C01 += K
+			K = C06 + M06 - M06; C06 -= K; C07 += K
+			K = C01 + M01 - M01; C01 -= K; C02 += K
+			K = C07 + M07 - M07; C07 -= K; C08 += K
+			K = C02 + M02 - M02; C02 -= K; C03 += K
+			K = C08 + M08 - M08; C08 -= K; C09 += K
+			K = C03 + M03 - M03; C03 -= K; C04 += K
+			K = C09 + M09 - M09; C09 -= K; C10 += K
+			K = C04 + M04 - M04; C04 -= K; C05 += K
+			K = C10 + M10 - M10; C10 -= K; C11 += K
+			K = C05 + M05 - M05; C05 -= K; C06 += K
+			K = C11 + M11 - M11; C11 -= K; C00 += K * C19
+			K = C06 + M06 - M06; C06 -= K; C07 += K
+			K = C00 + M00 - M00; C00 -= K; C01 += K
+			O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11 = C00, C01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C11
+		end
 		buffer.writef64(Point, 104, O00); buffer.writef64(Point, 112, O01); buffer.writef64(Point, 120, O02); buffer.writef64(Point, 128, O03)
 		buffer.writef64(Point, 136, O04); buffer.writef64(Point, 144, O05); buffer.writef64(Point, 152, O06); buffer.writef64(Point, 160, O07)
 		buffer.writef64(Point, 168, O08); buffer.writef64(Point, 176, O09); buffer.writef64(Point, 184, O10); buffer.writef64(Point, 192, O11)
 	end
 	if not Point then return end
 	do
-		local O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11 = FieldMul(Z00, Z01, Z02, Z03, Z04, Z05, Z06, Z07, Z08, Z09, Z10, Z11, B00, B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11)
+		local O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11
+		do
+			local C00 = (Z01 * B11 + Z02 * B10 + Z03 * B09 + Z04 * B08 + Z05 * B07 + Z06 * B06 + Z07 * B05 + Z08 * B04 + Z09 * B03 + Z10 * B02 + Z11 * B01) * C19 + Z00 * B00
+			local C01 = (Z02 * B11 + Z03 * B10 + Z04 * B09 + Z05 * B08 + Z06 * B07 + Z07 * B06 + Z08 * B05 + Z09 * B04 + Z10 * B03 + Z11 * B02) * C19 + (Z00 * B01 + Z01 * B00)
+			local C02 = (Z03 * B11 + Z04 * B10 + Z05 * B09 + Z06 * B08 + Z07 * B07 + Z08 * B06 + Z09 * B05 + Z10 * B04 + Z11 * B03) * C19 + (Z00 * B02 + Z01 * B01 + Z02 * B00)
+			local C03 = (Z04 * B11 + Z05 * B10 + Z06 * B09 + Z07 * B08 + Z08 * B07 + Z09 * B06 + Z10 * B05 + Z11 * B04) * C19 + (Z00 * B03 + Z01 * B02 + Z02 * B01 + Z03 * B00)
+			local C04 = (Z05 * B11 + Z06 * B10 + Z07 * B09 + Z08 * B08 + Z09 * B07 + Z10 * B06 + Z11 * B05) * C19 + (Z00 * B04 + Z01 * B03 + Z02 * B02 + Z03 * B01 + Z04 * B00)
+			local C05 = (Z06 * B11 + Z07 * B10 + Z08 * B09 + Z09 * B08 + Z10 * B07 + Z11 * B06) * C19 + (Z00 * B05 + Z01 * B04 + Z02 * B03 + Z03 * B02 + Z04 * B01 + Z05 * B00)
+			local C06 = (Z07 * B11 + Z08 * B10 + Z09 * B09 + Z10 * B08 + Z11 * B07) * C19 + (Z00 * B06 + Z01 * B05 + Z02 * B04 + Z03 * B03 + Z04 * B02 + Z05 * B01 + Z06 * B00)
+			local C07 = (Z08 * B11 + Z09 * B10 + Z10 * B09 + Z11 * B08) * C19 + (Z00 * B07 + Z01 * B06 + Z02 * B05 + Z03 * B04 + Z04 * B03 + Z05 * B02 + Z06 * B01 + Z07 * B00)
+			local C08 = (Z09 * B11 + Z10 * B10 + Z11 * B09) * C19 + (Z00 * B08 + Z01 * B07 + Z02 * B06 + Z03 * B05 + Z04 * B04 + Z05 * B03 + Z06 * B02 + Z07 * B01 + Z08 * B00)
+			local C09 = (Z10 * B11 + Z11 * B10) * C19 + (Z00 * B09 + Z01 * B08 + Z02 * B07 + Z03 * B06 + Z04 * B05 + Z05 * B04 + Z06 * B03 + Z07 * B02 + Z08 * B01 + Z09 * B00)
+			local C10 = (Z11 * B11) * C19 + (Z00 * B10 + Z01 * B09 + Z02 * B08 + Z03 * B07 + Z04 * B06 + Z05 * B05 + Z06 * B04 + Z07 * B03 + Z08 * B02 + Z09 * B01 + Z10 * B00)
+			local C11 = Z00 * B11 + Z01 * B10 + Z02 * B09 + Z03 * B08 + Z04 * B07 + Z05 * B06 + Z06 * B05 + Z07 * B04 + Z08 * B03 + Z09 * B02 + Z10 * B01 + Z11 * B00
+			local K: number
+			K = C00 + M00 - M00; C00 -= K; C01 += K
+			K = C06 + M06 - M06; C06 -= K; C07 += K
+			K = C01 + M01 - M01; C01 -= K; C02 += K
+			K = C07 + M07 - M07; C07 -= K; C08 += K
+			K = C02 + M02 - M02; C02 -= K; C03 += K
+			K = C08 + M08 - M08; C08 -= K; C09 += K
+			K = C03 + M03 - M03; C03 -= K; C04 += K
+			K = C09 + M09 - M09; C09 -= K; C10 += K
+			K = C04 + M04 - M04; C04 -= K; C05 += K
+			K = C10 + M10 - M10; C10 -= K; C11 += K
+			K = C05 + M05 - M05; C05 -= K; C06 += K
+			K = C11 + M11 - M11; C11 -= K; C00 += K * C19
+			K = C06 + M06 - M06; C06 -= K; C07 += K
+			K = C00 + M00 - M00; C00 -= K; C01 += K
+			O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11 = C00, C01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C11
+		end
 		buffer.writef64(Point, 208, O00); buffer.writef64(Point, 216, O01); buffer.writef64(Point, 224, O02); buffer.writef64(Point, 232, O03)
 		buffer.writef64(Point, 240, O04); buffer.writef64(Point, 248, O05); buffer.writef64(Point, 256, O06); buffer.writef64(Point, 264, O07)
 		buffer.writef64(Point, 272, O08); buffer.writef64(Point, 280, O09); buffer.writef64(Point, 288, O10); buffer.writef64(Point, 296, O11)
 	end
 	if not Point then return end
 	if WithT then
-		local O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11 = FieldMul(X00, X01, X02, X03, X04, X05, X06, X07, X08, X09, X10, X11, Y00, Y01, Y02, Y03, Y04, Y05, Y06, Y07, Y08, Y09, Y10, Y11)
+		local O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11
+		do
+			local C00 = (X01 * Y11 + X02 * Y10 + X03 * Y09 + X04 * Y08 + X05 * Y07 + X06 * Y06 + X07 * Y05 + X08 * Y04 + X09 * Y03 + X10 * Y02 + X11 * Y01) * C19 + X00 * Y00
+			local C01 = (X02 * Y11 + X03 * Y10 + X04 * Y09 + X05 * Y08 + X06 * Y07 + X07 * Y06 + X08 * Y05 + X09 * Y04 + X10 * Y03 + X11 * Y02) * C19 + (X00 * Y01 + X01 * Y00)
+			local C02 = (X03 * Y11 + X04 * Y10 + X05 * Y09 + X06 * Y08 + X07 * Y07 + X08 * Y06 + X09 * Y05 + X10 * Y04 + X11 * Y03) * C19 + (X00 * Y02 + X01 * Y01 + X02 * Y00)
+			local C03 = (X04 * Y11 + X05 * Y10 + X06 * Y09 + X07 * Y08 + X08 * Y07 + X09 * Y06 + X10 * Y05 + X11 * Y04) * C19 + (X00 * Y03 + X01 * Y02 + X02 * Y01 + X03 * Y00)
+			local C04 = (X05 * Y11 + X06 * Y10 + X07 * Y09 + X08 * Y08 + X09 * Y07 + X10 * Y06 + X11 * Y05) * C19 + (X00 * Y04 + X01 * Y03 + X02 * Y02 + X03 * Y01 + X04 * Y00)
+			local C05 = (X06 * Y11 + X07 * Y10 + X08 * Y09 + X09 * Y08 + X10 * Y07 + X11 * Y06) * C19 + (X00 * Y05 + X01 * Y04 + X02 * Y03 + X03 * Y02 + X04 * Y01 + X05 * Y00)
+			local C06 = (X07 * Y11 + X08 * Y10 + X09 * Y09 + X10 * Y08 + X11 * Y07) * C19 + (X00 * Y06 + X01 * Y05 + X02 * Y04 + X03 * Y03 + X04 * Y02 + X05 * Y01 + X06 * Y00)
+			local C07 = (X08 * Y11 + X09 * Y10 + X10 * Y09 + X11 * Y08) * C19 + (X00 * Y07 + X01 * Y06 + X02 * Y05 + X03 * Y04 + X04 * Y03 + X05 * Y02 + X06 * Y01 + X07 * Y00)
+			local C08 = (X09 * Y11 + X10 * Y10 + X11 * Y09) * C19 + (X00 * Y08 + X01 * Y07 + X02 * Y06 + X03 * Y05 + X04 * Y04 + X05 * Y03 + X06 * Y02 + X07 * Y01 + X08 * Y00)
+			local C09 = (X10 * Y11 + X11 * Y10) * C19 + (X00 * Y09 + X01 * Y08 + X02 * Y07 + X03 * Y06 + X04 * Y05 + X05 * Y04 + X06 * Y03 + X07 * Y02 + X08 * Y01 + X09 * Y00)
+			local C10 = (X11 * Y11) * C19 + (X00 * Y10 + X01 * Y09 + X02 * Y08 + X03 * Y07 + X04 * Y06 + X05 * Y05 + X06 * Y04 + X07 * Y03 + X08 * Y02 + X09 * Y01 + X10 * Y00)
+			local C11 = X00 * Y11 + X01 * Y10 + X02 * Y09 + X03 * Y08 + X04 * Y07 + X05 * Y06 + X06 * Y05 + X07 * Y04 + X08 * Y03 + X09 * Y02 + X10 * Y01 + X11 * Y00
+			local K: number
+			K = C00 + M00 - M00; C00 -= K; C01 += K
+			K = C06 + M06 - M06; C06 -= K; C07 += K
+			K = C01 + M01 - M01; C01 -= K; C02 += K
+			K = C07 + M07 - M07; C07 -= K; C08 += K
+			K = C02 + M02 - M02; C02 -= K; C03 += K
+			K = C08 + M08 - M08; C08 -= K; C09 += K
+			K = C03 + M03 - M03; C03 -= K; C04 += K
+			K = C09 + M09 - M09; C09 -= K; C10 += K
+			K = C04 + M04 - M04; C04 -= K; C05 += K
+			K = C10 + M10 - M10; C10 -= K; C11 += K
+			K = C05 + M05 - M05; C05 -= K; C06 += K
+			K = C11 + M11 - M11; C11 -= K; C00 += K * C19
+			K = C06 + M06 - M06; C06 -= K; C07 += K
+			K = C00 + M00 - M00; C00 -= K; C01 += K
+			O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11 = C00, C01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C11
+		end
 		buffer.writef64(Point, 312, O00); buffer.writef64(Point, 320, O01); buffer.writef64(Point, 328, O02); buffer.writef64(Point, 336, O03)
 		buffer.writef64(Point, 344, O04); buffer.writef64(Point, 352, O05); buffer.writef64(Point, 360, O06); buffer.writef64(Point, 368, O07)
 		buffer.writef64(Point, 376, O08); buffer.writef64(Point, 384, O09); buffer.writef64(Point, 392, O10); buffer.writef64(Point, 400, O11)
