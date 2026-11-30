@@ -18,10 +18,10 @@ local FromHex = Testing.FromHex
 type HashTest = {
 	tcId: number,
 	comment: string?,
-	targets: {string}?,
-	flags: {string}?,
+	targets: { string }?,
+	flags: { string }?,
 	msg: string?,
-	msgPattern: {pattern: string, length: number}?,
+	msgPattern: { pattern: string, length: number }?,
 	digest: string,
 	result: string,
 }
@@ -30,13 +30,13 @@ type HashGroup = {
 	type: string,
 	digestSize: number,
 	blockSize: number,
-	tests: {HashTest},
+	tests: { HashTest },
 }
 
 type HashData = {
 	algorithm: string,
 	numberOfTests: number,
-	testGroups: {HashGroup},
+	testGroups: { HashGroup },
 }
 
 local SHA512_URL = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/sha512_test.json"
@@ -63,7 +63,5 @@ Testing.Describe("SHA-512 Tadashi Tests", function()
 		end)
 	end
 end)
-
-Testing.Complete()
 
 return 0

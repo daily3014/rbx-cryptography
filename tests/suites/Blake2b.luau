@@ -18,8 +18,8 @@ local FromHex = Testing.FromHex
 type Blake2bTest = {
 	tcId: number,
 	comment: string?,
-	targets: {string}?,
-	flags: {string}?,
+	targets: { string }?,
+	flags: { string }?,
 	key: string,
 	msg: string,
 	outputLen: number,
@@ -29,13 +29,13 @@ type Blake2bTest = {
 
 type Blake2bGroup = {
 	type: string,
-	tests: {Blake2bTest},
+	tests: { Blake2bTest },
 }
 
 type Blake2bData = {
 	algorithm: string,
 	numberOfTests: number,
-	testGroups: {Blake2bGroup},
+	testGroups: { Blake2bGroup },
 }
 
 local BLAKE2B_URL = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/blake2b_test.json"
@@ -62,7 +62,5 @@ Testing.Describe("BLAKE2b Tadashi Tests", function()
 		end)
 	end
 end)
-
-Testing.Complete()
 
 return 0

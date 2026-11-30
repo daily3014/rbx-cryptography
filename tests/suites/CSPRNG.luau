@@ -1,4 +1,3 @@
-
 --[[
 	Proper entropy testing is too expensive
 	in luau, done outside by tools like diehard
@@ -10,7 +9,7 @@
 
 local Testing = require("../")
 
-local Algorithm =  require("../../src/Utilities/CSPRNG")
+local Algorithm = require("../../src/Utilities/CSPRNG")
 
 local function ForceCast<To>(Value: any): To
 	return Value :: To
@@ -30,7 +29,7 @@ Testing.Describe("CSPRNG Algorithm Tests", function()
 		Testing.Expect(typeof(Value3)).ToBe("number")
 
 		Testing.Expect(function()
-			Algorithm.AddEntropy(ForceCast<<buffer>>("not a buffer"))
+			Algorithm.AddEntropy(ForceCast << buffer >> "not a buffer")
 		end).ToThrow()
 	end)
 
@@ -68,7 +67,7 @@ Testing.Describe("CSPRNG Algorithm Tests", function()
 		end).ToThrow()
 
 		Testing.Expect(function()
-			Algorithm.RandomInt(ForceCast<<number>>("test"))
+			Algorithm.RandomInt(ForceCast << number >> "test")
 		end).ToThrow()
 
 		for i = 1, 100 do
@@ -84,9 +83,9 @@ Testing.Describe("CSPRNG Algorithm Tests", function()
 		end
 
 		for i = 1, 100 do
-			local Result = Algorithm.RandomInt(2^20, 2^21)
-			Testing.Expect(Result).ToBeGreaterThanOrEqual(2^20)
-			Testing.Expect(Result).ToBeLessThanOrEqual(2^21)
+			local Result = Algorithm.RandomInt(2 ^ 20, 2 ^ 21)
+			Testing.Expect(Result).ToBeGreaterThanOrEqual(2 ^ 20)
+			Testing.Expect(Result).ToBeLessThanOrEqual(2 ^ 21)
 		end
 	end)
 
@@ -124,7 +123,7 @@ Testing.Describe("CSPRNG Algorithm Tests", function()
 		end).ToThrow()
 
 		Testing.Expect(function()
-			Algorithm.RandomNumber(ForceCast<<number>>("test"))
+			Algorithm.RandomNumber(ForceCast << number >> "test")
 		end).ToThrow()
 
 		for i = 1, 100 do
@@ -156,7 +155,7 @@ Testing.Describe("CSPRNG Algorithm Tests", function()
 		end).ToThrow()
 
 		Testing.Expect(function()
-			Algorithm.RandomBytes(ForceCast<<number>>("test"))
+			Algorithm.RandomBytes(ForceCast << number >> "test")
 		end).ToThrow()
 
 		local Buffer1 = Algorithm.RandomBytes(32)
@@ -191,11 +190,11 @@ Testing.Describe("CSPRNG Algorithm Tests", function()
 		end).ToThrow()
 
 		Testing.Expect(function()
-			Algorithm.RandomString(10, ForceCast<<false>>(123))
+			Algorithm.RandomString(10, ForceCast << false >> 123)
 		end).ToThrow()
 
 		Testing.Expect(function()
-			Algorithm.RandomString(10, ForceCast<<false>>("hello"))
+			Algorithm.RandomString(10, ForceCast << false >> "hello")
 		end).ToThrow()
 
 		Testing.Expect(function()
@@ -203,7 +202,7 @@ Testing.Describe("CSPRNG Algorithm Tests", function()
 		end).ToThrow()
 
 		Testing.Expect(function()
-			Algorithm.RandomString(ForceCast<<number>>("hello"))
+			Algorithm.RandomString(ForceCast << number >> "hello")
 		end).ToThrow()
 
 		Testing.Expect(string.len(Algorithm.RandomString(30) :: string)).ToBe(30)
@@ -245,7 +244,7 @@ Testing.Describe("CSPRNG Algorithm Tests", function()
 		end).ToThrow()
 
 		Testing.Expect(function()
-			Algorithm.RandomHex(ForceCast<<number>>("hello"))
+			Algorithm.RandomHex(ForceCast << number >> "hello")
 		end).ToThrow()
 
 		Testing.Expect(string.len(Algorithm.RandomHex(30))).ToBe(30)
@@ -267,7 +266,5 @@ Testing.Describe("CSPRNG Algorithm Tests", function()
 		end
 	end)
 end)
-
-Testing.Complete()
 
 return 0

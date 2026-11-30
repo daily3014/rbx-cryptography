@@ -20,8 +20,8 @@ local FromHex = Testing.FromHex
 type HmacTest = {
 	tcId: number,
 	comment: string?,
-	targets: {string}?,
-	flags: {string}?,
+	targets: { string }?,
+	flags: { string }?,
 	key: string,
 	msg: string,
 	tag: string,
@@ -32,13 +32,13 @@ type HmacGroup = {
 	type: string,
 	tagSize: number,
 	blockSize: number,
-	tests: {HmacTest},
+	tests: { HmacTest },
 }
 
 type HmacData = {
 	algorithm: string,
 	numberOfTests: number,
-	testGroups: {HmacGroup},
+	testGroups: { HmacGroup },
 }
 
 local HMAC_VARIANTS = {
@@ -89,7 +89,5 @@ for _, Variant in ipairs(HMAC_VARIANTS) do
 		RunHmacTests(FetchTestVectors(Variant.Url), Variant.HashFn, Variant.BlockSize)
 	end)
 end
-
-Testing.Complete()
 
 return 0

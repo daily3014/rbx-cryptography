@@ -188,6 +188,4 @@ Testing.Describe("Untrusted input gives false or nil, misuse errors", function()
 	end)
 end)
 
-Testing.Complete()
-
 return 0

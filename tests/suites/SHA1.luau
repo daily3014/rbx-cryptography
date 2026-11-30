@@ -18,8 +18,8 @@ local FromHex = Testing.FromHex
 type HashTest = {
 	tcId: number,
 	comment: string?,
-	targets: {string}?,
-	flags: {string}?,
+	targets: { string }?,
+	flags: { string }?,
 	msg: string,
 	digest: string,
 	result: string,
@@ -29,13 +29,13 @@ type HashGroup = {
 	type: string,
 	digestSize: number,
 	blockSize: number,
-	tests: {HashTest},
+	tests: { HashTest },
 }
 
 type HashData = {
 	algorithm: string,
 	numberOfTests: number,
-	testGroups: {HashGroup},
+	testGroups: { HashGroup },
 }
 
 local SHA1_URL = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/sha1_test.json"
@@ -53,13 +53,11 @@ Testing.Describe("SHA-1 Tadashi Tests", function()
 				end
 
 				Testing.Test(TestName, function()
-					Testing.Expect(SHA1(FromHex(Test.msg))).ToBe(Test.digest)
+					Testing.Expect((SHA1(FromHex(Test.msg)))).ToBe(Test.digest)
 				end)
 			end
 		end)
 	end
 end)
-
-Testing.Complete()
 
 return 0

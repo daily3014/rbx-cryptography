@@ -359,6 +359,4 @@ Describe("Constant Time Utilities", function()
 	end)
 end)
 
-Testing.Complete()
-
 return 0

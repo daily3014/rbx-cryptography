@@ -19,8 +19,8 @@ local BuffersEqual = Testing.BuffersEqual
 type Ed25519Test = {
 	tcId: number,
 	comment: string?,
-	targets: {string}?,
-	flags: {string}?,
+	targets: { string }?,
+	flags: { string }?,
 	sk: string,
 	pk: string,
 	msg: string,
@@ -31,13 +31,13 @@ type Ed25519Test = {
 type Ed25519Group = {
 	type: string,
 	keySize: number?,
-	tests: {Ed25519Test},
+	tests: { Ed25519Test },
 }
 
 type Ed25519Data = {
 	algorithm: string,
 	numberOfTests: number,
-	testGroups: {Ed25519Group},
+	testGroups: { Ed25519Group },
 }
 
 local ED25519_URL = "https://raw.githubusercontent.com/XoifaiI/Tadashi/refs/heads/main/testvectors/ed25519_test.json"
@@ -75,7 +75,5 @@ Testing.Describe("Ed25519 Tadashi Tests", function()
 		end)
 	end
 end)
-
-Testing.Complete()
 
 return 0

@@ -26,8 +26,8 @@ local ToHex = Testing.ToHex
 type MlDsaTest = {
 	tcId: number,
 	comment: string?,
-	targets: {string}?,
-	flags: {string}?,
+	targets: { string }?,
+	flags: { string }?,
 	seed: string?,
 	pkSha3_256: string?,
 	skSha3_256: string?,
@@ -41,13 +41,13 @@ type MlDsaTest = {
 
 type MlDsaGroup = {
 	type: string,
-	tests: {MlDsaTest},
+	tests: { MlDsaTest },
 }
 
 type MlDsaData = {
 	algorithm: string,
 	numberOfTests: number,
-	testGroups: {MlDsaGroup},
+	testGroups: { MlDsaGroup },
 }
 
 local MLDSA_VARIANTS = {
@@ -133,7 +133,5 @@ for _, Variant in ipairs(MLDSA_VARIANTS) do
 		RunMlDsaTests(FetchTestVectors(Variant.Url), Variant.Params)
 	end)
 end
-
-Testing.Complete()
 
 return 0

@@ -26,8 +26,8 @@ local ToHex = Testing.ToHex
 type MlKemTest = {
 	tcId: number,
 	comment: string?,
-	targets: {string}?,
-	flags: {string}?,
+	targets: { string }?,
+	flags: { string }?,
 	d: string?,
 	z: string?,
 	ekSha3_256: string?,
@@ -42,7 +42,7 @@ type MlKemTest = {
 
 type MlKemGroup = {
 	type: string,
-	tests: {MlKemTest},
+	tests: { MlKemTest },
 }
 
 type MlKemData = {
@@ -55,7 +55,7 @@ type MlKemData = {
 		du: number,
 		dv: number,
 	},
-	testGroups: {MlKemGroup},
+	testGroups: { MlKemGroup },
 }
 
 local MLKEM_VARIANTS = {
@@ -135,7 +135,8 @@ local function RunMlKemTests(Data: MlKemData)
 						if Test.dkOverride and #Test.dkOverride > 0 then
 							Dk = FromHex(Test.dkOverride)
 						else
-							local _, DkFresh = MlKem.KeyGen(K, Eta1, FromHex(Test.d :: string), FromHex(Test.z :: string))
+							local _, DkFresh =
+								MlKem.KeyGen(K, Eta1, FromHex(Test.d :: string), FromHex(Test.z :: string))
 							Dk = DkFresh
 						end
 
@@ -159,7 +160,5 @@ for _, Variant in ipairs(MLKEM_VARIANTS) do
 		RunMlKemTests(FetchTestVectors(Variant.Url))
 	end)
 end
-
-Testing.Complete()
 
 return 0
