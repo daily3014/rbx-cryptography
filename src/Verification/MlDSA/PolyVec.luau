@@ -38,7 +38,10 @@ local function Unmasked32(R: number): number
 end
 
 local function Unmasked88(R: number): number
-	return bit32.rshift(bit32.rshift(R + 127, 7) * 11275 + 8388608, 24)
+	local B = bit32.rshift(R + 127, 7)
+	local B1025 = bit32.bor(bit32.lshift(B, 10) + B, 0)
+	local Prod = bit32.bor(bit32.bor(bit32.lshift(B1025, 3) + bit32.lshift(B1025, 1), 0) + B1025, 0)
+	return bit32.rshift(bit32.bor(Prod + 8388608, 0), 24)
 end
 
 local function Center32(Unmasked: number): number
@@ -128,108 +131,82 @@ function PolyVec.InverseNTT(Vec: buffer, K: number): ()
 	end
 end
 
-local function MatrixMultiply4(A: buffer, B: buffer, C: buffer, K: number): ()
+local function MatrixMultiply4(A: buffer, B: buffer, C: buffer): ()
 	for E = 0, 1020, 4 do
 		local B0 = buffer.readu32(B, E)
 		local B1 = buffer.readu32(B, E + 1024)
 		local B2 = buffer.readu32(B, E + 2048)
 		local B3 = buffer.readu32(B, E + 3072)
-		for Row = 0, K - 1 do
-			local ABase = Row * 4096 + E
-			local Acc = buffer.readu32(A, ABase) * B0
-				+ buffer.readu32(A, ABase + 1024) * B1
-				+ buffer.readu32(A, ABase + 2048) * B2
-				+ buffer.readu32(A, ABase + 3072) * B3
-			buffer.writeu32(C, Row * 1024 + E, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		do
+			local A0 = E
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3
+			buffer.writeu32(C, E, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 4096
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3
+			buffer.writeu32(C, E + 1024, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 8192
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3
+			buffer.writeu32(C, E + 2048, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 12288
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3
+			buffer.writeu32(C, E + 3072, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
 		end
 	end
 end
 
-local function MatrixMultiply5(A: buffer, B: buffer, C: buffer, K: number): ()
-	for E = 0, 1020, 4 do
-		local B0 = buffer.readu32(B, E)
-		local B1 = buffer.readu32(B, E + 1024)
-		local B2 = buffer.readu32(B, E + 2048)
-		local B3 = buffer.readu32(B, E + 3072)
-		local B4 = buffer.readu32(B, E + 4096)
-		for Row = 0, K - 1 do
-			local ABase = Row * 5120 + E
-			local Acc = buffer.readu32(A, ABase) * B0
-				+ buffer.readu32(A, ABase + 1024) * B1
-				+ buffer.readu32(A, ABase + 2048) * B2
-				+ buffer.readu32(A, ABase + 3072) * B3
-				+ buffer.readu32(A, ABase + 4096) * B4
-			buffer.writeu32(C, Row * 1024 + E, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
-		end
-	end
-end
-
-local function MatrixMultiply7(A: buffer, B: buffer, C: buffer, K: number): ()
+local function MatrixMultiply5(A: buffer, B: buffer, C: buffer): ()
 	for E = 0, 1020, 4 do
 		local B0 = buffer.readu32(B, E)
 		local B1 = buffer.readu32(B, E + 1024)
 		local B2 = buffer.readu32(B, E + 2048)
 		local B3 = buffer.readu32(B, E + 3072)
 		local B4 = buffer.readu32(B, E + 4096)
-		local B5 = buffer.readu32(B, E + 5120)
-		local B6 = buffer.readu32(B, E + 6144)
-		for Row = 0, K - 1 do
-			local ABase = Row * 7168 + E
-			local Acc = buffer.readu32(A, ABase) * B0
-				+ buffer.readu32(A, ABase + 1024) * B1
-				+ buffer.readu32(A, ABase + 2048) * B2
-				+ buffer.readu32(A, ABase + 3072) * B3
-				+ buffer.readu32(A, ABase + 4096) * B4
-				+ buffer.readu32(A, ABase + 5120) * B5
-				+ buffer.readu32(A, ABase + 6144) * B6
-			buffer.writeu32(C, Row * 1024 + E, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		do
+			local A0 = E
+			local A4 = E + 4096
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4
+			buffer.writeu32(C, E, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 5120
+			local A4 = E + 9216
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4
+			buffer.writeu32(C, E + 1024, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 10240
+			local A4 = E + 14336
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4
+			buffer.writeu32(C, E + 2048, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 15360
+			local A4 = E + 19456
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4
+			buffer.writeu32(C, E + 3072, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 20480
+			local A4 = E + 24576
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4
+			buffer.writeu32(C, E + 4096, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 25600
+			local A4 = E + 29696
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4
+			buffer.writeu32(C, E + 5120, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
 		end
 	end
 end
 
-local function MatrixMultiplySubtract4(A: buffer, B: buffer, Challenge: buffer, T1: buffer, C: buffer, K: number): ()
-	for E = 0, 1020, 4 do
-		local B0 = buffer.readu32(B, E)
-		local B1 = buffer.readu32(B, E + 1024)
-		local B2 = buffer.readu32(B, E + 2048)
-		local B3 = buffer.readu32(B, E + 3072)
-		local Factor = buffer.readu32(Challenge, E)
-		for Row = 0, K - 1 do
-			local ABase = Row * 4096 + E
-			local Out = Row * 1024 + E
-			local Acc = buffer.readu32(A, ABase) * B0
-				+ buffer.readu32(A, ABase + 1024) * B1
-				+ buffer.readu32(A, ABase + 2048) * B2
-				+ buffer.readu32(A, ABase + 3072) * B3
-				- Factor * buffer.readu32(T1, Out)
-			buffer.writeu32(C, Out, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
-		end
-	end
-end
-
-local function MatrixMultiplySubtract5(A: buffer, B: buffer, Challenge: buffer, T1: buffer, C: buffer, K: number): ()
-	for E = 0, 1020, 4 do
-		local B0 = buffer.readu32(B, E)
-		local B1 = buffer.readu32(B, E + 1024)
-		local B2 = buffer.readu32(B, E + 2048)
-		local B3 = buffer.readu32(B, E + 3072)
-		local B4 = buffer.readu32(B, E + 4096)
-		local Factor = buffer.readu32(Challenge, E)
-		for Row = 0, K - 1 do
-			local ABase = Row * 5120 + E
-			local Out = Row * 1024 + E
-			local Acc = buffer.readu32(A, ABase) * B0
-				+ buffer.readu32(A, ABase + 1024) * B1
-				+ buffer.readu32(A, ABase + 2048) * B2
-				+ buffer.readu32(A, ABase + 3072) * B3
-				+ buffer.readu32(A, ABase + 4096) * B4
-				- Factor * buffer.readu32(T1, Out)
-			buffer.writeu32(C, Out, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
-		end
-	end
-end
-
-local function MatrixMultiplySubtract7(A: buffer, B: buffer, Challenge: buffer, T1: buffer, C: buffer, K: number): ()
+local function MatrixMultiply7(A: buffer, B: buffer, C: buffer): ()
 	for E = 0, 1020, 4 do
 		local B0 = buffer.readu32(B, E)
 		local B1 = buffer.readu32(B, E + 1024)
@@ -238,18 +215,208 @@ local function MatrixMultiplySubtract7(A: buffer, B: buffer, Challenge: buffer, 
 		local B4 = buffer.readu32(B, E + 4096)
 		local B5 = buffer.readu32(B, E + 5120)
 		local B6 = buffer.readu32(B, E + 6144)
+		do
+			local A0 = E
+			local A4 = E + 4096
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 + buffer.readu32(A, A4 + 1024) * B5 + buffer.readu32(A, A4 + 2048) * B6
+			buffer.writeu32(C, E, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 7168
+			local A4 = E + 11264
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 + buffer.readu32(A, A4 + 1024) * B5 + buffer.readu32(A, A4 + 2048) * B6
+			buffer.writeu32(C, E + 1024, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 14336
+			local A4 = E + 18432
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 + buffer.readu32(A, A4 + 1024) * B5 + buffer.readu32(A, A4 + 2048) * B6
+			buffer.writeu32(C, E + 2048, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 21504
+			local A4 = E + 25600
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 + buffer.readu32(A, A4 + 1024) * B5 + buffer.readu32(A, A4 + 2048) * B6
+			buffer.writeu32(C, E + 3072, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 28672
+			local A4 = E + 32768
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 + buffer.readu32(A, A4 + 1024) * B5 + buffer.readu32(A, A4 + 2048) * B6
+			buffer.writeu32(C, E + 4096, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 35840
+			local A4 = E + 39936
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 + buffer.readu32(A, A4 + 1024) * B5 + buffer.readu32(A, A4 + 2048) * B6
+			buffer.writeu32(C, E + 5120, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 43008
+			local A4 = E + 47104
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 + buffer.readu32(A, A4 + 1024) * B5 + buffer.readu32(A, A4 + 2048) * B6
+			buffer.writeu32(C, E + 6144, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 50176
+			local A4 = E + 54272
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 + buffer.readu32(A, A4 + 1024) * B5 + buffer.readu32(A, A4 + 2048) * B6
+			buffer.writeu32(C, E + 7168, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+	end
+end
+
+local function MatrixMultiplySubtract4(A: buffer, B: buffer, Challenge: buffer, T1: buffer, C: buffer): ()
+	for E = 0, 1020, 4 do
+		local B0 = buffer.readu32(B, E)
+		local B1 = buffer.readu32(B, E + 1024)
+		local B2 = buffer.readu32(B, E + 2048)
+		local B3 = buffer.readu32(B, E + 3072)
 		local Factor = buffer.readu32(Challenge, E)
-		for Row = 0, K - 1 do
-			local ABase = Row * 7168 + E
-			local Out = Row * 1024 + E
-			local Acc = buffer.readu32(A, ABase) * B0
-				+ buffer.readu32(A, ABase + 1024) * B1
-				+ buffer.readu32(A, ABase + 2048) * B2
-				+ buffer.readu32(A, ABase + 3072) * B3
-				+ buffer.readu32(A, ABase + 4096) * B4
-				+ buffer.readu32(A, ABase + 5120) * B5
-				+ buffer.readu32(A, ABase + 6144) * B6
-				- Factor * buffer.readu32(T1, Out)
+		do
+			local A0 = E
+			local Out = E
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 - Factor * buffer.readu32(T1, Out)
+			buffer.writeu32(C, Out, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 4096
+			local Out = E + 1024
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 - Factor * buffer.readu32(T1, Out)
+			buffer.writeu32(C, Out, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 8192
+			local Out = E + 2048
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 - Factor * buffer.readu32(T1, Out)
+			buffer.writeu32(C, Out, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 12288
+			local Out = E + 3072
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 - Factor * buffer.readu32(T1, Out)
+			buffer.writeu32(C, Out, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+	end
+end
+
+local function MatrixMultiplySubtract5(A: buffer, B: buffer, Challenge: buffer, T1: buffer, C: buffer): ()
+	for E = 0, 1020, 4 do
+		local B0 = buffer.readu32(B, E)
+		local B1 = buffer.readu32(B, E + 1024)
+		local B2 = buffer.readu32(B, E + 2048)
+		local B3 = buffer.readu32(B, E + 3072)
+		local B4 = buffer.readu32(B, E + 4096)
+		local Factor = buffer.readu32(Challenge, E)
+		do
+			local A0 = E
+			local A4 = E + 4096
+			local Out = E
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 - Factor * buffer.readu32(T1, Out)
+			buffer.writeu32(C, Out, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 5120
+			local A4 = E + 9216
+			local Out = E + 1024
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 - Factor * buffer.readu32(T1, Out)
+			buffer.writeu32(C, Out, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 10240
+			local A4 = E + 14336
+			local Out = E + 2048
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 - Factor * buffer.readu32(T1, Out)
+			buffer.writeu32(C, Out, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 15360
+			local A4 = E + 19456
+			local Out = E + 3072
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 - Factor * buffer.readu32(T1, Out)
+			buffer.writeu32(C, Out, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 20480
+			local A4 = E + 24576
+			local Out = E + 4096
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 - Factor * buffer.readu32(T1, Out)
+			buffer.writeu32(C, Out, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 25600
+			local A4 = E + 29696
+			local Out = E + 5120
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 - Factor * buffer.readu32(T1, Out)
+			buffer.writeu32(C, Out, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+	end
+end
+
+local function MatrixMultiplySubtract7(A: buffer, B: buffer, Challenge: buffer, T1: buffer, C: buffer): ()
+	for E = 0, 1020, 4 do
+		local B0 = buffer.readu32(B, E)
+		local B1 = buffer.readu32(B, E + 1024)
+		local B2 = buffer.readu32(B, E + 2048)
+		local B3 = buffer.readu32(B, E + 3072)
+		local B4 = buffer.readu32(B, E + 4096)
+		local B5 = buffer.readu32(B, E + 5120)
+		local B6 = buffer.readu32(B, E + 6144)
+		local Factor = buffer.readu32(Challenge, E)
+		do
+			local A0 = E
+			local A4 = E + 4096
+			local Out = E
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 + buffer.readu32(A, A4 + 1024) * B5 + buffer.readu32(A, A4 + 2048) * B6 - Factor * buffer.readu32(T1, Out)
+			buffer.writeu32(C, Out, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 7168
+			local A4 = E + 11264
+			local Out = E + 1024
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 + buffer.readu32(A, A4 + 1024) * B5 + buffer.readu32(A, A4 + 2048) * B6 - Factor * buffer.readu32(T1, Out)
+			buffer.writeu32(C, Out, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 14336
+			local A4 = E + 18432
+			local Out = E + 2048
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 + buffer.readu32(A, A4 + 1024) * B5 + buffer.readu32(A, A4 + 2048) * B6 - Factor * buffer.readu32(T1, Out)
+			buffer.writeu32(C, Out, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 21504
+			local A4 = E + 25600
+			local Out = E + 3072
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 + buffer.readu32(A, A4 + 1024) * B5 + buffer.readu32(A, A4 + 2048) * B6 - Factor * buffer.readu32(T1, Out)
+			buffer.writeu32(C, Out, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 28672
+			local A4 = E + 32768
+			local Out = E + 4096
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 + buffer.readu32(A, A4 + 1024) * B5 + buffer.readu32(A, A4 + 2048) * B6 - Factor * buffer.readu32(T1, Out)
+			buffer.writeu32(C, Out, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 35840
+			local A4 = E + 39936
+			local Out = E + 5120
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 + buffer.readu32(A, A4 + 1024) * B5 + buffer.readu32(A, A4 + 2048) * B6 - Factor * buffer.readu32(T1, Out)
+			buffer.writeu32(C, Out, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 43008
+			local A4 = E + 47104
+			local Out = E + 6144
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 + buffer.readu32(A, A4 + 1024) * B5 + buffer.readu32(A, A4 + 2048) * B6 - Factor * buffer.readu32(T1, Out)
+			buffer.writeu32(C, Out, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
+		end
+		do
+			local A0 = E + 50176
+			local A4 = E + 54272
+			local Out = E + 7168
+			local Acc = buffer.readu32(A, A0) * B0 + buffer.readu32(A, A0 + 1024) * B1 + buffer.readu32(A, A0 + 2048) * B2 + buffer.readu32(A, A0 + 3072) * B3 + buffer.readu32(A, A4) * B4 + buffer.readu32(A, A4 + 1024) * B5 + buffer.readu32(A, A4 + 2048) * B6 - Factor * buffer.readu32(T1, Out)
 			buffer.writeu32(C, Out, Acc - math.floor(Acc * INV_Q + ROUND_BIAS) * Q)
 		end
 	end
@@ -257,21 +424,21 @@ end
 
 function PolyVec.MatrixMultiply(A: buffer, B: buffer, C: buffer, L: number): ()
 	if L == 4 then
-		MatrixMultiply4(A, B, C, 4)
+		MatrixMultiply4(A, B, C)
 	elseif L == 5 then
-		MatrixMultiply5(A, B, C, 6)
+		MatrixMultiply5(A, B, C)
 	else
-		MatrixMultiply7(A, B, C, 8)
+		MatrixMultiply7(A, B, C)
 	end
 end
 
 function PolyVec.MatrixMultiplySubtract(A: buffer, B: buffer, Challenge: buffer, T1: buffer, C: buffer, L: number): ()
 	if L == 4 then
-		MatrixMultiplySubtract4(A, B, Challenge, T1, C, 4)
+		MatrixMultiplySubtract4(A, B, Challenge, T1, C)
 	elseif L == 5 then
-		MatrixMultiplySubtract5(A, B, Challenge, T1, C, 6)
+		MatrixMultiplySubtract5(A, B, Challenge, T1, C)
 	else
-		MatrixMultiplySubtract7(A, B, Challenge, T1, C, 8)
+		MatrixMultiplySubtract7(A, B, Challenge, T1, C)
 	end
 end
 

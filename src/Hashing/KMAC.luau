@@ -109,7 +109,7 @@ local function KMACCore(Data: buffer, Key: buffer, Output: buffer, CustomBuffer:
 	local CustomLength = if CustomBuffer then buffer.len(CustomBuffer) else 0
 	local CustomEncoding, CustomEncodingSize = LeftEncode(CustomLength * 8)
 	local PrefixSize = 8 + CustomEncodingSize + CustomLength
-	local PrefixPadded = PrefixSize + (-PrefixSize) % RateBytes
+	local PrefixPadded = PrefixSize + -PrefixSize % RateBytes
 	local Prefix = if PrefixPadded <= 336 then PAD_BLOCK else buffer.create(PrefixPadded)
 	buffer.fill(Prefix, 0, 0, PrefixPadded)
 	buffer.writeu8(Prefix, 0, 1)
@@ -125,7 +125,7 @@ local function KMACCore(Data: buffer, Key: buffer, Output: buffer, CustomBuffer:
 	local KeyLength: number = buffer.len(Key)
 	local KeyEncoding, KeyEncodingSize = LeftEncode(KeyLength * 8)
 	local KeySize = 2 + KeyEncodingSize + KeyLength
-	local KeyPadded = KeySize + (-KeySize) % RateBytes
+	local KeyPadded = KeySize + -KeySize % RateBytes
 	local KeyBlock = if KeyPadded <= 336 then PAD_BLOCK else buffer.create(KeyPadded)
 	buffer.fill(KeyBlock, 0, 0, KeyPadded)
 	buffer.writeu8(KeyBlock, 0, 1)
@@ -178,12 +178,14 @@ local function KMACCore(Data: buffer, Key: buffer, Output: buffer, CustomBuffer:
 	end
 end
 
+@native
 function KMAC.KMAC128(Data: buffer, Key: buffer, Output: buffer, CustomBuffer: buffer?): (string, buffer)
 	KMACCore(Data, Key, Output, CustomBuffer, 168)
 
 	return ToHex(Output), Output
 end
 
+@native
 function KMAC.KMAC256(Data: buffer, Key: buffer, Output: buffer, CustomBuffer: buffer?): (string, buffer)
 	KMACCore(Data, Key, Output, CustomBuffer, 136)
 
