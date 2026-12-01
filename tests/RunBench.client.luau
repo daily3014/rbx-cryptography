@@ -131,11 +131,10 @@ Run("BLAKE2b 50 KB", "Dekkonot", function() Dekkonot.Blake2b(DataString, 64) end
 Run("BLAKE3 50 KB", "rbx-cryptography", function() Hashing.Blake3.Digest(Data) end)
 Run("BLAKE3 50 KB", "rbx-cryptography Luau", function() Hashing.Blake3.Digest(Data, 64) end)
 
-Run("HMAC-SHA256 50 KB", "rbx-cryptography", function() Hashing.HMAC(Data, Key, SHA256, 64) end)
+Run("HMAC-SHA256 50 KB", "rbx-cryptography", function() Hashing.SHA2.HMAC.SHA256(Data, Key) end)
 Run("HMAC-SHA256 50 KB", "HashLib", function() HashLib.hmac(HashLib.sha256, KeyString, DataString) end)
 Run("HMAC-SHA256 50 KB", "Gamer", function() Gamer.HMAC.sha256(KeyString, DataString) end)
 Run("HMAC-SHA256 50 KB", "CryptographyService", function() Service.Hmac.Compute(Service.Sha2.SHA256, Key, Data) end)
-Run("HMAC-BLAKE3 50 KB", "rbx-cryptography", function() Hashing.HMAC(Data, Key, Hashing.Blake3.Digest, 64) end)
 Run("KMAC-128 50 KB", "rbx-cryptography", function() Hashing.KMAC.KMAC128(Data, Key, Output) end)
 Run("KMAC-256 50 KB", "rbx-cryptography", function() Hashing.KMAC.KMAC256(Data, Key, Output) end)
 

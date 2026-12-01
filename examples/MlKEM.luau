@@ -54,6 +54,9 @@ end
 
 -- Decapsulate to recover shared secret
 local RecoveredSecret = MlKem.MLKEM_768.Decapsulate(Ciphertext, SecretKey)
+if not RecoveredSecret then
+	error("Decapsulation failed: the ciphertext was the wrong length")
+end
 
 -- Verify secrets match
 print("Success:", MlKem.SecretsEqual(SharedSecret, RecoveredSecret))

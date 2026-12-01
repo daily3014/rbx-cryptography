@@ -92,4 +92,4 @@ function AEAD.Decrypt(Ciphertext: buffer, Key: buffer, Nonce: buffer, Tag: buffe
 	return AeadCrypt(State, Ciphertext)
 end
 
-return AEAD
+return table.freeze(AEAD)

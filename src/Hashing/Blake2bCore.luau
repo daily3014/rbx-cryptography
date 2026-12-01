@@ -278,6 +278,6 @@ end
 
 Caches.Register(ClearCaches)
 
-return {
+return table.freeze({
 	Digest = HashDigest,
-}
+})

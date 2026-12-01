@@ -392,4 +392,4 @@ end
 
 Caches.Register(ClearCaches)
 
-return ChaCha
+return table.freeze(ChaCha)

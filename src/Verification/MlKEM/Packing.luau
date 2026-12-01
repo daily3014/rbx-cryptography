@@ -447,4 +447,4 @@ function Packing.DecodeMessage(Data: buffer, DataOffset: number, Dv: number, Pro
 	end
 end
 
-return Packing
+return table.freeze(Packing)

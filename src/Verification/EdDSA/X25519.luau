@@ -19,6 +19,7 @@ local Curve25519 = require("./Curve25519")
 local Edwards25519 = require("./Edwards25519")
 local CtIsAllZero = require("../../Utilities/Functions").CtIsAllZero
 
+local Caches = require("../../Caches")
 local COORD_SIZE = 104
 local POINT_SIZE = 416
 local X25519_SECRET_KEY_SIZE = 32
@@ -114,4 +115,6 @@ function X25519.ClearCaches(): ()
 	FieldPrime.ClearCaches()
 end
 
-return X25519
+Caches.Register(X25519.ClearCaches, "X25519")
+
+return table.freeze(X25519)

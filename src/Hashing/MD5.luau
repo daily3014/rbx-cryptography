@@ -16,6 +16,8 @@
 --!optimize 2
 
 local Conversions = require("../Utilities/Conversions")
+local Caches = require("../Caches")
+local Lazy = require("../Lazy")
 local ToHexBuffer = Conversions.ToHexBuffer
 
 local STATE: buffer = buffer.create(16)
@@ -215,4 +217,31 @@ local function MD5(Message: buffer, Salt: buffer?, AsHex: boolean?): buffer
 	return Result
 end
 
-return MD5
+local function ClearCaches(): ()
+	buffer.fill(STATE, 0, 0)
+	buffer.fill(TAIL, 0, 0)
+end
+
+Caches.Register(ClearCaches)
+
+local SPEC = { Hash = MD5, BlockBytes = 64, OutputBytes = 16 }
+
+local Family = Lazy.Attach({ MD5 = MD5 }, {
+	HMAC = function()
+		return Lazy.Group("MD5.HMAC", {
+			MD5 = function() return require("./HMAC").For(SPEC) end,
+		})
+	end,
+	KeyedHMAC = function()
+		return Lazy.Group("MD5.KeyedHMAC", {
+			MD5 = function() return require("./HMAC").KeyedFor(SPEC) end,
+		})
+	end,
+	HKDF = function()
+		return Lazy.Group("MD5.HKDF", {
+			MD5 = function() return require("./HKDF").For(SPEC) end,
+		})
+	end,
+})
+
+return Family

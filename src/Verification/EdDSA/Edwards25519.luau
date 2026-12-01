@@ -765,4 +765,4 @@ function Edwards25519.ClearCaches(): ()
 	buffer.fill(DECODE_WORK, 0, 0)
 end
 
-return Edwards25519
+return table.freeze(Edwards25519)

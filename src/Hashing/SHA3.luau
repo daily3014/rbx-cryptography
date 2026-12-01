@@ -23,6 +23,7 @@
 
 local Conversions = require("../Utilities/Conversions")
 local Caches = require("../Caches")
+local Lazy = require("../Lazy")
 local ToHexBuffer = Conversions.ToHexBuffer
 
 local SHA3 = {}
@@ -466,4 +467,38 @@ end
 
 Caches.Register(SHA3.ClearCaches)
 
-return SHA3
+local SPECS = {
+	SHA3_224 = { Hash = SHA3.SHA3_224, BlockBytes = 144, OutputBytes = 28 },
+	SHA3_256 = { Hash = SHA3.SHA3_256, BlockBytes = 136, OutputBytes = 32 },
+	SHA3_384 = { Hash = SHA3.SHA3_384, BlockBytes = 104, OutputBytes = 48 },
+	SHA3_512 = { Hash = SHA3.SHA3_512, BlockBytes = 72, OutputBytes = 64 },
+}
+
+local Family = Lazy.Attach(SHA3, {
+	HMAC = function()
+		return Lazy.Group("SHA3.HMAC", {
+			SHA3_224 = function() return require("./HMAC").For(SPECS.SHA3_224) end,
+			SHA3_256 = function() return require("./HMAC").For(SPECS.SHA3_256) end,
+			SHA3_384 = function() return require("./HMAC").For(SPECS.SHA3_384) end,
+			SHA3_512 = function() return require("./HMAC").For(SPECS.SHA3_512) end,
+		})
+	end,
+	KeyedHMAC = function()
+		return Lazy.Group("SHA3.KeyedHMAC", {
+			SHA3_224 = function() return require("./HMAC").KeyedFor(SPECS.SHA3_224) end,
+			SHA3_256 = function() return require("./HMAC").KeyedFor(SPECS.SHA3_256) end,
+			SHA3_384 = function() return require("./HMAC").KeyedFor(SPECS.SHA3_384) end,
+			SHA3_512 = function() return require("./HMAC").KeyedFor(SPECS.SHA3_512) end,
+		})
+	end,
+	HKDF = function()
+		return Lazy.Group("SHA3.HKDF", {
+			SHA3_224 = function() return require("./HKDF").For(SPECS.SHA3_224) end,
+			SHA3_256 = function() return require("./HKDF").For(SPECS.SHA3_256) end,
+			SHA3_384 = function() return require("./HKDF").For(SPECS.SHA3_384) end,
+			SHA3_512 = function() return require("./HKDF").For(SPECS.SHA3_512) end,
+		})
+	end,
+})
+
+return Family

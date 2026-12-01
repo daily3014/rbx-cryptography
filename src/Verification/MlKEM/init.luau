@@ -30,8 +30,6 @@ local CtCompareMask = Functions.CtCompareMask
 local CtSelectBuffer = Functions.CtSelectBuffer
 local CtCompare = Functions.CtCompare
 
-type CSPRNGModule = typeof(require("../Utilities/CSPRNG"))
-
 type PublicKeyCache = {
 	Hashed: buffer,
 	T: buffer,
@@ -44,30 +42,6 @@ type SecretKeyCache = {
 	S: buffer,
 	IsFilled: boolean,
 	IsValid: boolean,
-}
-
-type Scheme = {
-	KeyGen: (D: buffer, Z: buffer) -> (buffer, buffer),
-	Encapsulate: (Message: buffer, PublicKey: buffer) -> (buffer?, buffer?),
-	Decapsulate: (Ciphertext: buffer, SecretKey: buffer) -> buffer?,
-	GenerateKeys: () -> (buffer, buffer),
-	ValidateDecapsulationKey: (SecretKey: buffer) -> boolean,
-}
-
-export type MlKemModule = {
-	CSPRNG: CSPRNGModule,
-	KeyGen: (K: number, Eta1: number, D: buffer, Z: buffer) -> (buffer, buffer),
-	Encapsulate: (Message: buffer, K: number, Eta1: number, Eta2: number, Du: number, Dv: number, PublicKey: buffer) -> (buffer?, buffer?),
-	Decapsulate: (Ciphertext: buffer, K: number, Eta1: number, Eta2: number, Du: number, Dv: number, SecretKey: buffer) -> buffer?,
-	SecretsEqual: (Secret1: buffer, Secret2: buffer) -> boolean,
-	ClearCaches: () -> (),
-	ValidateDecapsulationKey: (K: number, SecretKey: buffer) -> boolean,
-	ML_KEM_512: Scheme,
-	ML_KEM_768: Scheme,
-	ML_KEM_1024: Scheme,
-	MLKEM_512: Scheme,
-	MLKEM_768: Scheme,
-	MLKEM_1024: Scheme,
 }
 
 local G_INPUT: buffer = buffer.create(64)
@@ -294,10 +268,6 @@ local function Decapsulate(Ciphertext: buffer, K: number, Eta1: number, Eta2: nu
 	return SharedSecret
 end
 
-local function SecretsEqual(Secret1: buffer, Secret2: buffer): boolean
-	return CtCompare(Secret1, Secret2)
-end
-
 local function ClearCaches(): ()
 	for _, Slot in SECRET_KEYS do
 		buffer.fill(Slot.Encoded, 0, 0)
@@ -352,10 +322,14 @@ local function ValidateDecapsulationKey(K: number, SecretKey: buffer): boolean
 	return SameBytes(SecretKey, PkeSecretKeyLength + PublicKeyLength, Known.Hashed, PublicKeyLength, 32)
 end
 
-local MlKem: MlKemModule
+local Dependencies = Lazy.Attach({}, {
+	CSPRNG = function()
+		return require("../Utilities/CSPRNG")
+	end,
+})
 
-local function MakeScheme(K: number, Eta1: number, Eta2: number, Du: number, Dv: number): Scheme
-	return {
+local function MakeScheme(K: number, Eta1: number, Eta2: number, Du: number, Dv: number)
+	local Scheme = {
 		KeyGen = function(D: buffer, Z: buffer): (buffer, buffer)
 			if typeof(D) ~= "buffer" then error(`D must be a buffer, got {typeof(D)}`, 2) end
 			if typeof(Z) ~= "buffer" then error(`Z must be a buffer, got {typeof(Z)}`, 2) end
@@ -380,7 +354,7 @@ local function MakeScheme(K: number, Eta1: number, Eta2: number, Du: number, Dv:
 		end,
 
 		GenerateKeys = function(): (buffer, buffer)
-			local Csprng = MlKem.CSPRNG
+			local Csprng = Dependencies.CSPRNG
 			return KeyGen(K, Eta1, Csprng.RandomBytes(32), Csprng.RandomBytes(32))
 		end,
 
@@ -388,13 +362,15 @@ local function MakeScheme(K: number, Eta1: number, Eta2: number, Du: number, Dv:
 			return ValidateDecapsulationKey(K, SecretKey)
 		end,
 	}
+
+	return table.freeze(Scheme)
 end
 
 local ML_KEM_512 = MakeScheme(2, 3, 2, 10, 4)
 local ML_KEM_768 = MakeScheme(3, 2, 2, 10, 4)
 local ML_KEM_1024 = MakeScheme(4, 2, 2, 11, 5)
 
-MlKem = Lazy.Attach({
+local MlKem = Lazy.Attach({
 	KeyGen = function(K: number, Eta1: number, D: buffer, Z: buffer): (buffer, buffer)
 		if not (((K == 2) and (Eta1 == 3)) or ((K == 3) and (Eta1 == 2)) or ((K == 4) and (Eta1 == 2))) then error("Invalid keygen parameters", 2) end
 		if typeof(D) ~= "buffer" then error(`D must be a buffer, got {typeof(D)}`, 2) end
@@ -421,7 +397,7 @@ MlKem = Lazy.Attach({
 		return Decapsulate(Ciphertext, K, Eta1, Eta2, Du, Dv, SecretKey)
 	end,
 
-	SecretsEqual = SecretsEqual,
+	SecretsEqual = CtCompare,
 	ClearCaches = ClearCaches,
 
 	ValidateDecapsulationKey = function(K: number, SecretKey: buffer): boolean
@@ -438,7 +414,7 @@ MlKem = Lazy.Attach({
 	MLKEM_1024 = ML_KEM_1024,
 }, {
 	CSPRNG = function()
-		return require("../Utilities/CSPRNG")
+		return Dependencies.CSPRNG
 	end,
 })
 

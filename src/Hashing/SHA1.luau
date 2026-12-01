@@ -25,6 +25,8 @@
 --!optimize 2
 
 local Conversions = require("../Utilities/Conversions")
+local Caches = require("../Caches")
+local Lazy = require("../Lazy")
 local ToHexBuffer = Conversions.ToHexBuffer
 
 local STATE: buffer = buffer.create(20)
@@ -406,4 +408,31 @@ local function SHA1(Message: buffer, Salt: buffer?, AsHex: boolean?): buffer
 	return Result
 end
 
-return SHA1
+local function ClearCaches(): ()
+	buffer.fill(STATE, 0, 0)
+	buffer.fill(TAIL, 0, 0)
+end
+
+Caches.Register(ClearCaches)
+
+local SPEC = { Hash = SHA1, BlockBytes = 64, OutputBytes = 20 }
+
+local Family = Lazy.Attach({ SHA1 = SHA1 }, {
+	HMAC = function()
+		return Lazy.Group("SHA1.HMAC", {
+			SHA1 = function() return require("./HMAC").For(SPEC) end,
+		})
+	end,
+	KeyedHMAC = function()
+		return Lazy.Group("SHA1.KeyedHMAC", {
+			SHA1 = function() return require("./HMAC").KeyedFor(SPEC) end,
+		})
+	end,
+	HKDF = function()
+		return Lazy.Group("SHA1.HKDF", {
+			SHA1 = function() return require("./HKDF").For(SPEC) end,
+		})
+	end,
+})
+
+return Family

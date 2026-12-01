@@ -27,7 +27,6 @@ local Conversions = require("../Utilities/Conversions")
 local Lazy = require("../Lazy")
 local ToHexBuffer = Conversions.ToHexBuffer
 
-type DigestFn = (buffer, number, buffer?) -> buffer
 
 local DEFAULT_OUTPUT_BYTES = 64
 
@@ -35,13 +34,13 @@ local BLAKE2B_MIN_OUTPUT_BYTES = 1
 local BLAKE2B_MAX_OUTPUT_BYTES = 64
 local BLAKE2B_MAX_KEY_BYTES = 64
 
-local Core: { Digest: DigestFn } = Lazy.Attach({}, {
+local Blake2b = {}
+
+local Core = Lazy.Private(Blake2b, {
 	Digest = function()
 		return require("./Blake2bCore").Digest
 	end,
 })
-
-local Blake2b = {}
 
 function Blake2b.Digest(Message: buffer, OutputLength: number?, Key: buffer?, AsHex: boolean?): buffer
 	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
@@ -64,4 +63,4 @@ function Blake2b.Digest(Message: buffer, OutputLength: number?, Key: buffer?, As
 	return Result
 end
 
-return Blake2b
+return table.freeze(Blake2b)

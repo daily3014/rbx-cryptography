@@ -645,11 +645,11 @@ end
 
 Caches.Register(ClearCaches)
 
-return {
+return table.freeze({
 	ProcessMessage = ProcessMessage,
 	KeystreamInto = KeystreamInto,
 	INITIAL_VECTORS = INITIAL_VECTORS,
 	HASH_FLAG = HASH_FLAG,
 	DERIVE_CONTEXT_FLAG = DERIVE_CONTEXT_FLAG,
 	DERIVE_MATERIAL_FLAG = DERIVE_MATERIAL_FLAG,
-}
+})

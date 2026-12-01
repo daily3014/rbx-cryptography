@@ -705,4 +705,4 @@ function BitPack.DecodeHintBits(Data: buffer, DataOffset: number, H: buffer, K: 
 	return Failed
 end
 
-return BitPack
+return table.freeze(BitPack)

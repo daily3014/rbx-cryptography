@@ -512,7 +512,7 @@ local function Decode(Input: buffer): buffer?
 	return Output
 end
 
-return {
+return table.freeze({
 	Encode = Encode,
 	Decode = Decode
-}
+})

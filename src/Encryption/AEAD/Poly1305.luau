@@ -494,4 +494,4 @@ end
 
 Caches.Register(ClearCaches)
 
-return Poly1305
+return table.freeze(Poly1305)

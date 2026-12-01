@@ -267,4 +267,20 @@ Testing.Describe("CSPRNG Algorithm Tests", function()
 	end)
 end)
 
+
+Testing.Describe("CSPRNG argument messages", function()
+	local function MessageOf(Run: () -> ()): string
+		local Ok, Message = pcall(Run)
+		return if Ok then "no error" else tostring(Message)
+	end
+
+	Testing.Test("NaN, infinity and too-large lengths are named as such", function()
+		Testing.Expect(string.find(MessageOf(function() Algorithm.RandomBytes(0 / 0) end), "finite number, got NaN", 1, true) ~= nil).ToBe(true)
+		Testing.Expect(string.find(MessageOf(function() Algorithm.RandomBytes(math.huge) end), "finite number, got inf", 1, true) ~= nil).ToBe(true)
+		Testing.Expect(string.find(MessageOf(function() Algorithm.RandomBytes(2 ^ 53 + 2) end), "at most 2^53", 1, true) ~= nil).ToBe(true)
+		Testing.Expect(string.find(MessageOf(function() Algorithm.RandomHex(2 ^ 53 + 2) end), "at most 2^53", 1, true) ~= nil).ToBe(true)
+		Testing.Expect(string.find(MessageOf(function() Algorithm.RandomHex(7) end), "must be even", 1, true) ~= nil).ToBe(true)
+	end)
+end)
+
 return 0

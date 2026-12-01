@@ -62,6 +62,11 @@ local function RunSession(Message: string): (buffer, buffer, buffer, buffer)
 	local ClientShared = X25519.Exchange(ClientEphemeralPrivate, ServerEphemeralPublic)
 	local ServerShared = X25519.Exchange(ServerEphemeralPrivate, ClientEphemeralPublic)
 
+	-- Exchange returns nil for a weak or malformed public key; never derive a session key from it
+	if not ClientShared or not ServerShared then
+		error("Key exchange failed: a public key was weak or malformed")
+	end
+
 	local ClientSessionKey = GetSessionKey(ClientShared, ClientEphemeralPublic, ServerEphemeralPublic)
 	local ServerSessionKey = GetSessionKey(ServerShared, ClientEphemeralPublic, ServerEphemeralPublic)
 

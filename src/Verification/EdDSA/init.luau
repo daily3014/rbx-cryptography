@@ -41,16 +41,7 @@ type VerifyKey = {
 	IsAffine: boolean,
 }
 
-type EdDSA = {
-	X25519: typeof(require("@self/X25519")),
-	PublicKey: (SecretKey: buffer) -> buffer,
-	Sign: (Message: buffer, SecretKey: buffer, PublicKey: buffer) -> buffer,
-	Verify: (Message: buffer, PublicKey: buffer, Signature: buffer) -> boolean,
-	ClearCaches: () -> (),
-}
-
 local VERIFY_KEY: VerifyKey? = nil
-local EDDSA: EdDSA
 
 local SPLIT_HALVES: buffer = buffer.create(144)
 local SCALE_REGULAR: buffer = buffer.create(96)
@@ -348,19 +339,15 @@ local function ClearCaches(): ()
 	buffer.fill(HASH_OUT_SCRATCH, 0, 0)
 	VERIFY_KEY = nil
 
-	local LoadedX25519 = rawget(EDDSA :: any, "X25519")
-	if LoadedX25519 then
-		LoadedX25519.ClearCaches()
-	else
-		Edwards25519.ClearCaches()
-		FieldPrime.ClearCaches()
-	end
+	Caches.Clear("X25519")
+	Edwards25519.ClearCaches()
+	FieldPrime.ClearCaches()
 	FieldQuadratic.ClearCaches()
 	ScalarSplit.ClearCaches()
 	SHA512Module.ClearCaches()
 end
 
-EDDSA = Lazy.Attach({
+local EDDSA = Lazy.Attach({
 	PublicKey = PublicKey,
 	Sign = Sign,
 	Verify = Verify,

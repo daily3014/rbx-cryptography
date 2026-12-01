@@ -481,4 +481,4 @@ function Sampling.ClearCaches(): ()
 	MATRIX_CACHE_VALUE = nil
 end
 
-return Sampling
+return table.freeze(Sampling)

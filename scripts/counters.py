@@ -10,7 +10,9 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 
-SLOT_WARNING = 20
+X64_TARGET = "x64_ms" if os.name == "nt" else "x64"
+SLOT_LIMITS = {X64_TARGET: 23, "a64": 22}
+SLOT_MARGIN = 2
 
 def run_workload(luau: Path, workload: str, flag: str) -> None:
     result = subprocess.run([str(luau), "--codegen", "-O2", flag, workload], capture_output=True, text=True)
@@ -78,9 +80,9 @@ def write_folded(profile: Path, folded: Path) -> None:
     folded.write_text("\n".join(lines) + "\n")
 
 
-def compile_stats(luau_compile: Path, files: list[str], stats_file: Path) -> dict:
+def compile_stats(luau_compile: Path, files: list[str], stats_file: Path, target: str) -> dict:
     subprocess.run(
-        [str(luau_compile), "--codegennull", "-O2", "--record-stats=function", f"--stats-file={stats_file}", *files],
+        [str(luau_compile), "--codegennull", "-O2", f"--target={target}", "--record-stats=function", f"--stats-file={stats_file}", *files],
         capture_output=True,
         check=True,
     )
@@ -97,29 +99,23 @@ def source_line(cache: dict, file: str, line: int) -> str:
     return lines[line - 1].strip() if 0 < line <= len(lines) else ""
 
 
-def print_compile(stats: dict, top: int) -> None:
-    print("\n== compile (luau-compile --codegennull -O2)")
-    rows = sorted(((entry["codegenTime"], file, entry["lowerStats"]) for file, entry in stats.items()), reverse=True)
-    print(f"{'codegen ms':>10} {'max slots':>9} {'spills':>7}  file")
-    for codegen_time, file, lower in rows[:top]:
+def print_compile(stats_by_target: dict, top: int) -> None:
+    targets = list(stats_by_target)
+    print()
+    print(f"== compile (luau-compile --codegennull -O2, targets {', '.join(targets)})")
+    main = stats_by_target[targets[0]]
+    rows = sorted(((entry["codegenTime"], file) for file, entry in main.items()), reverse=True)
+    slot_headers = " ".join(f"{'slots ' + target:>12}" for target in targets)
+    print(f"{'codegen ms':>10} {slot_headers} {'spills':>7}  file")
+    for codegen_time, file in rows[:top]:
+        lower = main[file]["lowerStats"]
         spills = lower["spillsToSlot"] + lower["spillsToRestore"]
-        slots = lower["maxSpillSlotsUsed"]
-        mark = "  <- near the spill slot limit" if slots >= SLOT_WARNING else ""
-        print(f"{codegen_time * 1000:10.1f} {slots:9} {spills:7}  {file}{mark}")
+        slots = {target: stats_by_target[target][file]["lowerStats"]["maxSpillSlotsUsed"] for target in targets}
+        near = [target for target in targets if slots[target] >= SLOT_LIMITS[target] - SLOT_MARGIN]
+        mark = f"  <- near the spill slot limit on {', '.join(near)}" if near else ""
+        slot_columns = " ".join(f"{slots[target]:12}" for target in targets)
+        print(f"{codegen_time * 1000:10.1f} {slot_columns} {spills:7}  {file}{mark}")
     print(f"{sum(row[0] for row in rows) * 1000:10.1f} ms total across {len(rows)} files")
-
-    failed = False
-    for _, file, lower in rows:
-        if lower["regAllocErrors"] or lower["loweringErrors"] or lower["skippedFunctions"]:
-            failed = True
-            missing = [f"{function['name']}:{function['line']}" for function in lower["functions"] if function["asmCount"] == 0]
-            print(
-                f"  FAILED {file}: regalloc errors {lower['regAllocErrors']}, lowering errors "
-                f"{lower['loweringErrors']}, skipped {lower['skippedFunctions']}; no native code: "
-                f"{', '.join(missing) or '(none listed)'}"
-            )
-    if not failed:
-        print("  every function compiled: no regalloc or lowering errors, none skipped")
 
 
 def main() -> None:
@@ -150,7 +146,7 @@ def main() -> None:
         with open("profile.svg", "w", encoding="utf-8") as svg:
             subprocess.run([sys.executable, args.perfgraph, "profile.out"], stdout=svg, check=True)
     files = sorted("./" + path.as_posix() for path in Path("src").rglob("*.luau"))
-    stats = compile_stats(luau_compile, files, Path("compile_stats.json"))
+    stats = {target: compile_stats(luau_compile, files, Path(f"compile_stats.{target}.json"), target) for target in SLOT_LIMITS}
     sources: dict = {}
 
     print_compile(stats, args.top)

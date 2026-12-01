@@ -359,4 +359,56 @@ Describe("Constant Time Utilities", function()
 	end)
 end)
 
+
+local function ErrorBlamesCaller(Run: () -> (), LibraryFile: string): boolean
+	local Ok, Message = pcall(Run)
+	if Ok then
+		return false
+	end
+	local Text = tostring(Message)
+	return not string.find(Text, LibraryFile, 1, true) and not string.find(Text, (string.gsub(LibraryFile, "/", ".")), 1, true)
+end
+
+Describe("Constant Time Utilities: lengths", function()
+	local A, B = buffer.fromstring("AAAA"), buffer.fromstring("BBBB")
+
+	Test("CtCompareMask rejects a negative, NaN, fractional or infinite Length", function()
+		for _, Length in { -1, 0 / 0, 1.5, math.huge } do
+			Expect((pcall(Functions.CtCompareMask, A, B, Length))).ToBe(false)
+		end
+	end)
+
+	Test("CtCompareMask compares a prefix, and a Length past either buffer is not equal", function()
+		local Left, Right = buffer.fromstring("ABCD"), buffer.fromstring("ABXX")
+		Expect(Unsigned(Functions.CtCompareMask(Left, Right, 2))).ToBe(MASK_ALL)
+		Expect(Unsigned(Functions.CtCompareMask(Left, Right, 3))).ToBe(MASK_NONE)
+		Expect(Unsigned(Functions.CtCompareMask(Left, Left, 5))).ToBe(MASK_NONE)
+		Expect(Unsigned(Functions.CtCompareMask(Left, Right, 0))).ToBe(MASK_ALL)
+	end)
+
+	Test("CtSelectBuffer rejects a negative, NaN, fractional or infinite Length", function()
+		for _, Length in { -1, 0 / 0, 1.5, math.huge } do
+			local Destination = buffer.fromstring("DDDD")
+			Expect((pcall(Functions.CtSelectBuffer, 1, Destination, A, B, Length))).ToBe(false)
+			Expect(buffer.tostring(Destination)).ToBe("DDDD")
+		end
+	end)
+
+	Test("CtSelectBuffer copies exactly Length bytes", function()
+		local Destination = buffer.fromstring("DDDD")
+		Functions.CtSelectBuffer(1, Destination, A, B, 2)
+		Expect(buffer.tostring(Destination)).ToBe("AADD")
+		Functions.CtSelectBuffer(0, Destination, A, B, 3)
+		Expect(buffer.tostring(Destination)).ToBe("BBBD")
+	end)
+
+	Test("Length errors point at the caller", function()
+		Expect(ErrorBlamesCaller(function() Functions.CtSwapBuffers(1, buffer.create(4), buffer.create(5)) end, "Utilities/Functions")).ToBe(true)
+		Expect(ErrorBlamesCaller(function() Functions.CtCopyIf(1, buffer.create(4), buffer.create(5)) end, "Utilities/Functions")).ToBe(true)
+		Expect(ErrorBlamesCaller(function() Functions.CtSelectBuffer(1, buffer.create(4), buffer.create(5), buffer.create(4)) end, "Utilities/Functions")).ToBe(true)
+		Expect(ErrorBlamesCaller(function() Functions.CtSelectBuffer(1, buffer.create(2), A, B, 3) end, "Utilities/Functions")).ToBe(true)
+		Expect(ErrorBlamesCaller(function() Functions.CtCompareMask(A, B, -1) end, "Utilities/Functions")).ToBe(true)
+	end)
+end)
+
 return 0

@@ -381,4 +381,4 @@ function Sampling.ClearCaches(): ()
 	MATRIX_CACHE_K[2] = 0
 end
 
-return Sampling
+return table.freeze(Sampling)

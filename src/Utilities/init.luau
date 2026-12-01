@@ -2,28 +2,7 @@
 
 local Lazy = require("./Lazy")
 
-export type Algorithms = {
-	Conversions: typeof(require("@self/Conversions")),
-	Base64: typeof(require("@self/Base64")),
-	CSPRNG: typeof(require("@self/CSPRNG")),
-	XOR: typeof(require("@self/XOR")),
-
-	CtCompare: typeof(require("@self/Functions").CtCompare),
-	CtCompareMask: typeof(require("@self/Functions").CtCompareMask),
-	CtNonZeroMask: typeof(require("@self/Functions").CtNonZeroMask),
-	CtIsAllZero: typeof(require("@self/Functions").CtIsAllZero),
-	CtSwapBuffers: typeof(require("@self/Functions").CtSwapBuffers),
-	CtCopyIf: typeof(require("@self/Functions").CtCopyIf),
-	CtIsZeroMask: typeof(require("@self/Functions").CtIsZeroMask),
-	CtEqMask: typeof(require("@self/Functions").CtEqMask),
-	CtLtMask: typeof(require("@self/Functions").CtLtMask),
-	CtSelect: typeof(require("@self/Functions").CtSelect),
-	CtSwap: typeof(require("@self/Functions").CtSwap),
-	CtSelectBuffer: typeof(require("@self/Functions").CtSelectBuffer),
-	Concatenate: typeof(require("@self/Functions").Concatenate),
-}
-
-local Algorithms: Algorithms = Lazy.Group("Utilities", {
+local Algorithms = Lazy.Group("Utilities", {
 	Conversions = function() return require("@self/Conversions") end,
 	Base64 = function() return require("@self/Base64") end,
 	CSPRNG = function() return require("@self/CSPRNG") end,

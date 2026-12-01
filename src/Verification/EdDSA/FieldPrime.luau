@@ -684,4 +684,4 @@ function FieldPrime.ClearCaches(): ()
 	buffer.fill(INV_T4, 0, 0)
 end
 
-return FieldPrime
+return table.freeze(FieldPrime)

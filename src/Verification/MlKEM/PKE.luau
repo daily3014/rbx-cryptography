@@ -114,4 +114,4 @@ function Pke.ClearCaches(): ()
 	buffer.fill(WORK_V, 0, 0)
 end
 
-return Pke
+return table.freeze(Pke)

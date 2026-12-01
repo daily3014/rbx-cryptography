@@ -10,7 +10,6 @@ local Blake2b = require("../../src/Hashing/Blake2b")
 local Blake3 = require("../../src/Hashing/Blake3")
 local MD5 = require("../../src/Hashing/MD5")
 local SHA1 = require("../../src/Hashing/SHA1")
-local HMAC = require("../../src/Hashing/HMAC")
 
 local Describe = Testing.Describe
 local Test = Testing.Test
@@ -26,7 +25,7 @@ local Digesters: { { Name: string, Vectors: any, Size: number, Call: Digester } 
 		Vectors = require("../tadashi/md5_test"),
 		Size = 16,
 		Call = function(Message, _, AsHex)
-			return MD5(Message, nil, AsHex)
+			return MD5.MD5(Message, nil, AsHex)
 		end,
 	},
 	{
@@ -34,7 +33,7 @@ local Digesters: { { Name: string, Vectors: any, Size: number, Call: Digester } 
 		Vectors = require("../tadashi/sha1_test"),
 		Size = 20,
 		Call = function(Message, _, AsHex)
-			return SHA1(Message, nil, AsHex)
+			return SHA1.SHA1(Message, nil, AsHex)
 		end,
 	},
 	{
@@ -135,7 +134,16 @@ local Digesters: { { Name: string, Vectors: any, Size: number, Call: Digester } 
 	},
 }
 
-local Blocks: { [string]: number } = { MD5 = 64, SHA1 = 64, SHA224 = 64, SHA256 = 64, SHA384 = 128, SHA512 = 128 }
+type Mac = (Message: buffer, Key: buffer, AsHex: boolean?) -> buffer
+
+local Macs: { [string]: Mac } = {
+	MD5 = MD5.HMAC.MD5,
+	SHA1 = SHA1.HMAC.SHA1,
+	SHA224 = SHA2.HMAC.SHA224,
+	SHA256 = SHA2.HMAC.SHA256,
+	SHA384 = SHA2.HMAC.SHA384,
+	SHA512 = SHA2.HMAC.SHA512,
+}
 
 local PATTERN_LIMIT = 1048576
 
@@ -223,18 +231,15 @@ Describe("Digest buffers", function()
 
 	Describe("HMAC forwards a matching buffer", function()
 		for _, Entry in Digesters do
-			local BlockSize = Blocks[Entry.Name]
-			if BlockSize == nil then
+			local Mac = Macs[Entry.Name]
+			if Mac == nil then
 				continue
 			end
 
 			Test(Entry.Name, function()
 				local Key = buffer.fromstring(string.rep("k", 20))
-				local function Hash(Message: buffer): buffer
-					return Entry.Call(Message, Entry.Size)
-				end
-				local Digest = HMAC(buffer.fromstring("message"), Key, Hash, BlockSize)
-				local Hex = HMAC(buffer.fromstring("message"), Key, Hash, BlockSize, true)
+				local Digest = Mac(buffer.fromstring("message"), Key)
+				local Hex = Mac(buffer.fromstring("message"), Key, true)
 				Expect(ToHex(Digest)).ToBe(buffer.tostring(Hex))
 				Expect(buffer.len(Digest)).ToBe(Entry.Size)
 			end)
@@ -243,40 +248,16 @@ Describe("Digest buffers", function()
 
 	Describe("HMAC depends on the message", function()
 		for _, Entry in Digesters do
-			local BlockSize = Blocks[Entry.Name]
-			if BlockSize == nil then
+			local Mac = Macs[Entry.Name]
+			if Mac == nil then
 				continue
 			end
 
 			Test(Entry.Name, function()
 				local Key = buffer.fromstring(string.rep("k", 20))
-				local First = buffer.tostring(HMAC(
-					buffer.fromstring("one"),
-					Key,
-					function(Message: buffer)
-						return Entry.Call(Message, Entry.Size)
-					end :: any,
-					BlockSize,
-					true
-				))
-				local Second = buffer.tostring(HMAC(
-					buffer.fromstring("two"),
-					Key,
-					function(Message: buffer)
-						return Entry.Call(Message, Entry.Size)
-					end :: any,
-					BlockSize,
-					true
-				))
-				local Empty = buffer.tostring(HMAC(
-					buffer.fromstring(""),
-					Key,
-					function(Message: buffer)
-						return Entry.Call(Message, Entry.Size)
-					end :: any,
-					BlockSize,
-					true
-				))
+				local First = buffer.tostring(Mac(buffer.fromstring("one"), Key, true))
+				local Second = buffer.tostring(Mac(buffer.fromstring("two"), Key, true))
+				local Empty = buffer.tostring(Mac(buffer.fromstring(""), Key, true))
 				Expect(First).Never.ToBe(Second)
 				Expect(First).Never.ToBe(Empty)
 			end)

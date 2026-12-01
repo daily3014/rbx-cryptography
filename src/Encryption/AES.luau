@@ -1091,4 +1091,4 @@ end
 
 Caches.Register(ClearCaches)
 
-return AES
+return table.freeze(AES)

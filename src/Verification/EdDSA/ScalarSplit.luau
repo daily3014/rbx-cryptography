@@ -167,4 +167,4 @@ function ScalarSplit.ClearCaches(): ()
 	buffer.fill(SLOW, 0, 0)
 end
 
-return ScalarSplit
+return table.freeze(ScalarSplit)

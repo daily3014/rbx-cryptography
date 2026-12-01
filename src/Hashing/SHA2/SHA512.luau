@@ -15,6 +15,7 @@
 --!optimize 2
 
 local Conversions = require("../../Utilities/Conversions")
+local Lazy = require("../../Lazy")
 local Caches = require("../../Caches")
 local ToHexBuffer = Conversions.ToHexBuffer
 
@@ -222,9 +223,16 @@ local function ClearCaches()
 	buffer.fill(TAIL, 0, 0)
 end
 
-Caches.Register(ClearCaches)
+Caches.Register(ClearCaches, "SHA512")
 
-return {
+local SPEC = {
+	Hash = SHA512,
+	BlockBytes = 128,
+	OutputBytes = 64,
+	State = { Digest = Digest, Compress = Compress, IV = IV_512, StateBytes = 64 },
+}
+
+local Exports = {
 	SHA512 = SHA512,
 	ClearCaches = ClearCaches,
 	Digest_Internal = Digest,
@@ -232,3 +240,17 @@ return {
 	IV_384 = IV_384,
 	IV_512 = IV_512,
 }
+
+local Module = Lazy.Attach(Exports, {
+	HMAC = function()
+		return require("../HMAC").For(SPEC)
+	end,
+	KeyedHMAC = function()
+		return require("../HMAC").KeyedFor(SPEC)
+	end,
+	HKDF = function()
+		return require("../HKDF").For(SPEC)
+	end,
+})
+
+return Module

@@ -28,6 +28,7 @@
 local Blake3 = require("../Hashing/Blake3")
 local Blake3Core = require("../Hashing/Blake3Core")
 local Conversions = require("./Conversions")
+local Caches = require("../Caches")
 local ToHex = Conversions.ToHex
 
 type RandomStringSig =
@@ -244,12 +245,14 @@ local function RandomNumberError(Min: any, Max: any): string
 end
 
 local function RandomBytesError(Count: any): string
-	if type(Count) ~= "number" then
-		return `Count must be a number, got {typeof(Count)}`
-	elseif Count <= 0 then
+	local Problem = ArgumentError("Count", Count, true, false)
+	if Problem then
+		return Problem
+	end
+	if Count <= 0 then
 		return `Count must be bigger than 0, got {Count}`
 	end
-	return "Count must be an integer"
+	return `Count must be at most 2^53, got {Count}`
 end
 
 local function RandomStringError(Length: any, AsBuffer: any): string
@@ -267,12 +270,15 @@ local function RandomStringError(Length: any, AsBuffer: any): string
 end
 
 local function RandomHexError(Length: any): string
-	if type(Length) ~= "number" then
-		return `Length must be a number, got {typeof(Length)}`
-	elseif Length <= 0 then
+	local Problem = ArgumentError("Length", Length, true, false)
+	if Problem then
+		return Problem
+	end
+	if Length <= 0 then
 		return `Length must be bigger than 0, got {Length}`
-	elseif Length % 1 ~= 0 then
-		return "Length must be an integer"
+	end
+	if Length > MAX_SAFE_INTEGER then
+		return `Length must be at most 2^53, got {Length}`
 	end
 	return `Length must be even, got {Length}`
 end
@@ -654,7 +660,17 @@ function CSPRNG.AddEntropy(Entropy: buffer?): ()
 	GenerateBlock()
 end
 
+local function ClearCaches(): ()
+	buffer.fill(Key, 0, 0)
+	buffer.fill(STREAM, 0, 0)
+	buffer.writeu32(STREAM, POS_OFFSET, POOL_SIZE)
+	HasKey = false
+	Counter = REKEY_BLOCKS
+end
+
 GatherEntropy()
 GenerateBlock()
 
-return CSPRNG
+Caches.Register(ClearCaches)
+
+return table.freeze(CSPRNG)

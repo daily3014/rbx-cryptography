@@ -299,4 +299,4 @@ function FieldQuadratic.ClearCaches(): ()
 	buffer.fill(DECODE_WIDE_B, 0, 0)
 end
 
-return FieldQuadratic
+return table.freeze(FieldQuadratic)

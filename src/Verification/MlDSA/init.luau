@@ -27,45 +27,6 @@ local BitPack = require("@self/BitPack")
 local Sampling = require("@self/Sampling")
 local CtCompareMask = require("../Utilities/Functions").CtCompareMask
 
-type CSPRNGModule = typeof(require("../Utilities/CSPRNG"))
-
-type Scheme = {
-	D: number,
-	Tau: number,
-	Gamma1: number,
-	Gamma2: number,
-	K: number,
-	L: number,
-	Eta: number,
-	Beta: number,
-	Omega: number,
-	Lambda: number,
-
-	KeygenSeedByteLen: number,
-	PubKeyByteLen: number,
-	SecKeyByteLen: number,
-	SigningSeedByteLen: number,
-	SigByteLen: number,
-
-	KeyGen: (Seed: buffer, PublicKey: buffer, SecretKey: buffer) -> (),
-	Sign: (Message: buffer, Rnd: buffer, SecretKey: buffer, Context: buffer, Signature: buffer) -> boolean,
-	SignInternal: (MPrime: buffer, Rnd: buffer, SecretKey: buffer, Signature: buffer) -> boolean,
-	SignMu: (Mu: buffer, Rnd: buffer, SecretKey: buffer, Signature: buffer) -> boolean,
-	Verify: (Message: buffer, PublicKey: buffer, Context: buffer, Signature: buffer) -> boolean,
-	GenerateKeys: () -> (buffer, buffer),
-}
-
-export type MldsaModule = {
-	CSPRNG: CSPRNGModule,
-	ML_DSA_44: Scheme,
-	ML_DSA_65: Scheme,
-	ML_DSA_87: Scheme,
-	ClearCaches: () -> (),
-	PubKeyLen: (K: number, D: number) -> number,
-	SecKeyLen: (K: number, L: number, Eta: number, D: number) -> number,
-	SigLen: (K: number, L: number, Gamma1: number, Omega: number, Lambda: number) -> number,
-}
-
 type SignKey = {
 	SecretKey: buffer,
 	S1: buffer,
@@ -486,7 +447,11 @@ local function VerifyCore(
 	return CtCompareMask(Sig, CTilda, CTildaSize) ~= 0
 end
 
-local Mldsa: MldsaModule
+local Dependencies = Lazy.Attach({}, {
+	CSPRNG = function()
+		return require("../Utilities/CSPRNG")
+	end,
+})
 
 local function MakeScheme(
 	K: number,
@@ -499,7 +464,7 @@ local function MakeScheme(
 	Beta: number,
 	Omega: number,
 	Lambda: number
-): Scheme
+)
 	local PubKeyByteLen = PubKeyLen(K, D)
 	local SecKeyByteLen = SecKeyLen(K, L, Eta, D)
 	local SigByteLen = SigLen(K, L, Gamma1, Omega, Lambda)
@@ -507,7 +472,7 @@ local function MakeScheme(
 	local CTildaSize = math.floor((2 * Lambda) / 8)
 	local Gamma1Bw = BitWidth(Gamma1)
 
-	return {
+	local Scheme = {
 		D = D,
 		Tau = Tau,
 		Gamma1 = Gamma1,
@@ -589,13 +554,15 @@ local function MakeScheme(
 		end,
 
 		GenerateKeys = function(): (buffer, buffer)
-			local Seed = Mldsa.CSPRNG.RandomBytes(KEYGEN_SEED_BYTE_LEN)
+			local Seed = Dependencies.CSPRNG.RandomBytes(KEYGEN_SEED_BYTE_LEN)
 			local PubKey = buffer.create(PubKeyByteLen)
 			local SecKey = buffer.create(SecKeyByteLen)
 			Keygen(Seed, PubKey, SecKey, K, L, D, Eta, W1Bw, CTildaSize, PubKeyByteLen, SecKeyByteLen)
 			return PubKey, SecKey
 		end,
 	}
+
+	return table.freeze(Scheme)
 end
 
 local function ClearCaches(): ()
@@ -638,7 +605,7 @@ local function ClearCaches(): ()
 	SHA3.ClearCaches()
 end
 
-Mldsa = Lazy.Attach({
+local Mldsa = Lazy.Attach({
 	ML_DSA_44 = MakeScheme(4, 4, 13, 2, 131072, 95232, 39, 78, 80, 128),
 	ML_DSA_65 = MakeScheme(6, 5, 13, 4, 524288, 261888, 49, 196, 55, 192),
 	ML_DSA_87 = MakeScheme(8, 7, 13, 2, 524288, 261888, 60, 120, 75, 256),
@@ -648,7 +615,7 @@ Mldsa = Lazy.Attach({
 	SigLen = SigLen,
 }, {
 	CSPRNG = function()
-		return require("../Utilities/CSPRNG")
+		return Dependencies.CSPRNG
 	end,
 })
 

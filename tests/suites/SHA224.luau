@@ -11,7 +11,7 @@
 
 local Testing = require("../")
 
-local SHA224 = require("../../src/Hashing/SHA2/SHA224")
+local SHA224 = require("../../src/Hashing/SHA2/SHA224").SHA224
 local FromHex = Testing.FromHex
 
 type HashTest = {

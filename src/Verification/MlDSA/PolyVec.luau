@@ -683,4 +683,4 @@ function PolyVec.UseHintEncode(Hints: buffer, R: buffer, K: number, Gamma2: numb
 	end
 end
 
-return PolyVec
+return table.freeze(PolyVec)

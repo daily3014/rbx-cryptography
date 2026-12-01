@@ -418,4 +418,4 @@ function Ntt.InverseNTTProduct(Factor: buffer, Source: buffer, SourceOffset: num
 	end
 end
 
-return Ntt
+return table.freeze(Ntt)

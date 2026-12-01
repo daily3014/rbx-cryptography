@@ -52,8 +52,14 @@ local CASES: { { Name: string, Run: () -> string } } = {
 		return Joined(C, T, Encryption.AEAD.Decrypt(C, Key32, Nonce, T), Encryption.AEAD.Poly1305(Short, Key32))
 	end },
 	{ Name = "HMAC, KeyedHMAC and HKDF", Run = function()
-		local Mac = Hashing.KeyedHMAC(Key32, Hashing.SHA2.SHA512, 128)
-		return Joined(Hashing.HMAC(Long, Key32, Hashing.SHA2.SHA256, 64), Mac(Short), Hashing.HKDF(Key32, Key16, Short, 100, Hashing.SHA2.SHA256, 64, 32))
+		local Mac = Hashing.SHA2.KeyedHMAC.SHA512(Key32)
+		return Joined(
+			Hashing.SHA2.HMAC.SHA256(Long, Key32),
+			Mac(Short),
+			Hashing.SHA2.HKDF.SHA256(Key32, Key16, Short, 100),
+			Hashing.SHA3.HMAC.SHA3_256(Long, Key32),
+			Hashing.MD5.HMAC.MD5(Short, Key32)
+		)
 	end },
 	{ Name = "KMAC", Run = function()
 		return Joined(Hashing.KMAC.KMAC128(Long, Key32, buffer.create(64)), Hashing.KMAC.KMAC256(Short, Key32, buffer.create(32), Key16))
@@ -102,6 +108,61 @@ Testing.Describe("ClearCaches", function()
 			Testing.Expect(After == Before).ToBe(true)
 		end)
 	end
+end)
+
+
+local function ErrorBlamesCaller(Run: () -> (), LibraryFile: string): boolean
+	local Ok, Message = pcall(Run)
+	if Ok then
+		return false
+	end
+	local Text = tostring(Message)
+	return not string.find(Text, LibraryFile, 1, true) and not string.find(Text, (string.gsub(LibraryFile, "/", ".")), 1, true)
+end
+
+Testing.Describe("ClearCaches and Preload", function()
+	local CSPRNG = Utilities.CSPRNG
+	local DRAWS: { { Name: string, Run: () -> any } } = {
+		{ Name = "RandomBytes", Run = function() return CSPRNG.RandomBytes(64) end },
+		{ Name = "RandomInt", Run = function() return CSPRNG.RandomInt(1, 1000000) end },
+		{ Name = "RandomNumber", Run = function() return CSPRNG.RandomNumber(0, 1) end },
+		{ Name = "RandomString", Run = function() return CSPRNG.RandomString(40) end },
+		{ Name = "RandomHex", Run = function() return CSPRNG.RandomHex(32) end },
+	}
+
+	for _, Draw in DRAWS do
+		Testing.Test(`CSPRNG {Draw.Name} rekeys and keeps working after ClearCaches`, function()
+			Cryptography.ClearCaches()
+			local First = Draw.Run()
+			local Second = Draw.Run()
+			Testing.Expect(First ~= nil).ToBe(true)
+			if type(First) == "buffer" then
+				Testing.Expect(buffer.tostring(First) ~= buffer.tostring(Second :: buffer)).ToBe(true)
+			elseif type(First) == "string" then
+				Testing.Expect(First ~= Second).ToBe(true)
+			end
+		end)
+	end
+
+	Testing.Test("SHA2.ClearCaches leaves SHA-256 and SHA-512 working", function()
+		local Before = Joined(Hashing.SHA2.SHA256(Long), Hashing.SHA2.SHA512(Long))
+		Hashing.SHA2.ClearCaches()
+		Testing.Expect(Joined(Hashing.SHA2.SHA256(Long), Hashing.SHA2.SHA512(Long)) == Before).ToBe(true)
+	end)
+
+	Testing.Test("Preload checks its paths and points at the caller", function()
+		Testing.Expect((pcall(Cryptography.Preload, "Hashing/NoSuchAlgorithm"))).ToBe(false)
+		Testing.Expect((pcall(Cryptography.Preload, 5 :: any))).ToBe(false)
+		Testing.Expect((pcall(Cryptography.Preload, "Hashing/SHA2/SHA256"))).ToBe(true)
+		Testing.Expect((pcall(Cryptography.Preload, "Hashing/Blake3"))).ToBe(true)
+		Testing.Expect(ErrorBlamesCaller(function() Cryptography.Preload("Hashing/NoSuchAlgorithm") end, "src/init")).ToBe(true)
+		Testing.Expect(ErrorBlamesCaller(function() Cryptography.Preload("Hashing/NoSuchAlgorithm") end, "src/Lazy")).ToBe(true)
+	end)
+
+	Testing.Test("ML-KEM SecretsEqual errors point at the caller", function()
+		Testing.Expect(ErrorBlamesCaller(function() Verification.MlKEM.SecretsEqual(5 :: any, buffer.create(1)) end, "MlKEM/init")).ToBe(true)
+		Testing.Expect(Verification.MlKEM.SecretsEqual(buffer.fromstring("ab"), buffer.fromstring("ab"))).ToBe(true)
+	end)
 end)
 
 return 0

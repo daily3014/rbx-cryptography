@@ -209,4 +209,4 @@ end
 
 Caches.Register(ClearCaches)
 
-return Conversions
+return table.freeze(Conversions)

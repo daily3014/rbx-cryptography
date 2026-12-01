@@ -827,4 +827,4 @@ function Ntt.MatrixMul(F: buffer, G: buffer, H: buffer, K: number): ()
 	end
 end
 
-return Ntt
+return table.freeze(Ntt)

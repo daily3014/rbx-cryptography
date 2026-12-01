@@ -221,4 +221,4 @@ end
 
 Caches.Register(ClearCaches)
 
-return KMAC
+return table.freeze(KMAC)

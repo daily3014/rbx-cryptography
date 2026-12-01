@@ -15,6 +15,7 @@
 --!optimize 2
 
 local Conversions = require("../../Utilities/Conversions")
+local Lazy = require("../../Lazy")
 local SHA256 = require("./SHA256")
 local ToHexBuffer = Conversions.ToHexBuffer
 local Digest = SHA256.Digest_Internal
@@ -31,4 +32,27 @@ local function SHA224(Message: buffer, AsHex: boolean?): buffer
 	return Result
 end
 
-return SHA224
+local SPEC = {
+	Hash = SHA224,
+	BlockBytes = 64,
+	OutputBytes = 28,
+	State = { Digest = Digest, Compress = SHA256.Compress_Internal, IV = IV_224, StateBytes = 32 },
+}
+
+local Exports = {
+	SHA224 = SHA224,
+}
+
+local Module = Lazy.Attach(Exports, {
+	HMAC = function()
+		return require("../HMAC").For(SPEC)
+	end,
+	KeyedHMAC = function()
+		return require("../HMAC").KeyedFor(SPEC)
+	end,
+	HKDF = function()
+		return require("../HKDF").For(SPEC)
+	end,
+})
+
+return Module

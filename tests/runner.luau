@@ -33,4 +33,8 @@ require("./suites/XOR")
 
 Testing.Complete()
 
+if Testing.Failed > 0 then
+	error(`{Testing.Failed} of {Testing.Count} tests failed`, 0)
+end
+
 return Testing

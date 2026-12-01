@@ -230,4 +230,4 @@ function Curve25519.ClearCaches(): ()
 	buffer.fill(LADDER_STATE, 0, 0)
 end
 
-return Curve25519
+return table.freeze(Curve25519)
