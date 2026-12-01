@@ -54,7 +54,6 @@ local DECODE_LOW: buffer = buffer.create(SIZE)
 local DECODE_HIGH: buffer = buffer.create(SIZE)
 local DECODE_WIDE_A: buffer = buffer.create(SIZE)
 local DECODE_WIDE_B: buffer = buffer.create(SIZE)
-local CLAMPED_BUFFER: buffer = buffer.create(32)
 
 @native
 local function CarryMP(Src: buffer, Out: buffer): ()
@@ -288,13 +287,6 @@ function FieldQuadratic.DecodeWide(WideBuffer: buffer, Out: buffer?): buffer
 	return FieldQuadratic.Add(DECODE_WIDE_A, DECODE_WIDE_B, Out)
 end
 
-function FieldQuadratic.DecodeClamped(ClampedBuffer: buffer, Out: buffer?): buffer
-	buffer.copy(CLAMPED_BUFFER, 0, ClampedBuffer, 0, 32)
-	buffer.writeu8(CLAMPED_BUFFER, 0, bit32.band(buffer.readu8(CLAMPED_BUFFER, 0), 0xF8))
-	buffer.writeu8(CLAMPED_BUFFER, 31, bit32.bor(bit32.band(buffer.readu8(CLAMPED_BUFFER, 31), 0x7F), 0x40))
-	return FieldQuadratic.Decode(CLAMPED_BUFFER, Out)
-end
-
 function FieldQuadratic.ClearCaches(): ()
 	buffer.fill(MP_PROD_LOW, 0, 0)
 	buffer.fill(MP_PROD_HIGH, 0, 0)
@@ -305,7 +297,6 @@ function FieldQuadratic.ClearCaches(): ()
 	buffer.fill(DECODE_HIGH, 0, 0)
 	buffer.fill(DECODE_WIDE_A, 0, 0)
 	buffer.fill(DECODE_WIDE_B, 0, 0)
-	buffer.fill(CLAMPED_BUFFER, 0, 0)
 end
 
 return FieldQuadratic

@@ -52,40 +52,43 @@ local function XorBlocks(StringBuffer: buffer, Key: buffer, OutputBuffer: buffer
 end
 
 @native
-local function XOR(StringBuffer: buffer, KeyBuffer: buffer): buffer
-	local StringLength: number = buffer.len(StringBuffer)
-	local KeyLength: number = buffer.len(KeyBuffer)
+local function XOR(Data: buffer, Key: buffer): buffer
+	if typeof(Data) ~= "buffer" then error(`Data must be a buffer, got {typeof(Data)}`, 2) end
+	if typeof(Key) ~= "buffer" then error(`Key must be a buffer, got {typeof(Key)}`, 2) end
+
+	local DataLength: number = buffer.len(Data)
+	local KeyLength: number = buffer.len(Key)
 
 	if KeyLength == 0 then
 		error("Key cannot be empty", 2)
 	end
 
-	local OutputBuffer = buffer.create(StringLength)
+	local OutputBuffer = buffer.create(DataLength)
 
-	local Key: buffer = KeyBuffer
+	local RepeatedKey: buffer = Key
 	local Period = KeyLength
-	if KeyLength < StringLength and (KeyLength % 4 ~= 0 or (KeyLength < 2048 and StringLength >= 1024)) then
+	if KeyLength < DataLength and (KeyLength % 4 ~= 0 or (KeyLength < 2048 and DataLength >= 1024)) then
 		local Unit = KeyLength
 		while Unit % 4 ~= 0 do
 			Unit += KeyLength
 		end
-		local TargetPeriod = math.min(4096, math.max(256, StringLength // 16))
-		Period = Unit * math.max(1, math.ceil(math.min(TargetPeriod, StringLength) / Unit))
+		local TargetPeriod = math.min(4096, math.max(256, DataLength // 16))
+		Period = Unit * math.max(1, math.ceil(math.min(TargetPeriod, DataLength) / Unit))
 		if Period <= 4096 then
-			Key = KEY_SCRATCH
+			RepeatedKey = KEY_SCRATCH
 		else
-			Key = buffer.create(Period)
+			RepeatedKey = buffer.create(Period)
 		end
-		buffer.copy(Key, 0, KeyBuffer, 0, KeyLength)
+		buffer.copy(RepeatedKey, 0, Key, 0, KeyLength)
 		local Filled = KeyLength
 		while Filled < Period do
 			local Amount = math.min(Filled, Period - Filled)
-			buffer.copy(Key, Filled, Key, 0, Amount)
+			buffer.copy(RepeatedKey, Filled, RepeatedKey, 0, Amount)
 			Filled += Amount
 		end
 	end
 
-	XorBlocks(StringBuffer, Key, OutputBuffer, StringLength, Period)
+	XorBlocks(Data, RepeatedKey, OutputBuffer, DataLength, Period)
 	return OutputBuffer
 end
 

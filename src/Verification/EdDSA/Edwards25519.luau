@@ -329,10 +329,6 @@ function Edwards25519.NielsInto(Point: buffer, Out: buffer, OutOffset: number): 
 	buffer.copy(Out, OutOffset + 3 * COORD_SIZE, SCRATCH_D, 0, COORD_SIZE)
 end
 
-function Edwards25519.SubNielsInPlace(Point: buffer, NielsPoint: buffer): ()
-	AddInPlace(Point, NielsPoint, 104, 0, 312, 208, -1, false)
-end
-
 function Edwards25519.EncodeInto(Point: buffer, Out32: buffer): ()
 	buffer.copy(SCRATCH_A, 0, Point, 0, COORD_SIZE)
 	buffer.copy(SCRATCH_B, 0, Point, COORD_SIZE, COORD_SIZE)

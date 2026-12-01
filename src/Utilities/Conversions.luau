@@ -103,6 +103,8 @@ end
 
 @native
 function Conversions.ToHex(Buffer: buffer): string
+	if typeof(Buffer) ~= "buffer" then error(`Buffer must be a buffer, got {typeof(Buffer)}`, 2) end
+
 	local Length: number = buffer.len(Buffer)
 	if Length <= 64 then
 		local Hex: buffer = HEX_SCRATCH
@@ -117,6 +119,8 @@ end
 
 @native
 function Conversions.ToHexBuffer(Buffer: buffer): buffer
+	if typeof(Buffer) ~= "buffer" then error(`Buffer must be a buffer, got {typeof(Buffer)}`, 2) end
+
 	local Length: number = buffer.len(Buffer)
 	local Hex = buffer.create(Length * 2)
 	EncodeHex(Buffer, Length, Hex)

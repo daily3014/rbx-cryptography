@@ -15,6 +15,7 @@
 --!optimize 2
 
 local Conversions = require("../../Utilities/Conversions")
+local Caches = require("../../Caches")
 local ToHexBuffer = Conversions.ToHexBuffer
 
 local CARRY = 2 ^ -32
@@ -205,12 +206,9 @@ local function Digest(Message: buffer, InitialState: buffer, OutputBytes: number
 end
 
 @native
-local function SHA512_Internal(Message: buffer): buffer
-	return Digest(Message, IV_512, 64)
-end
-
-@native
 local function SHA512(Message: buffer, AsHex: boolean?): buffer
+	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+
 	local Result = Digest(Message, IV_512, 64)
 	if AsHex then
 		return ToHexBuffer(Result)
@@ -224,10 +222,11 @@ local function ClearCaches()
 	buffer.fill(TAIL, 0, 0)
 end
 
+Caches.Register(ClearCaches)
+
 return {
 	SHA512 = SHA512,
 	ClearCaches = ClearCaches,
-	SHA512_Internal = SHA512_Internal,
 	Digest_Internal = Digest,
 	Compress_Internal = Compress,
 	IV_384 = IV_384,

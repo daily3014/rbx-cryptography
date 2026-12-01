@@ -263,7 +263,7 @@ local function Concatenate(...: buffer): buffer
 
 	for Index = 1, Given do
 		local Held = Buffers[Index]
-		if not Held then
+		if typeof(Held) ~= "buffer" then
 			error(`Concatenate argument {Index} of {Given} is {typeof(Held)}, expected a buffer`, 2)
 		end
 
@@ -281,18 +281,107 @@ local function Concatenate(...: buffer): buffer
 	return Result
 end
 
-Functions.CtNonZeroMask = CtNonZeroMask
-Functions.CtIsZeroMask = CtIsZeroMask
-Functions.CtCompareMask = CtCompareMask
-Functions.CtCompare = CtCompare
-Functions.CtIsAllZero = CtIsAllZero
-Functions.CtSwapBuffers = CtSwapBuffers
-Functions.CtCopyIf = CtCopyIf
-Functions.CtSelectBuffer = CtSelectBuffer
-Functions.CtEqMask = CtEqMask
-Functions.CtLtMask = CtLtMask
-Functions.CtSelect = CtSelect
-Functions.CtSwap = CtSwap
+@native
+function Functions.CtNonZeroMask(X: number): number
+	if type(X) ~= "number" then error(`X must be a number, got {typeof(X)}`, 2) end
+
+	return CtNonZeroMask(X)
+end
+
+@native
+function Functions.CtIsZeroMask(X: number): number
+	if type(X) ~= "number" then error(`X must be a number, got {typeof(X)}`, 2) end
+
+	return CtIsZeroMask(X)
+end
+
+@native
+function Functions.CtCompareMask(BufferA: buffer, BufferB: buffer, Length: number?): number
+	if typeof(BufferA) ~= "buffer" then error(`BufferA must be a buffer, got {typeof(BufferA)}`, 2) end
+	if typeof(BufferB) ~= "buffer" then error(`BufferB must be a buffer, got {typeof(BufferB)}`, 2) end
+	if Length ~= nil and type(Length) ~= "number" then error(`Length must be a number or nil, got {typeof(Length)}`, 2) end
+
+	return CtCompareMask(BufferA, BufferB, Length)
+end
+
+@native
+function Functions.CtCompare(BufferA: buffer, BufferB: buffer): boolean
+	if typeof(BufferA) ~= "buffer" then error(`BufferA must be a buffer, got {typeof(BufferA)}`, 2) end
+	if typeof(BufferB) ~= "buffer" then error(`BufferB must be a buffer, got {typeof(BufferB)}`, 2) end
+
+	return CtCompare(BufferA, BufferB)
+end
+
+@native
+function Functions.CtIsAllZero(Buffer: buffer): boolean
+	if typeof(Buffer) ~= "buffer" then error(`Buffer must be a buffer, got {typeof(Buffer)}`, 2) end
+
+	return CtIsAllZero(Buffer)
+end
+
+@native
+function Functions.CtSwapBuffers(ConditionBit: number, BufferA: buffer, BufferB: buffer): ()
+	if type(ConditionBit) ~= "number" then error(`ConditionBit must be a number, got {typeof(ConditionBit)}`, 2) end
+	if typeof(BufferA) ~= "buffer" then error(`BufferA must be a buffer, got {typeof(BufferA)}`, 2) end
+	if typeof(BufferB) ~= "buffer" then error(`BufferB must be a buffer, got {typeof(BufferB)}`, 2) end
+
+	CtSwapBuffers(ConditionBit, BufferA, BufferB)
+end
+
+@native
+function Functions.CtCopyIf(ConditionBit: number, Destination: buffer, Source: buffer): ()
+	if type(ConditionBit) ~= "number" then error(`ConditionBit must be a number, got {typeof(ConditionBit)}`, 2) end
+	if typeof(Destination) ~= "buffer" then error(`Destination must be a buffer, got {typeof(Destination)}`, 2) end
+	if typeof(Source) ~= "buffer" then error(`Source must be a buffer, got {typeof(Source)}`, 2) end
+
+	CtCopyIf(ConditionBit, Destination, Source)
+end
+
+@native
+function Functions.CtSelectBuffer(ConditionBit: number, Destination: buffer, SourceTrue: buffer, SourceFalse: buffer, Length: number?): ()
+	if type(ConditionBit) ~= "number" then error(`ConditionBit must be a number, got {typeof(ConditionBit)}`, 2) end
+	if typeof(Destination) ~= "buffer" then error(`Destination must be a buffer, got {typeof(Destination)}`, 2) end
+	if typeof(SourceTrue) ~= "buffer" then error(`SourceTrue must be a buffer, got {typeof(SourceTrue)}`, 2) end
+	if typeof(SourceFalse) ~= "buffer" then error(`SourceFalse must be a buffer, got {typeof(SourceFalse)}`, 2) end
+	if Length ~= nil and type(Length) ~= "number" then error(`Length must be a number or nil, got {typeof(Length)}`, 2) end
+
+	CtSelectBuffer(ConditionBit, Destination, SourceTrue, SourceFalse, Length)
+end
+
+@native
+function Functions.CtEqMask(A: number, B: number): number
+	if type(A) ~= "number" then error(`A must be a number, got {typeof(A)}`, 2) end
+	if type(B) ~= "number" then error(`B must be a number, got {typeof(B)}`, 2) end
+
+	return CtEqMask(A, B)
+end
+
+@native
+function Functions.CtLtMask(A: number, B: number): number
+	if type(A) ~= "number" then error(`A must be a number, got {typeof(A)}`, 2) end
+	if type(B) ~= "number" then error(`B must be a number, got {typeof(B)}`, 2) end
+
+	return CtLtMask(A, B)
+end
+
+@native
+function Functions.CtSelect(Mask: number, A: number, B: number): number
+	if type(Mask) ~= "number" then error(`Mask must be a number, got {typeof(Mask)}`, 2) end
+	if type(A) ~= "number" then error(`A must be a number, got {typeof(A)}`, 2) end
+	if type(B) ~= "number" then error(`B must be a number, got {typeof(B)}`, 2) end
+
+	return CtSelect(Mask, A, B)
+end
+
+@native
+function Functions.CtSwap(ConditionBit: number, A: number, B: number): (number, number)
+	if type(ConditionBit) ~= "number" then error(`ConditionBit must be a number, got {typeof(ConditionBit)}`, 2) end
+	if type(A) ~= "number" then error(`A must be a number, got {typeof(A)}`, 2) end
+	if type(B) ~= "number" then error(`B must be a number, got {typeof(B)}`, 2) end
+
+	return CtSwap(ConditionBit, A, B)
+end
+
 Functions.Concatenate = Concatenate
 
 return Functions

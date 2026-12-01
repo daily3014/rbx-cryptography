@@ -43,53 +43,21 @@ local Core: { Digest: DigestFn } = Lazy.Attach({}, {
 
 local Blake2b = {}
 
-function Blake2b.Digest(InputData: buffer, OutputLength: number?, KeyData: buffer?, AsHex: boolean?): buffer
-	if InputData == nil then
-		error("InputData cannot be nil", 2)
-	end
+function Blake2b.Digest(Message: buffer, OutputLength: number?, Key: buffer?, AsHex: boolean?): buffer
+	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+	if OutputLength ~= nil and (type(OutputLength) ~= "number" or OutputLength ~= math.floor(OutputLength) or OutputLength < BLAKE2B_MIN_OUTPUT_BYTES or OutputLength > BLAKE2B_MAX_OUTPUT_BYTES) then error(`OutputLength must be a whole number from {BLAKE2B_MIN_OUTPUT_BYTES} to {BLAKE2B_MAX_OUTPUT_BYTES}, got {OutputLength}`, 2) end
+	if Key ~= nil and typeof(Key) ~= "buffer" then error(`Key must be a buffer or nil, got {typeof(Key)}`, 2) end
+	if Key ~= nil and (buffer.len(Key) == 0 or buffer.len(Key) > BLAKE2B_MAX_KEY_BYTES) then error(`Key must be 1 to {BLAKE2B_MAX_KEY_BYTES} bytes long, got {buffer.len(Key)} bytes`, 2) end
 
-	if type(InputData) ~= "buffer" then
-		error(`InputData must be a buffer, got {typeof(InputData)}`, 2)
-	end
-
-	if OutputLength ~= nil then
-		if type(OutputLength) ~= "number" then
-			error(`OutputLength must be a number, got {typeof(OutputLength)}`, 2)
-		end
-
-		if OutputLength ~= math.floor(OutputLength) then
-			error(`OutputLength must be an integer, got {OutputLength}`, 2)
-		end
-
-		if OutputLength < BLAKE2B_MIN_OUTPUT_BYTES or OutputLength > BLAKE2B_MAX_OUTPUT_BYTES then
-			error(`OutputLength must be between {BLAKE2B_MIN_OUTPUT_BYTES} and {BLAKE2B_MAX_OUTPUT_BYTES} bytes, got {OutputLength} bytes`, 2)
-		end
-	end
-
-	if KeyData ~= nil then
-		if type(KeyData) ~= "buffer" then
-			error(`KeyData must be a buffer, got {typeof(KeyData)}`, 2)
-		end
-
-		local KeyLength: number = buffer.len(KeyData)
-		if KeyLength == 0 then
-			error("KeyData cannot be empty", 2)
-		end
-
-		if KeyLength > BLAKE2B_MAX_KEY_BYTES then
-			error(`KeyData must be at most {BLAKE2B_MAX_KEY_BYTES} bytes long, got {KeyLength} bytes`, 2)
-		end
-	end
-
-	if EncodingService and OutputLength == 32 and KeyData == nil then
-		local Result = EncodingService:ComputeBufferHash(InputData, Enum.HashAlgorithm.Blake2b)
+	if EncodingService and OutputLength == 32 and Key == nil then
+		local Result = EncodingService:ComputeBufferHash(Message, Enum.HashAlgorithm.Blake2b)
 		if AsHex then
 			return ToHexBuffer(Result)
 		end
 		return Result
 	end
 
-	local Result = Core.Digest(InputData, OutputLength or DEFAULT_OUTPUT_BYTES, KeyData)
+	local Result = Core.Digest(Message, OutputLength or DEFAULT_OUTPUT_BYTES, Key)
 	if AsHex then
 		return ToHexBuffer(Result)
 	end

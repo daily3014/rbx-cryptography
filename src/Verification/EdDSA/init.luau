@@ -22,6 +22,7 @@ local SHA512_IV = SHA512Module.IV_512
 local Edwards25519 = require("@self/Edwards25519")
 local ScalarSplit = require("@self/ScalarSplit")
 local Lazy = require("../Lazy")
+local Caches = require("../Caches")
 
 local ED25519_SECRET_KEY_SIZE = 32
 local ED25519_PUBLIC_KEY_SIZE = 32
@@ -369,5 +370,7 @@ EDDSA = Lazy.Attach({
 		return require("@self/X25519")
 	end,
 })
+
+Caches.Register(ClearCaches)
 
 return EDDSA

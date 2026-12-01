@@ -166,6 +166,9 @@ end
 
 @native
 local function MD5(Message: buffer, Salt: buffer?, AsHex: boolean?): buffer
+	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+	if Salt ~= nil and typeof(Salt) ~= "buffer" then error(`Salt must be a buffer or nil, got {typeof(Salt)}`, 2) end
+
 	local State = STATE
 	buffer.writeu32(State, 0, 0x67452301)
 	buffer.writeu32(State, 4, 0xefcdab89)

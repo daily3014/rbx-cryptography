@@ -18,10 +18,10 @@
 		local Output = buffer.create(32)
 
 		-- KMAC128 with 32-byte output
-		local HexBuffer = KMAC128(Message, Key, Output, buffer.create(0), true)
+		local HexBuffer = KMAC.KMAC128(Message, Key, Output, buffer.create(0), true)
 
 		-- KMAC256 with custom string
-		local HexBuffer2 = KMAC256(Message, Key, Output, buffer.fromstring("super-code"), true)
+		local HexBuffer2 = KMAC.KMAC256(Message, Key, Output, buffer.fromstring("super-code"), true)
 --]=]
 
 --!strict
@@ -182,8 +182,13 @@ local function KMACCore(Data: buffer, Key: buffer, Output: buffer, CustomBuffer:
 end
 
 @native
-function KMAC.KMAC128(Data: buffer, Key: buffer, Output: buffer, CustomBuffer: buffer?, AsHex: boolean?): buffer
-	KMACCore(Data, Key, Output, CustomBuffer, 168)
+function KMAC.KMAC128(Message: buffer, Key: buffer, Output: buffer, Customization: buffer?, AsHex: boolean?): buffer
+	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+	if typeof(Key) ~= "buffer" then error(`Key must be a buffer, got {typeof(Key)}`, 2) end
+	if typeof(Output) ~= "buffer" then error(`Output must be a buffer, got {typeof(Output)}`, 2) end
+	if Customization ~= nil and typeof(Customization) ~= "buffer" then error(`Customization must be a buffer or nil, got {typeof(Customization)}`, 2) end
+
+	KMACCore(Message, Key, Output, Customization, 168)
 
 	if AsHex then
 		return ToHexBuffer(Output)
@@ -192,8 +197,13 @@ function KMAC.KMAC128(Data: buffer, Key: buffer, Output: buffer, CustomBuffer: b
 end
 
 @native
-function KMAC.KMAC256(Data: buffer, Key: buffer, Output: buffer, CustomBuffer: buffer?, AsHex: boolean?): buffer
-	KMACCore(Data, Key, Output, CustomBuffer, 136)
+function KMAC.KMAC256(Message: buffer, Key: buffer, Output: buffer, Customization: buffer?, AsHex: boolean?): buffer
+	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+	if typeof(Key) ~= "buffer" then error(`Key must be a buffer, got {typeof(Key)}`, 2) end
+	if typeof(Output) ~= "buffer" then error(`Output must be a buffer, got {typeof(Output)}`, 2) end
+	if Customization ~= nil and typeof(Customization) ~= "buffer" then error(`Customization must be a buffer or nil, got {typeof(Customization)}`, 2) end
+
+	KMACCore(Message, Key, Output, Customization, 136)
 
 	if AsHex then
 		return ToHexBuffer(Output)

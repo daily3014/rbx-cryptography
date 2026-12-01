@@ -11,6 +11,7 @@ export type Algorithms = {
 	SHA256: typeof(require("@self/SHA256").SHA256),
 	SHA384: typeof(require("@self/SHA384")),
 	SHA512: typeof(require("@self/SHA512").SHA512),
+	ClearCaches: typeof(require("@self/SHA512").ClearCaches),
 }
 
 local Algorithms: Algorithms = Lazy.Group("SHA2", {
@@ -18,6 +19,7 @@ local Algorithms: Algorithms = Lazy.Group("SHA2", {
 	SHA256 = function() return require("@self/SHA256").SHA256 end,
 	SHA384 = function() return require("@self/SHA384") end,
 	SHA512 = function() return require("@self/SHA512").SHA512 end,
+	ClearCaches = function() return require("@self/SHA512").ClearCaches end,
 })
 
 return Algorithms

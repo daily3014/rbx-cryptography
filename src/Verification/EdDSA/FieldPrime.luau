@@ -675,12 +675,6 @@ function FieldPrime.DecodeInto(EncodedBytes: buffer, Out: buffer): ()
 	FieldPrime.Carry(Out, Out)
 end
 
-function FieldPrime.Decode(EncodedBytes: buffer): buffer
-	local Buf = buffer.create(SIZE)
-	FieldPrime.DecodeInto(EncodedBytes, Buf)
-	return Buf
-end
-
 function FieldPrime.ClearCaches(): ()
 	buffer.fill(CANON_SCRATCH, 0, 0)
 	buffer.fill(INV_T0, 0, 0)

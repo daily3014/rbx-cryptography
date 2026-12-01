@@ -20,6 +20,7 @@
 --!optimize 2
 
 local Lazy = require("../Lazy")
+local Caches = require("../Caches")
 local Pke = require("@self/PKE")
 local Packing = require("@self/Packing")
 local Sampling = require("@self/Sampling")
@@ -61,6 +62,9 @@ export type MlKemModule = {
 	SecretsEqual: (Secret1: buffer, Secret2: buffer) -> boolean,
 	ClearCaches: () -> (),
 	ValidateDecapsulationKey: (K: number, SecretKey: buffer) -> boolean,
+	ML_KEM_512: Scheme,
+	ML_KEM_768: Scheme,
+	ML_KEM_1024: Scheme,
 	MLKEM_512: Scheme,
 	MLKEM_768: Scheme,
 	MLKEM_1024: Scheme,
@@ -174,18 +178,6 @@ local function KnownSecretKey(K: number, SecretKey: buffer): SecretKeyCache
 end
 
 local function KeyGen(K: number, Eta1: number, D: buffer, Z: buffer): (buffer, buffer)
-	if not (((K == 2) and (Eta1 == 3)) or ((K == 3) and (Eta1 == 2)) or ((K == 4) and (Eta1 == 2))) then
-		error("Invalid keygen parameters")
-	end
-
-	if buffer.len(D) ~= 32 then
-		error("D must be 32 bytes")
-	end
-
-	if buffer.len(Z) ~= 32 then
-		error("Z must be 32 bytes")
-	end
-
 	local PkeSecretKeyLength = K * 384
 	local PublicKeyLength = PkeSecretKeyLength + 32
 	local PublicKey = buffer.create(PublicKeyLength)
@@ -212,14 +204,6 @@ local function KeyGen(K: number, Eta1: number, D: buffer, Z: buffer): (buffer, b
 end
 
 local function Encapsulate(Message: buffer, K: number, Eta1: number, Eta2: number, Du: number, Dv: number, PublicKey: buffer): (buffer?, buffer?)
-	if not CheckEncapParams(K, Eta1, Eta2, Du, Dv) then
-		error("Invalid encapsulation parameters")
-	end
-
-	if buffer.len(Message) ~= 32 then
-		error("Message must be 32 bytes")
-	end
-
 	local PublicKeyLength = K * 384 + 32
 	if typeof(PublicKey) ~= "buffer" or buffer.len(PublicKey) ~= PublicKeyLength then
 		return nil, nil
@@ -246,22 +230,14 @@ local function Encapsulate(Message: buffer, K: number, Eta1: number, Eta2: numbe
 end
 
 local function Decapsulate(Ciphertext: buffer, K: number, Eta1: number, Eta2: number, Du: number, Dv: number, SecretKey: buffer): buffer?
-	if not CheckEncapParams(K, Eta1, Eta2, Du, Dv) then
-		error("Invalid decapsulation parameters")
-	end
-
 	local PublicKeyOffset = K * 384
 	local PublicKeyLength = PublicKeyOffset + 32
 	local HashOffset = PublicKeyOffset + PublicKeyLength
 	local ZOffset = HashOffset + 32
 
-	if buffer.len(SecretKey) ~= ZOffset + 32 then
-		error("Invalid secret key length")
-	end
-
 	local Known = KnownPublicKey(K, SecretKey, PublicKeyOffset, PublicKeyLength)
 	if not SameBytes(SecretKey, HashOffset, Known.Hashed, PublicKeyLength, 32) then
-		error("Invalid secret key, the hash it stores does not match its public key")
+		error("Invalid secret key, the hash it stores does not match its public key", 3)
 	end
 
 	local CiphertextLength = 32 * (K * Du + Dv)
@@ -349,10 +325,6 @@ local function ClearCaches(): ()
 end
 
 local function ValidateDecapsulationKey(K: number, SecretKey: buffer): boolean
-	if K ~= 2 and K ~= 3 and K ~= 4 then
-		error("Invalid K parameter")
-	end
-
 	local PkeSecretKeyLength = K * 384
 	local PublicKeyLength = PkeSecretKeyLength + 32
 
@@ -381,14 +353,25 @@ local MlKem: MlKemModule
 local function MakeScheme(K: number, Eta1: number, Eta2: number, Du: number, Dv: number): Scheme
 	return {
 		KeyGen = function(D: buffer, Z: buffer): (buffer, buffer)
+			if typeof(D) ~= "buffer" then error(`D must be a buffer, got {typeof(D)}`, 2) end
+			if typeof(Z) ~= "buffer" then error(`Z must be a buffer, got {typeof(Z)}`, 2) end
+			if buffer.len(D) ~= 32 then error(`D must be exactly 32 bytes long, got {buffer.len(D)} bytes`, 2) end
+			if buffer.len(Z) ~= 32 then error(`Z must be exactly 32 bytes long, got {buffer.len(Z)} bytes`, 2) end
+
 			return KeyGen(K, Eta1, D, Z)
 		end,
 
 		Encapsulate = function(Message: buffer, PublicKey: buffer): (buffer?, buffer?)
+			if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+			if buffer.len(Message) ~= 32 then error(`Message must be exactly 32 bytes long, got {buffer.len(Message)} bytes`, 2) end
+
 			return Encapsulate(Message, K, Eta1, Eta2, Du, Dv, PublicKey)
 		end,
 
 		Decapsulate = function(Ciphertext: buffer, SecretKey: buffer): buffer?
+			if typeof(SecretKey) ~= "buffer" then error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2) end
+			if buffer.len(SecretKey) ~= K * 768 + 96 then error(`SecretKey must be exactly {K * 768 + 96} bytes long, got {buffer.len(SecretKey)} bytes`, 2) end
+
 			return Decapsulate(Ciphertext, K, Eta1, Eta2, Du, Dv, SecretKey)
 		end,
 
@@ -403,20 +386,58 @@ local function MakeScheme(K: number, Eta1: number, Eta2: number, Du: number, Dv:
 	}
 end
 
+local ML_KEM_512 = MakeScheme(2, 3, 2, 10, 4)
+local ML_KEM_768 = MakeScheme(3, 2, 2, 10, 4)
+local ML_KEM_1024 = MakeScheme(4, 2, 2, 11, 5)
+
 MlKem = Lazy.Attach({
-	KeyGen = KeyGen,
-	Encapsulate = Encapsulate,
-	Decapsulate = Decapsulate,
+	KeyGen = function(K: number, Eta1: number, D: buffer, Z: buffer): (buffer, buffer)
+		if not (((K == 2) and (Eta1 == 3)) or ((K == 3) and (Eta1 == 2)) or ((K == 4) and (Eta1 == 2))) then error("Invalid keygen parameters", 2) end
+		if typeof(D) ~= "buffer" then error(`D must be a buffer, got {typeof(D)}`, 2) end
+		if typeof(Z) ~= "buffer" then error(`Z must be a buffer, got {typeof(Z)}`, 2) end
+		if buffer.len(D) ~= 32 then error(`D must be exactly 32 bytes long, got {buffer.len(D)} bytes`, 2) end
+		if buffer.len(Z) ~= 32 then error(`Z must be exactly 32 bytes long, got {buffer.len(Z)} bytes`, 2) end
+
+		return KeyGen(K, Eta1, D, Z)
+	end,
+
+	Encapsulate = function(Message: buffer, K: number, Eta1: number, Eta2: number, Du: number, Dv: number, PublicKey: buffer): (buffer?, buffer?)
+		if not CheckEncapParams(K, Eta1, Eta2, Du, Dv) then error("Invalid encapsulation parameters", 2) end
+		if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+		if buffer.len(Message) ~= 32 then error(`Message must be exactly 32 bytes long, got {buffer.len(Message)} bytes`, 2) end
+
+		return Encapsulate(Message, K, Eta1, Eta2, Du, Dv, PublicKey)
+	end,
+
+	Decapsulate = function(Ciphertext: buffer, K: number, Eta1: number, Eta2: number, Du: number, Dv: number, SecretKey: buffer): buffer?
+		if not CheckEncapParams(K, Eta1, Eta2, Du, Dv) then error("Invalid decapsulation parameters", 2) end
+		if typeof(SecretKey) ~= "buffer" then error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2) end
+		if buffer.len(SecretKey) ~= K * 768 + 96 then error(`SecretKey must be exactly {K * 768 + 96} bytes long, got {buffer.len(SecretKey)} bytes`, 2) end
+
+		return Decapsulate(Ciphertext, K, Eta1, Eta2, Du, Dv, SecretKey)
+	end,
+
 	SecretsEqual = SecretsEqual,
 	ClearCaches = ClearCaches,
-	ValidateDecapsulationKey = ValidateDecapsulationKey,
-	MLKEM_512 = MakeScheme(2, 3, 2, 10, 4),
-	MLKEM_768 = MakeScheme(3, 2, 2, 10, 4),
-	MLKEM_1024 = MakeScheme(4, 2, 2, 11, 5),
+
+	ValidateDecapsulationKey = function(K: number, SecretKey: buffer): boolean
+		if K ~= 2 and K ~= 3 and K ~= 4 then error("Invalid K parameter", 2) end
+
+		return ValidateDecapsulationKey(K, SecretKey)
+	end,
+
+	ML_KEM_512 = ML_KEM_512,
+	ML_KEM_768 = ML_KEM_768,
+	ML_KEM_1024 = ML_KEM_1024,
+	MLKEM_512 = ML_KEM_512,
+	MLKEM_768 = ML_KEM_768,
+	MLKEM_1024 = ML_KEM_1024,
 }, {
 	CSPRNG = function()
 		return require("../Utilities/CSPRNG")
 	end,
 })
+
+Caches.Register(ClearCaches)
 
 return MlKem

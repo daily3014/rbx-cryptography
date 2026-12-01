@@ -13,7 +13,7 @@
 	Layout notes:
 		PAIR01 holds Te0[Low] xor Te1[High] (256 KB); Te2 xor Te3 is obtained
 		by rotating PAIR01 by 16 bits, halving the round table working set so
-		it stays L2-resident. One CtrPairs function handles all key sizes and
+		it stays L2-resident. One CtrWithP function handles all key sizes and
 		precomputes rounds 1 and 2 per 256-block counter page. PAIR01 (256 KB)
 		is allocated lazily on the first Encrypt/Decrypt call, and BYTE_TABLES
 		(64 KB) is allocated lazily on the first cached key or >= 2 KB call.
@@ -1014,24 +1014,24 @@ end
 @native
 function AES.Encrypt(Plaintext: buffer, Key: buffer, IV: buffer, AAD: buffer?): (buffer, buffer)
 	if typeof(Key) ~= "buffer" then
-		error("Key must be a buffer", 2)
+		error(`Key must be a buffer, got {typeof(Key)}`, 2)
 	end
 
 	if typeof(IV) ~= "buffer" then
-		error("IV must be a buffer", 2)
+		error(`IV must be a buffer, got {typeof(IV)}`, 2)
 	end
 
 	if typeof(Plaintext) ~= "buffer" then
-		error("Plaintext must be a buffer", 2)
+		error(`Plaintext must be a buffer, got {typeof(Plaintext)}`, 2)
 	end
 
 	if AAD ~= nil and typeof(AAD) ~= "buffer" then
-		error("AAD must be a buffer", 2)
+		error(`AAD must be a buffer or nil, got {typeof(AAD)}`, 2)
 	end
 
 	local KeyLength: number = buffer.len(Key)
 	if KeyLength ~= 16 and KeyLength ~= 24 and KeyLength ~= 32 then
-		error("Key must be 16, 24, or 32 bytes", 2)
+		error(`Key must be 16, 24 or 32 bytes long, got {KeyLength} bytes`, 2)
 	end
 
 	local IVLength: number = buffer.len(IV)
@@ -1045,12 +1045,12 @@ end
 @native
 function AES.Decrypt(Ciphertext: buffer, Key: buffer, IV: buffer, Tag: buffer, AAD: buffer?): buffer?
 	if typeof(Key) ~= "buffer" then
-		error("Key must be a buffer", 2)
+		error(`Key must be a buffer, got {typeof(Key)}`, 2)
 	end
 
 	local KeyLength: number = buffer.len(Key)
 	if KeyLength ~= 16 and KeyLength ~= 24 and KeyLength ~= 32 then
-		error("Key must be 16, 24, or 32 bytes", 2)
+		error(`Key must be 16, 24 or 32 bytes long, got {KeyLength} bytes`, 2)
 	end
 
 	if typeof(Ciphertext) ~= "buffer" or typeof(IV) ~= "buffer" or typeof(Tag) ~= "buffer" then

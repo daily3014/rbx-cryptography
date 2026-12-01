@@ -6,9 +6,9 @@ We actively maintain and provide security updates for the following versions of 
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 2.9.x   | :white_check_mark: |
-| 2.8.x   | :white_check_mark: |
-| < 2.8   | :x:                |
+| 5.1.x   | :white_check_mark: |
+| 5.0.x   | :white_check_mark: |
+| < 5.0   | :x:                |
 
 We recommend always using the latest version to make sure you have the most recent security patches and improvements.
 

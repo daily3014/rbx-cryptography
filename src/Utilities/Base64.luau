@@ -88,6 +88,8 @@ end
 
 @native
 local function Encode(Input: buffer): buffer
+	if typeof(Input) ~= "buffer" then error(`Input must be a buffer, got {typeof(Input)}`, 2) end
+
 	local InputLength: number = buffer.len(Input)
 	if InputLength == 0 then
 		return buffer.create(0)

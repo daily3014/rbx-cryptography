@@ -37,6 +37,7 @@ local MERGE_CV_SCRATCH: buffer = buffer.create(CV_SIZE)
 local PADDED_SCRATCH: buffer = buffer.create(BLOCK_SIZE)
 local OUTPUT_BLOCK_SCRATCH: buffer = buffer.create(EXTENDED_CV_SIZE)
 
+@native
 local function CopyCv(Target: buffer, TargetOffset: number, Source: buffer, SourceOffset: number): ()
 	buffer.writef64(Target, TargetOffset, buffer.readf64(Source, SourceOffset))
 	buffer.writef64(Target, TargetOffset + 8, buffer.readf64(Source, SourceOffset + 8))

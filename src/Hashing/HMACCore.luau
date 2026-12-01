@@ -38,10 +38,38 @@ local function BlockSizeError(Expected: number, Got: number): string
 	return `BlockSizeBytes must be {Expected} for this hash function, got {Got}`
 end
 
+type SHA2Name = "SHA224" | "SHA256" | "SHA384" | "SHA512"
+
+local SHA2_NAMES: { SHA2Name } = { "SHA256", "SHA224", "SHA512", "SHA384" }
+
+local function SHA2NameOf(HashFunction: HashFunction): SHA2Name?
+	for _, Name in SHA2_NAMES do
+		if rawget(SHA2, Name) == HashFunction then
+			return Name
+		end
+	end
+
+	if HashFunction == require("./SHA2/SHA256").SHA256 then
+		return "SHA256"
+	end
+	if HashFunction == require("./SHA2/SHA224") then
+		return "SHA224"
+	end
+	if HashFunction == require("./SHA2/SHA512").SHA512 then
+		return "SHA512"
+	end
+	if HashFunction == require("./SHA2/SHA384") then
+		return "SHA384"
+	end
+	return nil
+end
+
 local function ResolveCore(HashFunction: HashFunction): Core?
-	if HashFunction == rawget(SHA2, "SHA256") or HashFunction == rawget(SHA2, "SHA224") then
+	local Name = SHA2NameOf(HashFunction)
+
+	if Name == "SHA256" or Name == "SHA224" then
 		local SHA256Core = require("./SHA2/SHA256")
-		local Is256 = HashFunction == rawget(SHA2, "SHA256")
+		local Is256 = Name == "SHA256"
 		return {
 			Digest = SHA256Core.Digest_Internal,
 			Compress = SHA256Core.Compress_Internal,
@@ -52,9 +80,9 @@ local function ResolveCore(HashFunction: HashFunction): Core?
 		}
 	end
 
-	if HashFunction == rawget(SHA2, "SHA384") or HashFunction == rawget(SHA2, "SHA512") then
+	if Name == "SHA512" or Name == "SHA384" then
 		local SHA512Core = require("./SHA2/SHA512")
-		local Is512 = HashFunction == rawget(SHA2, "SHA512")
+		local Is512 = Name == "SHA512"
 		return {
 			Digest = SHA512Core.Digest_Internal,
 			Compress = SHA512Core.Compress_Internal,

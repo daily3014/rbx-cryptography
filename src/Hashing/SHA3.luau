@@ -22,6 +22,7 @@
 --!optimize 2
 
 local Conversions = require("../Utilities/Conversions")
+local Caches = require("../Caches")
 local ToHexBuffer = Conversions.ToHexBuffer
 
 local SHA3 = {}
@@ -384,22 +385,9 @@ function SHA3.SHAKE256_Into(Message: buffer, Offset: number, Length: number, Out
 end
 
 @native
-function SHA3.SHA3_256_Internal(Message: buffer): buffer
-	return ProcessSponge(Message, 136, 32, 0x06)
-end
-
-@native
-function SHA3.SHA3_512_Internal(Message: buffer): buffer
-	return ProcessSponge(Message, 72, 64, 0x06)
-end
-
-@native
-function SHA3.SHAKE256_Internal(Message: buffer, OutputBytes: number): buffer
-	return ProcessSponge(Message, 136, OutputBytes, 0x1F)
-end
-
-@native
 function SHA3.SHA3_224(Message: buffer, AsHex: boolean?): buffer
+	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+
 	local Buf = ProcessSponge(Message, 144, 28, 0x06)
 	if AsHex then
 		return ToHexBuffer(Buf)
@@ -409,6 +397,8 @@ end
 
 @native
 function SHA3.SHA3_256(Message: buffer, AsHex: boolean?): buffer
+	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+
 	local Buf = ProcessSponge(Message, 136, 32, 0x06)
 	if AsHex then
 		return ToHexBuffer(Buf)
@@ -418,6 +408,8 @@ end
 
 @native
 function SHA3.SHA3_384(Message: buffer, AsHex: boolean?): buffer
+	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+
 	local Buf = ProcessSponge(Message, 104, 48, 0x06)
 	if AsHex then
 		return ToHexBuffer(Buf)
@@ -427,6 +419,8 @@ end
 
 @native
 function SHA3.SHA3_512(Message: buffer, AsHex: boolean?): buffer
+	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+
 	local Buf = ProcessSponge(Message, 72, 64, 0x06)
 	if AsHex then
 		return ToHexBuffer(Buf)
@@ -436,7 +430,9 @@ end
 
 @native
 function SHA3.SHAKE128(Message: buffer, OutputBytes: number, AsHex: boolean?): buffer
-	if type(OutputBytes) ~= "number" or OutputBytes < 0 or OutputBytes ~= math.floor(OutputBytes) then
+	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+
+	if type(OutputBytes) ~= "number" or OutputBytes < 0 or OutputBytes ~= math.floor(OutputBytes) or OutputBytes == math.huge then
 		error(`OutputBytes must be a non-negative integer, got {OutputBytes}`, 2)
 	end
 
@@ -449,7 +445,9 @@ end
 
 @native
 function SHA3.SHAKE256(Message: buffer, OutputBytes: number, AsHex: boolean?): buffer
-	if type(OutputBytes) ~= "number" or OutputBytes < 0 or OutputBytes ~= math.floor(OutputBytes) then
+	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+
+	if type(OutputBytes) ~= "number" or OutputBytes < 0 or OutputBytes ~= math.floor(OutputBytes) or OutputBytes == math.huge then
 		error(`OutputBytes must be a non-negative integer, got {OutputBytes}`, 2)
 	end
 
@@ -465,5 +463,7 @@ function SHA3.ClearCaches()
 	buffer.fill(STATE_B, 0, 0)
 	buffer.fill(WORK, 0, 0, 240)
 end
+
+Caches.Register(SHA3.ClearCaches)
 
 return SHA3

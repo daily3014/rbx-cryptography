@@ -1,6 +1,7 @@
 --!strict
 
 local Lazy = require("@self/Lazy")
+local Caches = require("@self/Caches")
 
 export type Cryptography = {
 	Hashing: typeof(require("@self/Hashing")),
@@ -9,6 +10,7 @@ export type Cryptography = {
 	Verification: typeof(require("@self/Verification")),
 
 	Preload: (...string) -> (),
+	ClearCaches: () -> (),
 }
 
 local Preload: (...string) -> ()
@@ -20,6 +22,7 @@ local Cryptography: Cryptography = Lazy.Group("Cryptography", {
 	Verification = function() return require("@self/Verification") end,
 
 	Preload = function() return Preload end,
+	ClearCaches = function() return Caches.ClearAll end,
 })
 
 function Preload(...: string)

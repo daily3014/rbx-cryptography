@@ -39,17 +39,22 @@ local function GetZeroSalt(HashLength: number): buffer
 	return Zero
 end
 
-local function HKDF(IKM: buffer, Salt: buffer?, Info: buffer?, Length: number, HashFunction: HashFunction, BlockSize: number, HashLength: number, _BigEndian: boolean?): buffer
-	if Length < 0 or Length ~= math.floor(Length) then
-		error(`Length must be a non-negative integer, got {Length}`, 2)
-	end
+local function HKDF(IKM: buffer, Salt: buffer?, Info: buffer?, Length: number, HashFunction: HashFunction, BlockSize: number, HashLength: number): buffer
+	if typeof(IKM) ~= "buffer" then error(`IKM must be a buffer, got {typeof(IKM)}`, 2) end
+	if Salt ~= nil and typeof(Salt) ~= "buffer" then error(`Salt must be a buffer or nil, got {typeof(Salt)}`, 2) end
+	if Info ~= nil and typeof(Info) ~= "buffer" then error(`Info must be a buffer or nil, got {typeof(Info)}`, 2) end
+	if type(Length) ~= "number" then error(`Length must be a number, got {typeof(Length)}`, 2) end
+	if type(HashFunction) ~= "function" then error(`HashFunction must be a function, got {typeof(HashFunction)}`, 2) end
+	if type(BlockSize) ~= "number" or BlockSize < 1 or BlockSize ~= math.floor(BlockSize) or BlockSize == math.huge then error(`BlockSize must be a positive integer, got {BlockSize}`, 2) end
+	if Length < 0 or Length ~= math.floor(Length) then error(`Length must be a non-negative integer, got {Length}`, 2) end
+	if type(HashLength) ~= "number" or HashLength < 1 or HashLength ~= math.floor(HashLength) or HashLength == math.huge then error(`HashLength must be a positive integer, got {HashLength}`, 2) end
 
 	local ActualSalt = if Salt and buffer.len(Salt) > 0 then Salt else GetZeroSalt(HashLength)
 	local InfoLength = if Info then buffer.len(Info) else 0
 
 	local Iterations = math.ceil(Length / HashLength)
 	if Iterations > 255 then
-		error(`HKDF output length {Length} exceeds maximum {255 * HashLength}`)
+		error(`HKDF output length {Length} exceeds maximum {255 * HashLength}`, 2)
 	end
 
 	local Core = ResolveFastCore(HashFunction, BlockSize)

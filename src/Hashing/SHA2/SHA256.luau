@@ -187,6 +187,8 @@ end
 
 @native
 local function SHA256(Message: buffer, AsHex: boolean?): buffer
+	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+
 	local Result = Digest(Message, IV_256, 32)
 	if AsHex then
 		return ToHexBuffer(Result)
