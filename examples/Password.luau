@@ -71,7 +71,7 @@ end
 
 -- The salt is used as the BLAKE3 key, so the same password never hashes to the same value twice
 local function HashWithSalt(Password: string, Salt: buffer): buffer
-	local _, Hash = BLAKE3.DigestKeyed(buffer.fromstring(Password), Salt, HASH_SIZE)
+	local Hash = BLAKE3.DigestKeyed(buffer.fromstring(Password), Salt, HASH_SIZE)
 	return Hash
 end
 

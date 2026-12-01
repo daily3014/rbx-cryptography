@@ -13,7 +13,6 @@
 
 --!strict
 --!optimize 2
---!native
 
 local Q = 3329
 local BIAS = 1.5e-4
@@ -22,6 +21,7 @@ local SCALE_5, OFF_5 = 32 / Q, 1664 / Q + BIAS
 local SCALE_10, OFF_10 = 1024 / Q, 1664 / Q + BIAS
 local SCALE_11, OFF_11 = 2048 / Q, 1664 / Q + BIAS
 
+@native
 local function DecompressTable(Bits: number): buffer
 	local Table = buffer.create(2 ^ Bits * 2)
 	for Value = 0, 2 ^ Bits - 1 do
@@ -35,6 +35,7 @@ local DECOMPRESS_5: buffer? = nil
 local DECOMPRESS_10: buffer? = nil
 local DECOMPRESS_11: buffer? = nil
 
+@native
 local function Encode12(Vector: buffer, Coefficients: number, Output: buffer, OutputOffset: number): ()
 	for In = 0, Coefficients * 2 - 16, 16 do
 		local Out = OutputOffset + In * 0.75
@@ -56,6 +57,7 @@ local function Encode12(Vector: buffer, Coefficients: number, Output: buffer, Ou
 	end
 end
 
+@native
 local function Decode12(Data: buffer, DataOffset: number, Coefficients: number, Vector: buffer): boolean
 	local Invalid = 0
 	for Out = 0, Coefficients * 2 - 16, 16 do
@@ -76,6 +78,7 @@ local function Decode12(Data: buffer, DataOffset: number, Coefficients: number, 
 	return bit32.band(Invalid, 0x10001000) == 0
 end
 
+@native
 local function EncodeU10(U: buffer, E1: buffer, Coefficients: number, Output: buffer)
 	for In = 0, Coefficients * 2 - 32, 32 do
 		local Out = In * 0.625
@@ -111,6 +114,7 @@ local function EncodeU10(U: buffer, E1: buffer, Coefficients: number, Output: bu
 	end
 end
 
+@native
 local function EncodeU11(U: buffer, E1: buffer, Coefficients: number, Output: buffer)
 	for In = 0, Coefficients * 2 - 64, 64 do
 		local Out = In * 0.6875
@@ -176,6 +180,7 @@ local function EncodeU11(U: buffer, E1: buffer, Coefficients: number, Output: bu
 	end
 end
 
+@native
 local function DecodeU10(Data: buffer, Coefficients: number, U: buffer)
 	local Decompress: buffer
 	if DECOMPRESS_10 then
@@ -202,6 +207,7 @@ local function DecodeU10(Data: buffer, Coefficients: number, U: buffer)
 	end
 end
 
+@native
 local function DecodeU11(Data: buffer, Coefficients: number, U: buffer)
 	local Decompress: buffer
 	if DECOMPRESS_11 then
@@ -242,6 +248,7 @@ local function DecodeU11(Data: buffer, Coefficients: number, U: buffer)
 	end
 end
 
+@native
 local function EncodeV4(V: buffer, E2: buffer, Message: buffer, Output: buffer, OutputOffset: number)
 	for In = 0, 480, 32 do
 		local Out = OutputOffset + In * 0.25
@@ -275,6 +282,7 @@ local function EncodeV4(V: buffer, E2: buffer, Message: buffer, Output: buffer, 
 	end
 end
 
+@native
 local function EncodeV5(V: buffer, E2: buffer, Message: buffer, Output: buffer, OutputOffset: number)
 	for In = 0, 448, 64 do
 		local Out = OutputOffset + In * 0.3125
@@ -340,6 +348,7 @@ local function MsgBit(X: number): number
 	return bit32.rshift(bit32.bxor(M - 833, M - 2497), 31)
 end
 
+@native
 local function DecodeMessage4(Data: buffer, DataOffset: number, Product: buffer, Message: buffer)
 	local Decompress: buffer
 	if DECOMPRESS_4 then
@@ -367,6 +376,7 @@ local function DecodeMessage4(Data: buffer, DataOffset: number, Product: buffer,
 	end
 end
 
+@native
 local function DecodeMessage5(Data: buffer, DataOffset: number, Product: buffer, Message: buffer)
 	local Decompress: buffer
 	if DECOMPRESS_5 then
@@ -401,6 +411,7 @@ local Packing = {
 	Decode12 = Decode12,
 }
 
+@native
 function Packing.EncodeU(U: buffer, E1: buffer, Coefficients: number, Du: number, Output: buffer): ()
 	if Du == 10 then
 		EncodeU10(U, E1, Coefficients, Output)
@@ -409,6 +420,7 @@ function Packing.EncodeU(U: buffer, E1: buffer, Coefficients: number, Du: number
 	end
 end
 
+@native
 function Packing.DecodeU(Data: buffer, Coefficients: number, Du: number, U: buffer): ()
 	if Du == 10 then
 		DecodeU10(Data, Coefficients, U)
@@ -417,6 +429,7 @@ function Packing.DecodeU(Data: buffer, Coefficients: number, Du: number, U: buff
 	end
 end
 
+@native
 function Packing.EncodeV(V: buffer, E2: buffer, Message: buffer, Dv: number, Output: buffer, OutputOffset: number): ()
 	if Dv == 4 then
 		EncodeV4(V, E2, Message, Output, OutputOffset)
@@ -425,6 +438,7 @@ function Packing.EncodeV(V: buffer, E2: buffer, Message: buffer, Dv: number, Out
 	end
 end
 
+@native
 function Packing.DecodeMessage(Data: buffer, DataOffset: number, Dv: number, Product: buffer, Message: buffer): ()
 	if Dv == 4 then
 		DecodeMessage4(Data, DataOffset, Product, Message)

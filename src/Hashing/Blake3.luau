@@ -5,16 +5,16 @@
 		Key: 32 bytes
 		Output: variable
 
-	Return type: string (hex)
+	Return type: buffer, hex characters when AsHex is true
 	Example usage:
 		local Message = buffer.fromstring("Hello World")
 		local Key = buffer.fromstring(string.rep("k", 32))
 
 		--------Standard Hash--------
-		local Hash = Blake3.Digest(Message, 32)
+		local Hash = Blake3.Digest(Message, 32, true)
 
 		--------Keyed Hash--------
-		local KeyedHash = Blake3.DigestKeyed(Message, Key, 32)
+		local KeyedHash = Blake3.DigestKeyed(Message, Key, 32, true)
 
 		--------Key Derivation--------
 		local Context = buffer.fromstring("my context")
@@ -27,7 +27,7 @@
 
 local EncodingService = if game then game:GetService("EncodingService") else nil
 local Conversions = require("../Utilities/Conversions")
-local ToHex = Conversions.ToHex
+local ToHexBuffer = Conversions.ToHexBuffer
 
 type Blake3Core = typeof(require("./Blake3Core"))
 
@@ -69,7 +69,7 @@ local function ValidateLength(Length: number): ()
 	end
 end
 
-function Blake3.Digest(Message: buffer, Length: number?): (string, buffer)
+function Blake3.Digest(Message: buffer, Length: number?, AsHex: boolean?): buffer
 	if Message == nil then
 		error("Message cannot be nil", 2)
 	end
@@ -84,37 +84,22 @@ function Blake3.Digest(Message: buffer, Length: number?): (string, buffer)
 
 	if EncodingService and (Length == nil or Length == 32) and buffer.len(Message) >= ENGINE_MIN_INPUT_BYTES then
 		local Result = EncodingService:ComputeBufferHash(Message, Enum.HashAlgorithm.Blake3)
-		return ToHex(Result), Result
+		if AsHex then
+			return ToHexBuffer(Result)
+		end
+		return Result
 	end
 
 	local Loaded = LoadedCore or Core()
 	local Result = Loaded.ProcessMessage(Loaded.INITIAL_VECTORS, 0, Message, Length or 32)
 
-	return ToHex(Result), Result
+	if AsHex then
+		return ToHexBuffer(Result)
+	end
+	return Result
 end
 
-function Blake3.DigestBuffer(Message: buffer, Length: number?): buffer
-	if Message == nil then
-		error("Message cannot be nil", 2)
-	end
-
-	if typeof(Message) ~= "buffer" then
-		error(`Message must be a buffer, got {typeof(Message)}`, 2)
-	end
-
-	if Length ~= nil then
-		ValidateLength(Length)
-	end
-
-	if EncodingService and (Length == nil or Length == 32) and buffer.len(Message) >= ENGINE_MIN_INPUT_BYTES then
-		return EncodingService:ComputeBufferHash(Message, Enum.HashAlgorithm.Blake3)
-	end
-
-	local Loaded = LoadedCore or Core()
-	return Loaded.ProcessMessage(Loaded.INITIAL_VECTORS, 0, Message, Length or 32)
-end
-
-function Blake3.DigestKeyed(Message: buffer, Key: buffer, Length: number?): (string, buffer)
+function Blake3.DigestKeyed(Message: buffer, Key: buffer, Length: number?, AsHex: boolean?): buffer
 	if Key == nil then
 		error("Key cannot be nil", 2)
 	end
@@ -143,10 +128,13 @@ function Blake3.DigestKeyed(Message: buffer, Key: buffer, Length: number?): (str
 	local Loaded = LoadedCore or Core()
 	local Result = Loaded.ProcessMessage(Key, Loaded.HASH_FLAG, Message, Length or 32)
 
-	return ToHex(Result), Result
+	if AsHex then
+		return ToHexBuffer(Result)
+	end
+	return Result
 end
 
-function Blake3.DeriveKey(Context: buffer): (buffer, number?) -> (string, buffer)
+function Blake3.DeriveKey(Context: buffer): (Material: buffer, Length: number?, AsHex: boolean?) -> buffer
 	if Context == nil then
 		error("Context cannot be nil", 2)
 	end
@@ -160,7 +148,7 @@ function Blake3.DeriveKey(Context: buffer): (buffer, number?) -> (string, buffer
 	local DeriveMaterialFlag = Loaded.DERIVE_MATERIAL_FLAG
 	local ContextHash = ProcessMessage(Loaded.INITIAL_VECTORS, Loaded.DERIVE_CONTEXT_FLAG, Context, 32)
 
-	return function(Material: buffer, Length: number?): (string, buffer)
+	return function(Material: buffer, Length: number?, AsHex: boolean?): buffer
 		if Material == nil then
 			error("Material cannot be nil", 2)
 		end
@@ -175,7 +163,10 @@ function Blake3.DeriveKey(Context: buffer): (buffer, number?) -> (string, buffer
 
 		local Result = ProcessMessage(ContextHash, DeriveMaterialFlag, Material, Length or 32)
 
-		return ToHex(Result), Result
+		if AsHex then
+			return ToHexBuffer(Result)
+		end
+		return Result
 	end
 end
 

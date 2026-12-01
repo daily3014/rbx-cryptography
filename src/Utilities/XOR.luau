@@ -16,37 +16,11 @@
 
 --!strict
 --!optimize 2
---!native
 
-local function XOR(StringBuffer: buffer, KeyBuffer: buffer): buffer
-	local StringLength: number = buffer.len(StringBuffer)
-	local KeyLength: number = buffer.len(KeyBuffer)
+local KEY_SCRATCH = buffer.create(4096)
 
-	if KeyLength == 0 then
-		error("Key cannot be empty", 2)
-	end
-
-	local OutputBuffer = buffer.create(StringLength)
-
-	local Key = KeyBuffer
-	local Period = KeyLength
-	if KeyLength < StringLength and (KeyLength % 4 ~= 0 or (KeyLength < 2048 and StringLength >= 1024)) then
-		local Unit = KeyLength
-		while Unit % 4 ~= 0 do
-			Unit += KeyLength
-		end
-		local TargetPeriod = math.min(4096, math.max(256, StringLength // 16))
-		Period = Unit * math.max(1, math.ceil(math.min(TargetPeriod, StringLength) / Unit))
-		Key = buffer.create(Period)
-		buffer.copy(Key, 0, KeyBuffer, 0, KeyLength)
-		local Filled = KeyLength
-		while Filled < Period do
-			local Amount = math.min(Filled, Period - Filled)
-			buffer.copy(Key, Filled, Key, 0, Amount)
-			Filled += Amount
-		end
-	end
-
+@native
+local function XorBlocks(StringBuffer: buffer, Key: buffer, OutputBuffer: buffer, StringLength: number, Period: number)
 	local Offset = 0
 	while Offset < StringLength do
 		local Chunk = math.min(Period, StringLength - Offset)
@@ -75,7 +49,43 @@ local function XOR(StringBuffer: buffer, KeyBuffer: buffer): buffer
 
 		Offset += Chunk
 	end
+end
 
+@native
+local function XOR(StringBuffer: buffer, KeyBuffer: buffer): buffer
+	local StringLength: number = buffer.len(StringBuffer)
+	local KeyLength: number = buffer.len(KeyBuffer)
+
+	if KeyLength == 0 then
+		error("Key cannot be empty", 2)
+	end
+
+	local OutputBuffer = buffer.create(StringLength)
+
+	local Key: buffer = KeyBuffer
+	local Period = KeyLength
+	if KeyLength < StringLength and (KeyLength % 4 ~= 0 or (KeyLength < 2048 and StringLength >= 1024)) then
+		local Unit = KeyLength
+		while Unit % 4 ~= 0 do
+			Unit += KeyLength
+		end
+		local TargetPeriod = math.min(4096, math.max(256, StringLength // 16))
+		Period = Unit * math.max(1, math.ceil(math.min(TargetPeriod, StringLength) / Unit))
+		if Period <= 4096 then
+			Key = KEY_SCRATCH
+		else
+			Key = buffer.create(Period)
+		end
+		buffer.copy(Key, 0, KeyBuffer, 0, KeyLength)
+		local Filled = KeyLength
+		while Filled < Period do
+			local Amount = math.min(Filled, Period - Filled)
+			buffer.copy(Key, Filled, Key, 0, Amount)
+			Filled += Amount
+		end
+	end
+
+	XorBlocks(StringBuffer, Key, OutputBuffer, StringLength, Period)
 	return OutputBuffer
 end
 

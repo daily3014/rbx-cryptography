@@ -21,7 +21,6 @@
 
 --!strict
 --!optimize 2
---!native
 
 local ChaCha = {}
 
@@ -40,6 +39,7 @@ local AEAD_STATE = buffer.create(64)
 local AEAD_AUTH_KEY = buffer.create(32)
 local AEAD_KEY_BLOCK = buffer.create(64)
 
+@native
 local function Crypt20(State: buffer, Data: buffer, Output: buffer, FullBytes: number, Counter: number)
 	local Block = Counter
 	for Offset = 0, FullBytes - 64, 64 do
@@ -164,6 +164,7 @@ local function Crypt20(State: buffer, Data: buffer, Output: buffer, FullBytes: n
 	end
 end
 
+@native
 local function Crypt(Data: buffer, Output: buffer, DataLength: number, State: buffer, Counter: number)
 	local Remaining = DataLength % 64
 	local FullBytes = DataLength - Remaining
@@ -185,6 +186,7 @@ local function Crypt(Data: buffer, Output: buffer, DataLength: number, State: bu
 	end
 end
 
+@native
 local function HChaChaCore(Key: buffer, KeyLength: number, Nonce: buffer, Target: buffer, TargetOffset: number)
 	local S1, S2 = SIGMA_1, SIGMA_2
 	local SecondHalf = 16
@@ -220,6 +222,7 @@ local function HChaChaCore(Key: buffer, KeyLength: number, Nonce: buffer, Target
 	buffer.writeu32(Target, TargetOffset + 28, bit32.bor(buffer.readu32(Out, 60) - N3, 0))
 end
 
+@native
 local function FillState(State: buffer, Key: buffer, KeyLength: number, Nonce: buffer)
 	if KeyLength == 32 then
 		buffer.writeu32(State, 0, SIGMA_0)
@@ -245,6 +248,7 @@ local function FillState(State: buffer, Key: buffer, KeyLength: number, Nonce: b
 	buffer.writeu32(State, 60, buffer.readu32(Nonce, 8))
 end
 
+@native
 function ChaCha.ChaCha20(Data: buffer, Key: buffer, Nonce: buffer, Counter: number?): buffer
 	if Data == nil then error("Data cannot be nil", 2) end
 	if typeof(Data) ~= "buffer" then error(`Data must be a buffer, got {typeof(Data)}`, 2) end
@@ -279,6 +283,7 @@ function ChaCha.ChaCha20(Data: buffer, Key: buffer, Nonce: buffer, Counter: numb
 	return Output
 end
 
+@native
 function ChaCha.HChaCha20(Key: buffer, Nonce: buffer): buffer
 	if Key == nil then error("Key cannot be nil", 2) end
 	if typeof(Key) ~= "buffer" then error(`Key must be a buffer, got {typeof(Key)}`, 2) end
@@ -293,6 +298,7 @@ function ChaCha.HChaCha20(Key: buffer, Nonce: buffer): buffer
 	return Subkey
 end
 
+@native
 function ChaCha.XChaCha20(Data: buffer, Key: buffer, Nonce: buffer, Counter: number?): buffer
 	if Data == nil then error("Data cannot be nil", 2) end
 	if typeof(Data) ~= "buffer" then error(`Data must be a buffer, got {typeof(Data)}`, 2) end
@@ -334,6 +340,7 @@ function ChaCha.XChaCha20(Data: buffer, Key: buffer, Nonce: buffer, Counter: num
 	return Output
 end
 
+@native
 function ChaCha.AeadKeySetup(Key: buffer, Nonce: buffer, UseXChaCha20: boolean): (buffer, buffer)
 	local State = AEAD_STATE
 	buffer.writeu32(State, 0, SIGMA_0)
@@ -363,6 +370,7 @@ function ChaCha.AeadKeySetup(Key: buffer, Nonce: buffer, UseXChaCha20: boolean):
 	return State, AuthKey
 end
 
+@native
 function ChaCha.AeadCrypt(State: buffer, Data: buffer): buffer
 	local DataLength: number = buffer.len(Data)
 	local Output = buffer.create(DataLength)

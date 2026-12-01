@@ -57,18 +57,18 @@ Testing.Describe("BLAKE3 Tadashi Tests", function()
 					local Msg = if Test.msgPattern
 						then Testing.ExpandPattern(Test.msgPattern.pattern, Test.msgPattern.length)
 						else FromHex(Test.msg :: string)
-					local Digest: string
+					local Digest: buffer
 
 					if Test.context and #Test.context > 0 then
 						local Fn = Blake3.DeriveKey(FromHex(Test.context))
-						Digest = Fn(Msg, Test.outputLen)
+						Digest = Fn(Msg, Test.outputLen, true)
 					elseif Test.key and #Test.key > 0 then
-						Digest = Blake3.DigestKeyed(Msg, FromHex(Test.key), Test.outputLen)
+						Digest = Blake3.DigestKeyed(Msg, FromHex(Test.key), Test.outputLen, true)
 					else
-						Digest = Blake3.Digest(Msg, Test.outputLen)
+						Digest = Blake3.Digest(Msg, Test.outputLen, true)
 					end
 
-					Testing.Expect(Digest).ToBe(Test.digest)
+					Testing.Expect(buffer.tostring(Digest)).ToBe(Test.digest)
 				end)
 			end
 		end)

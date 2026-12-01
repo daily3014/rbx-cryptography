@@ -70,8 +70,8 @@ local function RunKmacTests(Data: KmacData, KmacFn: any)
 					local Msg = FromHex(Test.msg)
 					local Custom = if Test.custom ~= nil then FromHex(Test.custom) else nil
 					local Output = buffer.create(Test.outputLen)
-					local Tag = KmacFn(Msg, Key, Output, Custom)
-					Testing.Expect(Tag).ToBe(Test.tag)
+					local Tag = KmacFn(Msg, Key, Output, Custom, true)
+					Testing.Expect(buffer.tostring(Tag)).ToBe(Test.tag)
 				end)
 			end
 		end)

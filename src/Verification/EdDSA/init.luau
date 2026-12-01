@@ -17,7 +17,8 @@
 local FieldQuadratic = require("@self/FieldQuadratic")
 local FieldPrime = require("@self/FieldPrime")
 local SHA512Module = require("../Hashing/SHA2/SHA512")
-local SHA512 = SHA512Module.SHA512_Internal
+local SHA512Digest = SHA512Module.Digest_Internal
+local SHA512_IV = SHA512Module.IV_512
 local Edwards25519 = require("@self/Edwards25519")
 local ScalarSplit = require("@self/ScalarSplit")
 local Lazy = require("../Lazy")
@@ -59,38 +60,42 @@ local POINT_A: buffer = buffer.create(POINT_SIZE)
 local VERIFY_B_SCALARS: buffer = buffer.create(40)
 local VERIFY_R_TABLE: buffer = buffer.create(8 * POINT_SIZE)
 
-local SMALL_ORDER: buffer = buffer.create(160)
-do
-	local Words = {
-		0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
-		0x00000001, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
-		0x8F95E826, 0xB027B2C2, 0x89F4C345, 0xF098EFF2, 0x05ACDFD5, 0x3933C6D3, 0x880238B1, 0x05FC536D,
-		0x706A17C7, 0x4FD84D3D, 0x760B3CBA, 0x0F67100D, 0xFA53202A, 0xC6CC392C, 0x77FDC74E, 0x7A03AC92,
-		0xFFFFFFEC, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0x7FFFFFFF,
-	}
-	for Index = 1, 40 do
-		buffer.writeu32(SMALL_ORDER, (Index - 1) * 4, Words[Index])
-	end
-end
+local HASH_IN_SIZE = 4096
+local HASH_IN_SCRATCH: buffer = buffer.create(HASH_IN_SIZE)
+local HASH_OUT_SCRATCH: buffer = buffer.create(64)
+
+local SMALL_ORDER: buffer = buffer.fromstring(
+	"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\z
+	\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\z
+	\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\z
+	\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\z
+	\x26\xE8\x95\x8F\xC2\xB2\x27\xB0\x45\xC3\xF4\x89\xF2\xEF\x98\xF0\z
+	\xD5\xDF\xAC\x05\xD3\xC6\x33\x39\xB1\x38\x02\x88\x6D\x53\xFC\x05\z
+	\xC7\x17\x6A\x70\x3D\x4D\xD8\x4F\xBA\x3C\x0B\x76\x0D\x10\x67\x0F\z
+	\x2A\x20\x53\xFA\x2C\x39\xCC\xC6\x4E\xC7\xFD\x77\x92\xAC\x03\x7A\z
+	\xEC\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\z
+	\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x7F"
+)
 
 local function Hash2(A: buffer, AOff: number, ALen: number, B: buffer, BLen: number): buffer
-	local Buf = buffer.create(ALen + BLen)
+	local Total = ALen + BLen
+	local Buf = if Total <= HASH_IN_SIZE then HASH_IN_SCRATCH else buffer.create(Total)
 	buffer.copy(Buf, 0, A, AOff, ALen)
 	if BLen > 0 then
 		buffer.copy(Buf, ALen, B, 0, BLen)
 	end
-	return SHA512(Buf)
+	return SHA512Digest(Buf, SHA512_IV, 64, nil, HASH_OUT_SCRATCH, Total)
 end
 
 local function Hash3(A: buffer, AOff: number, B: buffer, C: buffer, CLen: number): buffer
 	local Total = 64 + CLen
-	local Buf = buffer.create(Total)
+	local Buf = if Total <= HASH_IN_SIZE then HASH_IN_SCRATCH else buffer.create(Total)
 	buffer.copy(Buf, 0, A, AOff, 32)
 	buffer.copy(Buf, 32, B, 0, 32)
 	if CLen > 0 then
 		buffer.copy(Buf, 64, C, 0, CLen)
 	end
-	return SHA512(Buf)
+	return SHA512Digest(Buf, SHA512_IV, 64, nil, HASH_OUT_SCRATCH, Total)
 end
 
 @native
@@ -154,7 +159,7 @@ local function PublicKey(SecretKey: buffer): buffer
 		error(`SecretKey must be exactly {ED25519_SECRET_KEY_SIZE} bytes long, got {SecretKeyLength} bytes`, 2)
 	end
 
-	local Hash = SHA512(SecretKey)
+	local Hash = SHA512Digest(SecretKey, SHA512_IV, 64, nil, HASH_OUT_SCRATCH)
 	buffer.copy(SCALAR_BYTES, 0, Hash, 0, 32)
 	buffer.writeu8(SCALAR_BYTES, 0, bit32.band(buffer.readu8(SCALAR_BYTES, 0), 0xF8))
 	buffer.writeu8(SCALAR_BYTES, 31, bit32.bor(bit32.band(buffer.readu8(SCALAR_BYTES, 31), 0x7F), 0x40))
@@ -204,7 +209,7 @@ local function Sign(Message: buffer, SecretKey: buffer, PublicKey: buffer): buff
 	local ScalarX = SIGN_SCALAR
 	local Prefix = SIGN_PREFIX
 	if Differs(SecretKey, 0, Keys, 0) ~= 0 or buffer.readu8(Keys, 64) == 0 then
-		local Hash = SHA512(SecretKey)
+		local Hash = SHA512Digest(SecretKey, SHA512_IV, 64, nil, HASH_OUT_SCRATCH)
 		buffer.copy(SCALAR_BYTES, 0, Hash, 0, 32)
 		buffer.writeu8(SCALAR_BYTES, 0, bit32.band(buffer.readu8(SCALAR_BYTES, 0), 0xF8))
 		buffer.writeu8(SCALAR_BYTES, 31, bit32.bor(bit32.band(buffer.readu8(SCALAR_BYTES, 31), 0x7F), 0x40))
@@ -338,6 +343,8 @@ local function ClearCaches(): ()
 	buffer.fill(POINT_A, 0, 0)
 	buffer.fill(VERIFY_B_SCALARS, 0, 0)
 	buffer.fill(VERIFY_R_TABLE, 0, 0)
+	buffer.fill(HASH_IN_SCRATCH, 0, 0)
+	buffer.fill(HASH_OUT_SCRATCH, 0, 0)
 	VERIFY_KEY = nil
 
 	local LoadedX25519 = rawget(EDDSA :: any, "X25519")

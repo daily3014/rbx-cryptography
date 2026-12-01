@@ -4,10 +4,11 @@
 	Sizes:
 		Digest: 48 bytes
 
-	Return type: (string, buffer)
+	Return type: buffer, hex characters when AsHex is true
 	Example usage:
 		local Message = buffer.fromstring("Hello World")
-		local Hash, HashBuffer = SHA384(Message)
+		local HashBuffer = SHA384(Message)
+		local HexBuffer = SHA384(Message, true)
 --]=]
 
 --!strict
@@ -15,14 +16,17 @@
 
 local Conversions = require("../../Utilities/Conversions")
 local SHA512 = require("./SHA512")
-local ToHex = Conversions.ToHex
+local ToHexBuffer = Conversions.ToHexBuffer
 local Digest = SHA512.Digest_Internal
 local IV_384 = SHA512.IV_384
 
-local function SHA384(Message: buffer): (string, buffer)
+@native
+local function SHA384(Message: buffer, AsHex: boolean?): buffer
 	local Result = Digest(Message, IV_384, 48)
-
-	return ToHex(Result), Result
+	if AsHex then
+		return ToHexBuffer(Result)
+	end
+	return Result
 end
 
 return SHA384

@@ -4,18 +4,18 @@
 	Sizes:
 		Digest: 64 bytes
 
-	Return type: (string, buffer)
+	Return type: buffer, hex characters when AsHex is true
 	Example usage:
 		local Message = buffer.fromstring("Hello World")
-		local Hash, HashBuffer = SHA512(Message)
+		local HashBuffer = SHA512(Message)
+		local HexBuffer = SHA512(Message, true)
 --]=]
 
 --!strict
 --!optimize 2
---!native
 
 local Conversions = require("../../Utilities/Conversions")
-local ToHex = Conversions.ToHex
+local ToHexBuffer = Conversions.ToHexBuffer
 
 local CARRY = 2 ^ -32
 
@@ -74,6 +74,7 @@ local IV_384: buffer = buffer.fromstring("\x5D\x9D\xBB\xCB\xD8\x9E\x05\xC1\x2A\x
 local STATE: buffer = buffer.create(64)
 local TAIL: buffer = buffer.create(128)
 
+@native
 local function CompressBlocks(Blocks: buffer, Offset: number, Length: number, State: buffer, Carry: number): ()
 	local Buf: buffer = BUF
 	for Position = Offset, Offset + Length - 1, 128 do
@@ -149,18 +150,20 @@ local function CompressBlocks(Blocks: buffer, Offset: number, Length: number, St
 	end
 end
 
+@native
 local function Compress(Blocks: buffer, Offset: number, Length: number, State: buffer): ()
 	CompressBlocks(Blocks, Offset, Length, State, CARRY)
 end
 
-local function Digest(Message: buffer, InitialState: buffer, OutputBytes: number, PrefixBytes: number?): buffer
+@native
+local function Digest(Message: buffer, InitialState: buffer, OutputBytes: number, PrefixBytes: number?, Output: buffer?, ExplicitLength: number?): buffer
 	local State: buffer = STATE
 	buffer.writef64(State, 0, buffer.readf64(InitialState, 0)); buffer.writef64(State, 8, buffer.readf64(InitialState, 8))
 	buffer.writef64(State, 16, buffer.readf64(InitialState, 16)); buffer.writef64(State, 24, buffer.readf64(InitialState, 24))
 	buffer.writef64(State, 32, buffer.readf64(InitialState, 32)); buffer.writef64(State, 40, buffer.readf64(InitialState, 40))
 	buffer.writef64(State, 48, buffer.readf64(InitialState, 48)); buffer.writef64(State, 56, buffer.readf64(InitialState, 56))
 
-	local MessageLength: number = buffer.len(Message)
+	local MessageLength: number = ExplicitLength or buffer.len(Message)
 	local TailLength = MessageLength % 128
 	local FullBytes = MessageLength - TailLength
 
@@ -193,7 +196,7 @@ local function Digest(Message: buffer, InitialState: buffer, OutputBytes: number
 	buffer.writeu32(Tail, 124, bit32.byteswap(BitLength))
 	CompressBlocks(Tail, 0, 128, State, CARRY)
 
-	local Result = buffer.create(OutputBytes)
+	local Result = Output or buffer.create(OutputBytes)
 	for Offset = 0, OutputBytes - 4, 4 do
 		buffer.writeu32(Result, Offset, bit32.byteswap(buffer.readu32(State, Offset)))
 	end
@@ -201,14 +204,18 @@ local function Digest(Message: buffer, InitialState: buffer, OutputBytes: number
 	return Result
 end
 
+@native
 local function SHA512_Internal(Message: buffer): buffer
 	return Digest(Message, IV_512, 64)
 end
 
-local function SHA512(Message: buffer): (string, buffer)
+@native
+local function SHA512(Message: buffer, AsHex: boolean?): buffer
 	local Result = Digest(Message, IV_512, 64)
-
-	return ToHex(Result), Result
+	if AsHex then
+		return ToHexBuffer(Result)
+	end
+	return Result
 end
 
 local function ClearCaches()

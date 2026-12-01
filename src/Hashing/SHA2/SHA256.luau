@@ -4,18 +4,18 @@
 	Sizes:
 		Digest: 32 bytes
 	
-	Return type: (string, buffer)
+	Return type: buffer, hex characters when AsHex is true
 	Example usage:
 		local Message = buffer.fromstring("Hello World")
-		local Hash, HashBuffer = SHA256(Message)
+		local HashBuffer = SHA256(Message)
+		local HexBuffer = SHA256(Message, true)
 --]=]
 
 --!strict
 --!optimize 2
---!native
 
 local Conversions = require("../../Utilities/Conversions")
-local ToHex = Conversions.ToHex
+local ToHexBuffer = Conversions.ToHexBuffer
 
 local CARRY = 2 ^ -32
 
@@ -27,6 +27,7 @@ local IV_224: buffer = buffer.fromstring("\xD8\x9E\x05\xC1\x07\xD5\x7C\x36\x17\x
 local STATE: buffer = buffer.create(32)
 local TAIL: buffer = buffer.create(64)
 
+@native
 local function Compress(Blocks: buffer, Offset: number, Length: number, State: buffer)
 	for Position = Offset, Offset + Length - 1, 64 do
 		local S0 = buffer.readu32(State, 0)
@@ -129,12 +130,13 @@ local function Compress(Blocks: buffer, Offset: number, Length: number, State: b
 	end
 end
 
-local function Digest(Message: buffer, InitialState: buffer, OutputBytes: number, PrefixBytes: number?): buffer
+@native
+local function Digest(Message: buffer, InitialState: buffer, OutputBytes: number, PrefixBytes: number?, Output: buffer?, ExplicitLength: number?): buffer
 	local State: buffer = STATE
 	buffer.writef64(State, 0, buffer.readf64(InitialState, 0)); buffer.writef64(State, 8, buffer.readf64(InitialState, 8))
 	buffer.writef64(State, 16, buffer.readf64(InitialState, 16)); buffer.writef64(State, 24, buffer.readf64(InitialState, 24))
 
-	local MessageLength: number = buffer.len(Message)
+	local MessageLength: number = ExplicitLength or buffer.len(Message)
 	local TailLength = MessageLength % 64
 	local FullBytes = MessageLength - TailLength
 
@@ -165,7 +167,7 @@ local function Digest(Message: buffer, InitialState: buffer, OutputBytes: number
 	buffer.writeu32(Tail, 60, bit32.byteswap(BitLength))
 	Compress(Tail, 0, 64, State)
 
-	local Result = buffer.create(OutputBytes)
+	local Result = Output or buffer.create(OutputBytes)
 	if OutputBytes == 32 or OutputBytes == 28 then
 		buffer.writeu32(Result, 0, bit32.byteswap(buffer.readu32(State, 0))); buffer.writeu32(Result, 4, bit32.byteswap(buffer.readu32(State, 4)))
 		buffer.writeu32(Result, 8, bit32.byteswap(buffer.readu32(State, 8))); buffer.writeu32(Result, 12, bit32.byteswap(buffer.readu32(State, 12)))
@@ -183,9 +185,13 @@ local function Digest(Message: buffer, InitialState: buffer, OutputBytes: number
 	return Result
 end
 
-local function SHA256(Message: buffer): (string, buffer)
+@native
+local function SHA256(Message: buffer, AsHex: boolean?): buffer
 	local Result = Digest(Message, IV_256, 32)
-	return ToHex(Result), Result
+	if AsHex then
+		return ToHexBuffer(Result)
+	end
+	return Result
 end
 
 return {

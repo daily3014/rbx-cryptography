@@ -10,7 +10,6 @@
 
 --!strict
 --!optimize 2
---!native
 
 local SHA3 = require("../../Hashing/SHA3")
 local Permute = SHA3.Permute_Internal
@@ -29,6 +28,7 @@ local MATRIX_CACHE_RHO: { buffer } = { buffer.create(32), buffer.create(32) }
 local MATRIX_CACHE_K = { 0, 0 }
 local MATRIX_CACHE_VALUE = {} :: { buffer }
 
+@native
 local function InterleaveLane(Lo: number, Hi: number): (number, number)
 	local T: number
 	T = bit32.band(bit32.bxor(Lo, bit32.rshift(Lo, 1)), 0x22222222)
@@ -51,6 +51,7 @@ local function InterleaveLane(Lo: number, Hi: number): (number, number)
 		bit32.bor(bit32.rshift(Lo, 16), bit32.band(Hi, 0xFFFF0000))
 end
 
+@native
 local function ZeroTailState(StateA: buffer, StateB: buffer)
 	buffer.writef64(StateA, 20, 0); buffer.writef64(StateA, 28, 0); buffer.writef64(StateA, 36, 0); buffer.writef64(StateA, 44, 0); buffer.writef64(StateA, 52, 0)
 	buffer.writef64(StateA, 60, 0); buffer.writef64(StateA, 68, 0); buffer.writef64(StateA, 76, 0); buffer.writef64(StateA, 84, 0); buffer.writef64(StateA, 92, 0)
@@ -58,6 +59,7 @@ local function ZeroTailState(StateA: buffer, StateB: buffer)
 	buffer.writef64(StateB, 60, 0); buffer.writef64(StateB, 68, 0); buffer.writef64(StateB, 76, 0); buffer.writef64(StateB, 84, 0); buffer.writef64(StateB, 92, 0)
 end
 
+@native
 local function SamplePolyCbd2(Prf: buffer, Poly: buffer, BaseOffset: number)
 	local Modulus = Q
 	for In = 0, 124, 4 do
@@ -87,6 +89,7 @@ local function SamplePolyCbd2(Prf: buffer, Poly: buffer, BaseOffset: number)
 	end
 end
 
+@native
 local function SamplePolyCbd3(Prf: buffer, Poly: buffer, BaseOffset: number)
 	local Modulus = Q
 	for In = 0, 180, 12 do
@@ -153,6 +156,7 @@ local function SamplePolyCbd3(Prf: buffer, Poly: buffer, BaseOffset: number)
 	end
 end
 
+@native
 local function SampleNttFromState(StateA: buffer, StateB: buffer, Poly: buffer, PolyBase: number)
 	local LQ = Q
 	local Chunk = SAMPLE_NTT_CHUNK
@@ -236,6 +240,7 @@ end
 
 local Sampling = {}
 
+@native
 local function SeedMatches(Cached: buffer, Rho: buffer, RhoOffset: number): boolean
 	return buffer.readu32(Cached, 0) == buffer.readu32(Rho, RhoOffset)
 		and buffer.readu32(Cached, 4) == buffer.readu32(Rho, RhoOffset + 4)
@@ -247,6 +252,7 @@ local function SeedMatches(Cached: buffer, Rho: buffer, RhoOffset: number): bool
 		and buffer.readu32(Cached, 28) == buffer.readu32(Rho, RhoOffset + 28)
 end
 
+@native
 function Sampling.GenerateMatrix(K: number, Rho: buffer, RhoOffset: number, Transpose: boolean): buffer
 	local Slot = if Transpose then 2 else 1
 	local Cached = MATRIX_CACHE_VALUE[Slot]
@@ -317,6 +323,7 @@ function Sampling.GenerateMatrix(K: number, Rho: buffer, RhoOffset: number, Tran
 	return Matrix
 end
 
+@native
 function Sampling.GenerateVector(K: number, Eta: number, Seed: buffer, SeedOffset: number, Nonce: number, Output: buffer): ()
 	local StateA, StateB = STATE_A, STATE_B
 	local PrfOutput = GEN_VECTOR_PRF_OUTPUT

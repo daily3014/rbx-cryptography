@@ -12,7 +12,6 @@
 
 --!strict
 --!optimize 2
---!native
 
 local NTT = require("./NTT")
 
@@ -25,12 +24,11 @@ local GAMMA2_88 = 95232
 
 local PolyVec = {}
 
-local HINT_WRAP_88: buffer = buffer.create(47)
-do
-	for Index = 0, 46 do
-		buffer.writeu8(HINT_WRAP_88, Index, (Index - 1) % 44)
-	end
-end
+local HINT_WRAP_88: buffer = buffer.fromstring(
+	"\043\000\001\002\003\004\005\006\007\008\009\010\011\012\013\014\z
+	\015\016\017\018\019\020\021\022\023\024\025\026\027\028\029\030\z
+	\031\032\033\034\035\036\037\038\039\040\041\042\043\000\001"
+)
 
 local function Unmasked32(R: number): number
 	local B = bit32.rshift(R + 127, 7)
@@ -91,6 +89,7 @@ local function UseHint32(Hint: number, R: number): number
 	return bit32.band(bit32.bor(bit32.band(Unmasked, 15) + Up, 0) - Down, 15)
 end
 
+@native
 local function UseHint88(Hint: number, R: number): number
 	local Unmasked = Unmasked88(R)
 	local Positive = bit32.rshift(Center88(Unmasked) - R, 31)
@@ -109,6 +108,7 @@ local function SubtractModQ(A: number, B: number): number
 	return bit32.bor(Difference + bit32.band(Q, bit32.arshift(Difference, 31)), 0)
 end
 
+@native
 function PolyVec.ForwardNTT(Vec: buffer, K: number): ()
 	local Forward = NTT.ForwardNTTWithOffset
 	for I = 0, K - 1 do
@@ -116,6 +116,7 @@ function PolyVec.ForwardNTT(Vec: buffer, K: number): ()
 	end
 end
 
+@native
 function PolyVec.InverseNTTProduct(Factor: buffer, Source: buffer, Destination: buffer, K: number): ()
 	local InverseProduct = NTT.InverseNTTProduct
 	for I = 0, K - 1 do
@@ -124,6 +125,7 @@ function PolyVec.InverseNTTProduct(Factor: buffer, Source: buffer, Destination: 
 	end
 end
 
+@native
 function PolyVec.InverseNTT(Vec: buffer, K: number): ()
 	local Inverse = NTT.InverseNTTWithOffset
 	for I = 0, K - 1 do
@@ -131,6 +133,7 @@ function PolyVec.InverseNTT(Vec: buffer, K: number): ()
 	end
 end
 
+@native
 local function MatrixMultiply4(A: buffer, B: buffer, C: buffer): ()
 	for E = 0, 1020, 4 do
 		local B0 = buffer.readu32(B, E)
@@ -160,6 +163,7 @@ local function MatrixMultiply4(A: buffer, B: buffer, C: buffer): ()
 	end
 end
 
+@native
 local function MatrixMultiply5(A: buffer, B: buffer, C: buffer): ()
 	for E = 0, 1020, 4 do
 		local B0 = buffer.readu32(B, E)
@@ -206,6 +210,7 @@ local function MatrixMultiply5(A: buffer, B: buffer, C: buffer): ()
 	end
 end
 
+@native
 local function MatrixMultiply7(A: buffer, B: buffer, C: buffer): ()
 	for E = 0, 1020, 4 do
 		local B0 = buffer.readu32(B, E)
@@ -266,6 +271,7 @@ local function MatrixMultiply7(A: buffer, B: buffer, C: buffer): ()
 	end
 end
 
+@native
 local function MatrixMultiplySubtract4(A: buffer, B: buffer, Challenge: buffer, T1: buffer, C: buffer): ()
 	for E = 0, 1020, 4 do
 		local B0 = buffer.readu32(B, E)
@@ -300,6 +306,7 @@ local function MatrixMultiplySubtract4(A: buffer, B: buffer, Challenge: buffer, 
 	end
 end
 
+@native
 local function MatrixMultiplySubtract5(A: buffer, B: buffer, Challenge: buffer, T1: buffer, C: buffer): ()
 	for E = 0, 1020, 4 do
 		local B0 = buffer.readu32(B, E)
@@ -353,6 +360,7 @@ local function MatrixMultiplySubtract5(A: buffer, B: buffer, Challenge: buffer, 
 	end
 end
 
+@native
 local function MatrixMultiplySubtract7(A: buffer, B: buffer, Challenge: buffer, T1: buffer, C: buffer): ()
 	for E = 0, 1020, 4 do
 		local B0 = buffer.readu32(B, E)
@@ -422,6 +430,7 @@ local function MatrixMultiplySubtract7(A: buffer, B: buffer, Challenge: buffer, 
 	end
 end
 
+@native
 function PolyVec.MatrixMultiply(A: buffer, B: buffer, C: buffer, L: number): ()
 	if L == 4 then
 		MatrixMultiply4(A, B, C)
@@ -432,6 +441,7 @@ function PolyVec.MatrixMultiply(A: buffer, B: buffer, C: buffer, L: number): ()
 	end
 end
 
+@native
 function PolyVec.MatrixMultiplySubtract(A: buffer, B: buffer, Challenge: buffer, T1: buffer, C: buffer, L: number): ()
 	if L == 4 then
 		MatrixMultiplySubtract4(A, B, Challenge, T1, C)
@@ -442,6 +452,7 @@ function PolyVec.MatrixMultiplySubtract(A: buffer, B: buffer, Challenge: buffer,
 	end
 end
 
+@native
 function PolyVec.Power2RoundSum(T: buffer, S2: buffer, T1: buffer, T0: buffer, K: number): ()
 	for Offset = 0, K * POLY_SIZE - 16, 16 do
 		do
@@ -471,6 +482,7 @@ function PolyVec.Power2RoundSum(T: buffer, S2: buffer, T1: buffer, T0: buffer, K
 	end
 end
 
+@native
 function PolyVec.InfinityNorm(Vec: buffer, K: number): number
 	local Result = 0
 	for Offset = 0, K * POLY_SIZE - 16, 16 do
@@ -485,6 +497,7 @@ function PolyVec.InfinityNorm(Vec: buffer, K: number): number
 	return Result
 end
 
+@native
 function PolyVec.AddExceeds(Y: buffer, Product: buffer, Z: buffer, L: number, Bound: number): boolean
 	local Limit = Bound - 1
 	local Exceeds = 0
@@ -505,6 +518,7 @@ function PolyVec.AddExceeds(Y: buffer, Product: buffer, Z: buffer, L: number, Bo
 	return Exceeds ~= 0
 end
 
+@native
 function PolyVec.SubtractLowBitsExceeds(W: buffer, Product: buffer, K: number, Gamma2: number, Bound: number): boolean
 	local Limit = Bound - 1
 	local Exceeds = 0
@@ -542,6 +556,7 @@ function PolyVec.SubtractLowBitsExceeds(W: buffer, Product: buffer, K: number, G
 	return Exceeds ~= 0
 end
 
+@native
 function PolyVec.MakeHints(R: buffer, Product: buffer, Hints: buffer, K: number, Gamma2: number): (boolean, number)
 	local Limit = Gamma2 - 1
 	local Exceeds = 0
@@ -598,6 +613,7 @@ function PolyVec.MakeHints(R: buffer, Product: buffer, Hints: buffer, K: number,
 	return Exceeds ~= 0, Count
 end
 
+@native
 function PolyVec.HighBitsEncode(W: buffer, K: number, Gamma2: number, Output: buffer, OutputOffset: number): ()
 	if Gamma2 == GAMMA2_88 then
 		for Group = 0, K * 64 - 1 do
@@ -632,6 +648,7 @@ function PolyVec.HighBitsEncode(W: buffer, K: number, Gamma2: number, Output: bu
 	end
 end
 
+@native
 function PolyVec.UseHintEncode(Hints: buffer, R: buffer, K: number, Gamma2: number, Output: buffer, OutputOffset: number): ()
 	if Gamma2 == GAMMA2_88 then
 		for Group = 0, K * 64 - 1 do

@@ -9,20 +9,20 @@
 		SHAKE128 Digest: variable
 		SHAKE256 Digest: variable
 
-	Return type: (string, buffer)
+	Return type: buffer, hex characters when AsHex is true
 	Example usage:
 		local Message = buffer.fromstring("Hello World")
 
-		local Hash1, HashBuffer1 = SHA3.SHA3_256(Message)
-		local Hash2, HashBuffer2 = SHA3.SHAKE128(Message, 32)
+		local HashBuffer1 = SHA3.SHA3_256(Message)
+		local HexBuffer1 = SHA3.SHA3_256(Message, true)
+		local HexBuffer2 = SHA3.SHAKE128(Message, 32, true)
 --]=]
 
 --!strict
 --!optimize 2
---!native
 
 local Conversions = require("../Utilities/Conversions")
-local ToHex = Conversions.ToHex
+local ToHexBuffer = Conversions.ToHexBuffer
 
 local SHA3 = {}
 
@@ -45,6 +45,7 @@ buffer.writestring(WORK, 240,
 local STATE_A: buffer = buffer.create(100)
 local STATE_B: buffer = buffer.create(100)
 
+@native
 local function ZeroState(StateA: buffer, StateB: buffer)
 	buffer.writef64(StateA, 0, 0); buffer.writef64(StateA, 8, 0); buffer.writef64(StateA, 16, 0); buffer.writef64(StateA, 24, 0)
 	buffer.writef64(StateA, 32, 0); buffer.writef64(StateA, 40, 0); buffer.writef64(StateA, 48, 0); buffer.writef64(StateA, 56, 0)
@@ -56,6 +57,7 @@ local function ZeroState(StateA: buffer, StateB: buffer)
 	buffer.writeu32(StateB, 96, 0)
 end
 
+@native
 local function Permute(StateA: buffer, StateB: buffer)
 	local Work: buffer = WORK
 	buffer.writeu32(StateA, 4, bit32.bnot(buffer.readu32(StateA, 4))); buffer.writeu32(StateB, 4, bit32.bnot(buffer.readu32(StateB, 4)))
@@ -121,6 +123,7 @@ local function Permute(StateA: buffer, StateB: buffer)
 	buffer.writeu32(StateA, 80, bit32.bnot(buffer.readu32(StateA, 80))); buffer.writeu32(StateB, 80, bit32.bnot(buffer.readu32(StateB, 80)))
 end
 
+@native
 local function Keccak(StateA: buffer, StateB: buffer, Input: buffer, Offset: number, Size: number, BlockSizeInBytes: number, Fresh: boolean?)
 	local Work: buffer = WORK
 	if Fresh then
@@ -212,6 +215,7 @@ local function Keccak(StateA: buffer, StateB: buffer, Input: buffer, Offset: num
 	buffer.writeu32(StateA, 80, bit32.bnot(buffer.readu32(StateA, 80))); buffer.writeu32(StateB, 80, bit32.bnot(buffer.readu32(StateB, 80)))
 end
 
+@native
 local function Extract(StateA: buffer, StateB: buffer, Output: buffer, OutputOffset: number, ByteCount: number)
 	local FullLanes = ByteCount // 8
 	local OutPos = OutputOffset
@@ -265,6 +269,7 @@ local function Extract(StateA: buffer, StateB: buffer, Output: buffer, OutputOff
 	end
 end
 
+@native
 local function ProcessSpongeInto(Message: buffer, MessageOffset: number, MessageLength: number, RateBytes: number, Output: buffer, OutputOffset: number, OutputBytes: number, DomainSeparator: number)
 	local StateA: buffer = STATE_A
 	local StateB: buffer = STATE_B
@@ -352,6 +357,7 @@ local function ProcessSpongeInto(Message: buffer, MessageOffset: number, Message
 	end
 end
 
+@native
 local function ProcessSponge(Message: buffer, RateBytes: number, OutputBytes: number, DomainSeparator: number): buffer
 	local Output = buffer.create(OutputBytes)
 	ProcessSpongeInto(Message, 0, buffer.len(Message), RateBytes, Output, 0, OutputBytes, DomainSeparator)
@@ -362,66 +368,96 @@ SHA3.Keccak_Internal = Keccak
 SHA3.Permute_Internal = Permute
 SHA3.Extract_Internal = Extract
 
+@native
 function SHA3.SHA3_256_Into(Message: buffer, Offset: number, Length: number, Output: buffer, OutputOffset: number)
 	ProcessSpongeInto(Message, Offset, Length, 136, Output, OutputOffset, 32, 0x06)
 end
 
+@native
 function SHA3.SHA3_512_Into(Message: buffer, Offset: number, Length: number, Output: buffer, OutputOffset: number)
 	ProcessSpongeInto(Message, Offset, Length, 72, Output, OutputOffset, 64, 0x06)
 end
 
+@native
 function SHA3.SHAKE256_Into(Message: buffer, Offset: number, Length: number, Output: buffer, OutputOffset: number, OutputBytes: number)
 	ProcessSpongeInto(Message, Offset, Length, 136, Output, OutputOffset, OutputBytes, 0x1F)
 end
 
+@native
 function SHA3.SHA3_256_Internal(Message: buffer): buffer
 	return ProcessSponge(Message, 136, 32, 0x06)
 end
 
+@native
 function SHA3.SHA3_512_Internal(Message: buffer): buffer
 	return ProcessSponge(Message, 72, 64, 0x06)
 end
 
+@native
 function SHA3.SHAKE256_Internal(Message: buffer, OutputBytes: number): buffer
 	return ProcessSponge(Message, 136, OutputBytes, 0x1F)
 end
 
-function SHA3.SHA3_224(Message: buffer): (string, buffer)
+@native
+function SHA3.SHA3_224(Message: buffer, AsHex: boolean?): buffer
 	local Buf = ProcessSponge(Message, 144, 28, 0x06)
-	return ToHex(Buf), Buf
+	if AsHex then
+		return ToHexBuffer(Buf)
+	end
+	return Buf
 end
 
-function SHA3.SHA3_256(Message: buffer): (string, buffer)
+@native
+function SHA3.SHA3_256(Message: buffer, AsHex: boolean?): buffer
 	local Buf = ProcessSponge(Message, 136, 32, 0x06)
-	return ToHex(Buf), Buf
+	if AsHex then
+		return ToHexBuffer(Buf)
+	end
+	return Buf
 end
 
-function SHA3.SHA3_384(Message: buffer): (string, buffer)
+@native
+function SHA3.SHA3_384(Message: buffer, AsHex: boolean?): buffer
 	local Buf = ProcessSponge(Message, 104, 48, 0x06)
-	return ToHex(Buf), Buf
+	if AsHex then
+		return ToHexBuffer(Buf)
+	end
+	return Buf
 end
 
-function SHA3.SHA3_512(Message: buffer): (string, buffer)
+@native
+function SHA3.SHA3_512(Message: buffer, AsHex: boolean?): buffer
 	local Buf = ProcessSponge(Message, 72, 64, 0x06)
-	return ToHex(Buf), Buf
+	if AsHex then
+		return ToHexBuffer(Buf)
+	end
+	return Buf
 end
 
-function SHA3.SHAKE128(Message: buffer, OutputBytes: number): (string, buffer)
+@native
+function SHA3.SHAKE128(Message: buffer, OutputBytes: number, AsHex: boolean?): buffer
 	if type(OutputBytes) ~= "number" or OutputBytes < 0 or OutputBytes ~= math.floor(OutputBytes) then
 		error(`OutputBytes must be a non-negative integer, got {OutputBytes}`, 2)
 	end
 
 	local Buf = ProcessSponge(Message, 168, OutputBytes, 0x1F)
-	return ToHex(Buf), Buf
+	if AsHex then
+		return ToHexBuffer(Buf)
+	end
+	return Buf
 end
 
-function SHA3.SHAKE256(Message: buffer, OutputBytes: number): (string, buffer)
+@native
+function SHA3.SHAKE256(Message: buffer, OutputBytes: number, AsHex: boolean?): buffer
 	if type(OutputBytes) ~= "number" or OutputBytes < 0 or OutputBytes ~= math.floor(OutputBytes) then
 		error(`OutputBytes must be a non-negative integer, got {OutputBytes}`, 2)
 	end
 
 	local Buf = ProcessSponge(Message, 136, OutputBytes, 0x1F)
-	return ToHex(Buf), Buf
+	if AsHex then
+		return ToHexBuffer(Buf)
+	end
+	return Buf
 end
 
 function SHA3.ClearCaches()

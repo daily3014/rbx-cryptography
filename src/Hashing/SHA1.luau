@@ -8,28 +8,29 @@
 	Sizes:
 		Digest: 20 bytes
 
-	Return type: (string, buffer)
+	Return type: buffer, hex characters when AsHex is true
 	Example usage:
 		local Message = buffer.fromstring("Hello World")
 
 		--------Usage Case 1--------
-		local Hash, HashBuffer = SHA1(Message)
+		local HashBuffer = SHA1(Message)
+		local HexBuffer = SHA1(Message, nil, true)
 
 		--------Usage Case 2--------
 		local OptionalSalt = buffer.fromstring("Salty")
-		local Hash, HashBuffer = SHA1(Message, OptionalSalt)
+		local HexBuffer = SHA1(Message, OptionalSalt, true)
 --]=]
 
 --!strict
 --!optimize 2
---!native
 
 local Conversions = require("../Utilities/Conversions")
-local ToHex = Conversions.ToHex
+local ToHexBuffer = Conversions.ToHexBuffer
 
 local STATE: buffer = buffer.create(20)
 local TAIL: buffer = buffer.create(128)
 
+@native
 local function Compress(Blocks: buffer, Offset: number, Length: number, State: buffer): ()
 	for Position = Offset, Offset + Length - 1, 64 do
 		local S0 = buffer.readu32(State, 0)
@@ -285,6 +286,7 @@ local function Compress(Blocks: buffer, Offset: number, Length: number, State: b
 	end
 end
 
+@native
 local function ClearBlock64(Tail: buffer, Offset: number): ()
 	buffer.writef64(Tail, Offset, 0)
 	buffer.writef64(Tail, Offset + 8, 0)
@@ -296,6 +298,7 @@ local function ClearBlock64(Tail: buffer, Offset: number): ()
 	buffer.writef64(Tail, Offset + 56, 0)
 end
 
+@native
 local function FeedSalted(Message: buffer, MessageLength: number, Salt: buffer, SaltLength: number, State: buffer, Tail: buffer): number
 	local MsgTail = bit32.band(MessageLength, 63)
 	local MsgFull = MessageLength - MsgTail
@@ -348,7 +351,8 @@ local function FeedSalted(Message: buffer, MessageLength: number, Salt: buffer, 
 	end
 end
 
-local function SHA1(Message: buffer, Salt: buffer?): (string, buffer)
+@native
+local function SHA1(Message: buffer, Salt: buffer?, AsHex: boolean?): buffer
 	local State = STATE
 	buffer.writeu32(State, 0, 0x67452301)
 	buffer.writeu32(State, 4, 0xefcdab89)
@@ -393,7 +397,10 @@ local function SHA1(Message: buffer, Salt: buffer?): (string, buffer)
 	buffer.writeu32(Result, 12, bit32.byteswap(buffer.readu32(State, 12)))
 	buffer.writeu32(Result, 16, bit32.byteswap(buffer.readu32(State, 16)))
 
-	return ToHex(Result), Result
+	if AsHex then
+		return ToHexBuffer(Result)
+	end
+	return Result
 end
 
 return SHA1

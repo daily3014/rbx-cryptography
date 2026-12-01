@@ -19,18 +19,27 @@
 
 --!strict
 --!optimize 2
---!native
 
 local Functions = {}
 
+local function LengthError(Name: string, Expected: number, Got: number, AtLeast: boolean): string
+	if AtLeast then
+		return `{Name} must be at least {Expected} bytes, got {Got} bytes`
+	end
+	return `{Name} must be {Expected} bytes, got {Got} bytes`
+end
+
+@native
 local function CtNonZeroMask(X: number): number
 	return bit32.arshift(bit32.bor(X, -X), 31)
 end
 
+@native
 local function CtIsZeroMask(X: number): number
 	return bit32.bnot(CtNonZeroMask(X))
 end
 
+@native
 local function CtCompareMask(BufferA: buffer, BufferB: buffer, Length: number?): number
 	local Count: number
 	if Length ~= nil then
@@ -66,10 +75,12 @@ local function CtCompareMask(BufferA: buffer, BufferB: buffer, Length: number?):
 	return CtIsZeroMask(bit32.bor(D0, D1, D2, D3))
 end
 
+@native
 local function CtCompare(BufferA: buffer, BufferB: buffer): boolean
 	return CtCompareMask(BufferA, BufferB) ~= 0
 end
 
+@native
 local function CtIsAllZero(Buffer: buffer): boolean
 	local Length: number = buffer.len(Buffer)
 	local A0, A1, A2, A3 = 0, 0, 0, 0
@@ -93,11 +104,12 @@ local function CtIsAllZero(Buffer: buffer): boolean
 	return bit32.bor(A0, A1, A2, A3) == 0
 end
 
+@native
 local function CtSwapBuffers(ConditionBit: number, BufferA: buffer, BufferB: buffer): ()
 	local Length: number = buffer.len(BufferA)
 	local LengthB: number = buffer.len(BufferB)
 	if LengthB ~= Length then
-		error(`BufferB must be {Length} bytes, got {LengthB} bytes`, 2)
+		error(LengthError("BufferB", Length, LengthB, false), 2)
 	end
 
 	local Mask = CtNonZeroMask(ConditionBit)
@@ -137,11 +149,12 @@ local function CtSwapBuffers(ConditionBit: number, BufferA: buffer, BufferB: buf
 	end
 end
 
+@native
 local function CtCopyIf(ConditionBit: number, Destination: buffer, Source: buffer): ()
 	local Length: number = buffer.len(Destination)
 	local SourceLength: number = buffer.len(Source)
 	if SourceLength ~= Length then
-		error(`Source must be {Length} bytes, got {SourceLength} bytes`, 2)
+		error(LengthError("Source", Length, SourceLength, false), 2)
 	end
 
 	local Mask = CtNonZeroMask(ConditionBit)
@@ -169,6 +182,7 @@ local function CtCopyIf(ConditionBit: number, Destination: buffer, Source: buffe
 	end
 end
 
+@native
 local function CtSelectBuffer(ConditionBit: number, Destination: buffer, SourceTrue: buffer, SourceFalse: buffer, Length: number?): ()
 	local DestLength: number = buffer.len(Destination)
 	local TrueLength: number = buffer.len(SourceTrue)
@@ -176,22 +190,22 @@ local function CtSelectBuffer(ConditionBit: number, Destination: buffer, SourceT
 	local Count: number
 	if Length ~= nil then
 		if DestLength < Length then
-			error(`Destination must be at least {Length} bytes, got {DestLength} bytes`, 2)
+			error(LengthError("Destination", Length, DestLength, true), 2)
 		end
 		if TrueLength < Length then
-			error(`SourceTrue must be at least {Length} bytes, got {TrueLength} bytes`, 2)
+			error(LengthError("SourceTrue", Length, TrueLength, true), 2)
 		end
 		if FalseLength < Length then
-			error(`SourceFalse must be at least {Length} bytes, got {FalseLength} bytes`, 2)
+			error(LengthError("SourceFalse", Length, FalseLength, true), 2)
 		end
 		Count = Length
 	else
 		Count = DestLength
 		if TrueLength ~= Count then
-			error(`SourceTrue must be {Count} bytes, got {TrueLength} bytes`, 2)
+			error(LengthError("SourceTrue", Count, TrueLength, false), 2)
 		end
 		if FalseLength ~= Count then
-			error(`SourceFalse must be {Count} bytes, got {FalseLength} bytes`, 2)
+			error(LengthError("SourceFalse", Count, FalseLength, false), 2)
 		end
 	end
 
@@ -220,19 +234,23 @@ local function CtSelectBuffer(ConditionBit: number, Destination: buffer, SourceT
 	end
 end
 
+@native
 local function CtEqMask(A: number, B: number): number
 	return CtIsZeroMask(bit32.bxor(A, B))
 end
 
+@native
 local function CtLtMask(A: number, B: number): number
 	local Diff = bit32.bxor(A, bit32.bor(bit32.bxor(A, B), bit32.bxor(A - B, B)))
 	return bit32.arshift(Diff, 31)
 end
 
+@native
 local function CtSelect(Mask: number, A: number, B: number): number
 	return bit32.bxor(B, bit32.band(CtNonZeroMask(Mask), bit32.bxor(A, B)))
 end
 
+@native
 local function CtSwap(ConditionBit: number, A: number, B: number): (number, number)
 	local Delta = bit32.band(CtNonZeroMask(ConditionBit), bit32.bxor(A, B))
 	return bit32.bxor(A, Delta), bit32.bxor(B, Delta)

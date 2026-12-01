@@ -56,7 +56,7 @@ Testing.Describe("SHA-512 Tadashi Tests", function()
 					local Msg = if Test.msgPattern
 						then Testing.ExpandPattern(Test.msgPattern.pattern, Test.msgPattern.length)
 						else FromHex(Test.msg :: string)
-					Testing.Expect((SHA512(Msg))).ToBe(Test.digest)
+					Testing.Expect(buffer.tostring(SHA512(Msg, true))).ToBe(Test.digest)
 				end)
 			end
 		end)

@@ -18,119 +18,119 @@ local Expect = Testing.Expect
 local ToHex = Testing.ToHex
 local FromHex = Testing.FromHex
 
-type Digester = (Message: buffer, OutputBytes: number) -> (string, buffer)
+type Digester = (Message: buffer, OutputBytes: number, AsHex: boolean?) -> buffer
 
 local Digesters: { { Name: string, Vectors: any, Size: number, Call: Digester } } = {
 	{
 		Name = "MD5",
 		Vectors = require("../tadashi/md5_test"),
 		Size = 16,
-		Call = function(Message)
-			return MD5(Message)
+		Call = function(Message, _, AsHex)
+			return MD5(Message, nil, AsHex)
 		end,
 	},
 	{
 		Name = "SHA1",
 		Vectors = require("../tadashi/sha1_test"),
 		Size = 20,
-		Call = function(Message)
-			return SHA1(Message)
+		Call = function(Message, _, AsHex)
+			return SHA1(Message, nil, AsHex)
 		end,
 	},
 	{
 		Name = "SHA224",
 		Vectors = require("../tadashi/sha224_test"),
 		Size = 28,
-		Call = function(Message)
-			return SHA2.SHA224(Message)
+		Call = function(Message, _, AsHex)
+			return SHA2.SHA224(Message, AsHex)
 		end,
 	},
 	{
 		Name = "SHA256",
 		Vectors = require("../tadashi/sha256_test"),
 		Size = 32,
-		Call = function(Message)
-			return SHA2.SHA256(Message)
+		Call = function(Message, _, AsHex)
+			return SHA2.SHA256(Message, AsHex)
 		end,
 	},
 	{
 		Name = "SHA384",
 		Vectors = require("../tadashi/sha384_test"),
 		Size = 48,
-		Call = function(Message)
-			return SHA2.SHA384(Message)
+		Call = function(Message, _, AsHex)
+			return SHA2.SHA384(Message, AsHex)
 		end,
 	},
 	{
 		Name = "SHA512",
 		Vectors = require("../tadashi/sha512_test"),
 		Size = 64,
-		Call = function(Message)
-			return SHA2.SHA512(Message)
+		Call = function(Message, _, AsHex)
+			return SHA2.SHA512(Message, AsHex)
 		end,
 	},
 	{
 		Name = "SHA3-224",
 		Vectors = require("../tadashi/sha3_224_test"),
 		Size = 28,
-		Call = function(Message)
-			return SHA3.SHA3_224(Message)
+		Call = function(Message, _, AsHex)
+			return SHA3.SHA3_224(Message, AsHex)
 		end,
 	},
 	{
 		Name = "SHA3-256",
 		Vectors = require("../tadashi/sha3_256_test"),
 		Size = 32,
-		Call = function(Message)
-			return SHA3.SHA3_256(Message)
+		Call = function(Message, _, AsHex)
+			return SHA3.SHA3_256(Message, AsHex)
 		end,
 	},
 	{
 		Name = "SHA3-384",
 		Vectors = require("../tadashi/sha3_384_test"),
 		Size = 48,
-		Call = function(Message)
-			return SHA3.SHA3_384(Message)
+		Call = function(Message, _, AsHex)
+			return SHA3.SHA3_384(Message, AsHex)
 		end,
 	},
 	{
 		Name = "SHA3-512",
 		Vectors = require("../tadashi/sha3_512_test"),
 		Size = 64,
-		Call = function(Message)
-			return SHA3.SHA3_512(Message)
+		Call = function(Message, _, AsHex)
+			return SHA3.SHA3_512(Message, AsHex)
 		end,
 	},
 	{
 		Name = "SHAKE128",
 		Vectors = require("../tadashi/shake128_test"),
 		Size = 0,
-		Call = function(Message, OutputBytes)
-			return SHA3.SHAKE128(Message, OutputBytes)
+		Call = function(Message, OutputBytes, AsHex)
+			return SHA3.SHAKE128(Message, OutputBytes, AsHex)
 		end,
 	},
 	{
 		Name = "SHAKE256",
 		Vectors = require("../tadashi/shake256_test"),
 		Size = 0,
-		Call = function(Message, OutputBytes)
-			return SHA3.SHAKE256(Message, OutputBytes)
+		Call = function(Message, OutputBytes, AsHex)
+			return SHA3.SHAKE256(Message, OutputBytes, AsHex)
 		end,
 	},
 	{
 		Name = "Blake2b",
 		Vectors = require("../tadashi/blake2b_test"),
 		Size = 0,
-		Call = function(Message, OutputBytes)
-			return Blake2b.Digest(Message, OutputBytes)
+		Call = function(Message, OutputBytes, AsHex)
+			return Blake2b.Digest(Message, OutputBytes, nil, AsHex)
 		end,
 	},
 	{
 		Name = "Blake3",
 		Vectors = require("../tadashi/blake3_test"),
 		Size = 0,
-		Call = function(Message, OutputBytes)
-			return Blake3.Digest(Message, OutputBytes)
+		Call = function(Message, OutputBytes, AsHex)
+			return Blake3.Digest(Message, OutputBytes, AsHex)
 		end,
 	},
 }
@@ -178,9 +178,10 @@ Describe("Digest buffers", function()
 							continue
 						end
 
-						local Hex, Digest = Entry.Call(Input, #Case.digest // 2)
+						local Digest = Entry.Call(Input, #Case.digest // 2)
+						local Hex = Entry.Call(Input, #Case.digest // 2, true)
 						Expect(ToHex(Digest)).ToBe(Case.digest)
-						Expect(Hex).ToBe(Case.digest)
+						Expect(buffer.tostring(Hex)).ToBe(Case.digest)
 						Ran += 1
 					end
 				end
@@ -198,19 +199,24 @@ Describe("Digest buffers", function()
 
 			Test(Entry.Name, function()
 				for _, Message in { "", "abc", string.rep("q", 200) } do
-					local Hex, Digest = Entry.Call(buffer.fromstring(Message), Entry.Size)
+					local Digest = Entry.Call(buffer.fromstring(Message), Entry.Size)
+					local Hex = Entry.Call(buffer.fromstring(Message), Entry.Size, true)
 					Expect(buffer.len(Digest)).ToBe(Entry.Size)
-					Expect(#Hex).ToBe(Entry.Size * 2)
+					Expect(buffer.len(Hex)).ToBe(Entry.Size * 2)
 				end
 			end)
 		end
 	end)
 
-	Describe("Every digester hands HMAC a buffer", function()
+	Describe("AsHex returns the digest as hex characters", function()
 		for _, Entry in Digesters do
 			Test(Entry.Name, function()
-				local _, Digest = Entry.Call(buffer.fromstring("probe"), if Entry.Size > 0 then Entry.Size else 32)
+				local Size = if Entry.Size > 0 then Entry.Size else 32
+				local Digest = Entry.Call(buffer.fromstring("probe"), Size)
+				local Hex = Entry.Call(buffer.fromstring("probe"), Size, true)
 				Expect(typeof(Digest)).ToBe("buffer")
+				Expect(typeof(Hex)).ToBe("buffer")
+				Expect(buffer.tostring(Hex)).ToBe(ToHex(Digest))
 			end)
 		end
 	end)
@@ -224,15 +230,12 @@ Describe("Digest buffers", function()
 
 			Test(Entry.Name, function()
 				local Key = buffer.fromstring(string.rep("k", 20))
-				local Hex, Digest = HMAC(
-					buffer.fromstring("message"),
-					Key,
-					function(Message: buffer)
-						return Entry.Call(Message, Entry.Size)
-					end :: any,
-					BlockSize
-				)
-				Expect(ToHex(Digest)).ToBe(Hex)
+				local function Hash(Message: buffer): buffer
+					return Entry.Call(Message, Entry.Size)
+				end
+				local Digest = HMAC(buffer.fromstring("message"), Key, Hash, BlockSize)
+				local Hex = HMAC(buffer.fromstring("message"), Key, Hash, BlockSize, true)
+				Expect(ToHex(Digest)).ToBe(buffer.tostring(Hex))
 				Expect(buffer.len(Digest)).ToBe(Entry.Size)
 			end)
 		end
@@ -247,30 +250,33 @@ Describe("Digest buffers", function()
 
 			Test(Entry.Name, function()
 				local Key = buffer.fromstring(string.rep("k", 20))
-				local First = HMAC(
+				local First = buffer.tostring(HMAC(
 					buffer.fromstring("one"),
 					Key,
 					function(Message: buffer)
 						return Entry.Call(Message, Entry.Size)
 					end :: any,
-					BlockSize
-				)
-				local Second = HMAC(
+					BlockSize,
+					true
+				))
+				local Second = buffer.tostring(HMAC(
 					buffer.fromstring("two"),
 					Key,
 					function(Message: buffer)
 						return Entry.Call(Message, Entry.Size)
 					end :: any,
-					BlockSize
-				)
-				local Empty = HMAC(
+					BlockSize,
+					true
+				))
+				local Empty = buffer.tostring(HMAC(
 					buffer.fromstring(""),
 					Key,
 					function(Message: buffer)
 						return Entry.Call(Message, Entry.Size)
 					end :: any,
-					BlockSize
-				)
+					BlockSize,
+					true
+				))
 				Expect(First).Never.ToBe(Second)
 				Expect(First).Never.ToBe(Empty)
 			end)

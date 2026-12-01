@@ -10,10 +10,10 @@
 
 --!strict
 --!optimize 2
---!native
 
 local Q = 8380417
 
+@native
 local function EncodeT1(Vector: buffer, VectorOffset: number, Coefficients: number, Output: buffer, OutputOffset: number): ()
 	for Group = 0, Coefficients / 16 - 1 do
 		local In = VectorOffset + Group * 64
@@ -42,6 +42,7 @@ local function EncodeT1(Vector: buffer, VectorOffset: number, Coefficients: numb
 	end
 end
 
+@native
 local function DecodeT1(Data: buffer, DataOffset: number, Coefficients: number, Vector: buffer, VectorOffset: number): ()
 	for Group = 0, Coefficients / 16 - 1 do
 		local In = DataOffset + Group * 20
@@ -70,6 +71,7 @@ local function DecodeT1(Data: buffer, DataOffset: number, Coefficients: number, 
 	end
 end
 
+@native
 local function EncodeCentered3(Vector: buffer, VectorOffset: number, Coefficients: number, X: number, Output: buffer, OutputOffset: number)
 	for Group = 0, Coefficients / 32 - 1 do
 		local XU = bit32.bor(X, 0)
@@ -145,6 +147,7 @@ local function EncodeCentered3(Vector: buffer, VectorOffset: number, Coefficient
 	end
 end
 
+@native
 local function DecodeCentered3(Data: buffer, DataOffset: number, Coefficients: number, X: number, Vector: buffer, VectorOffset: number)
 	for Group = 0, Coefficients / 32 - 1 do
 		local XU = bit32.bor(X, 0)
@@ -220,6 +223,7 @@ local function DecodeCentered3(Data: buffer, DataOffset: number, Coefficients: n
 	end
 end
 
+@native
 local function EncodeCentered4(Vector: buffer, VectorOffset: number, Coefficients: number, X: number, Output: buffer, OutputOffset: number)
 	for Group = 0, Coefficients / 8 - 1 do
 		local XU = bit32.bor(X, 0)
@@ -245,6 +249,7 @@ local function EncodeCentered4(Vector: buffer, VectorOffset: number, Coefficient
 	end
 end
 
+@native
 local function DecodeCentered4(Data: buffer, DataOffset: number, Coefficients: number, X: number, Vector: buffer, VectorOffset: number)
 	for Group = 0, Coefficients / 8 - 1 do
 		local XU = bit32.bor(X, 0)
@@ -270,6 +275,7 @@ local function DecodeCentered4(Data: buffer, DataOffset: number, Coefficients: n
 	end
 end
 
+@native
 local function EncodeCentered13(Vector: buffer, VectorOffset: number, Coefficients: number, X: number, Output: buffer, OutputOffset: number)
 	for Group = 0, Coefficients / 32 - 1 do
 		local XU = bit32.bor(X, 0)
@@ -355,6 +361,7 @@ local function EncodeCentered13(Vector: buffer, VectorOffset: number, Coefficien
 	end
 end
 
+@native
 local function DecodeCentered13(Data: buffer, DataOffset: number, Coefficients: number, X: number, Vector: buffer, VectorOffset: number)
 	for Group = 0, Coefficients / 32 - 1 do
 		local XU = bit32.bor(X, 0)
@@ -440,6 +447,7 @@ local function DecodeCentered13(Data: buffer, DataOffset: number, Coefficients: 
 	end
 end
 
+@native
 local function EncodeCentered18(Vector: buffer, VectorOffset: number, Coefficients: number, X: number, Output: buffer, OutputOffset: number)
 	for Group = 0, Coefficients / 16 - 1 do
 		local XU = bit32.bor(X, 0)
@@ -489,6 +497,7 @@ local function EncodeCentered18(Vector: buffer, VectorOffset: number, Coefficien
 	end
 end
 
+@native
 local function DecodeCentered18(Data: buffer, DataOffset: number, Coefficients: number, X: number, Vector: buffer, VectorOffset: number)
 	for Group = 0, Coefficients / 16 - 1 do
 		local XU = bit32.bor(X, 0)
@@ -538,6 +547,7 @@ local function DecodeCentered18(Data: buffer, DataOffset: number, Coefficients: 
 	end
 end
 
+@native
 local function EncodeCentered20(Vector: buffer, VectorOffset: number, Coefficients: number, X: number, Output: buffer, OutputOffset: number)
 	for Group = 0, Coefficients / 8 - 1 do
 		local XU = bit32.bor(X, 0)
@@ -567,6 +577,7 @@ local function EncodeCentered20(Vector: buffer, VectorOffset: number, Coefficien
 	end
 end
 
+@native
 local function DecodeCentered20(Data: buffer, DataOffset: number, Coefficients: number, X: number, Vector: buffer, VectorOffset: number)
 	for Group = 0, Coefficients / 8 - 1 do
 		local XU = bit32.bor(X, 0)
@@ -601,6 +612,7 @@ local BitPack = {
 	DecodeT1 = DecodeT1,
 }
 
+@native
 function BitPack.EncodeCentered(Vector: buffer, VectorOffset: number, Coefficients: number, X: number, Bits: number, Output: buffer, OutputOffset: number): ()
 	if Bits == 3 then
 		EncodeCentered3(Vector, VectorOffset, Coefficients, X, Output, OutputOffset)
@@ -617,6 +629,7 @@ function BitPack.EncodeCentered(Vector: buffer, VectorOffset: number, Coefficien
 	end
 end
 
+@native
 function BitPack.DecodeCentered(Data: buffer, DataOffset: number, Coefficients: number, X: number, Bits: number, Vector: buffer, VectorOffset: number): ()
 	if Bits == 3 then
 		DecodeCentered3(Data, DataOffset, Coefficients, X, Vector, VectorOffset)
@@ -633,6 +646,7 @@ function BitPack.DecodeCentered(Data: buffer, DataOffset: number, Coefficients: 
 	end
 end
 
+@native
 function BitPack.EncodeHintBits(H: buffer, Output: buffer, OutputOffset: number, K: number, Omega: number): ()
 	buffer.fill(Output, OutputOffset, 0, Omega + K)
 
@@ -652,6 +666,7 @@ function BitPack.EncodeHintBits(H: buffer, Output: buffer, OutputOffset: number,
 	end
 end
 
+@native
 function BitPack.DecodeHintBits(Data: buffer, DataOffset: number, H: buffer, K: number, Omega: number): boolean
 	buffer.fill(H, 0, 0, K * 1024)
 

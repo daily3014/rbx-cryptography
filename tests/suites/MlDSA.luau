@@ -68,7 +68,7 @@ local MLDSA_VARIANTS = {
 }
 
 local function Sha3_256Hex(Data: buffer): string
-	return (SHA3.SHA3_256(Data))
+	return buffer.tostring(SHA3.SHA3_256(Data, true))
 end
 
 local function RunMlDsaTests(Data: MlDsaData, Params: any)

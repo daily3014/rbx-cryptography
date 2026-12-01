@@ -2,7 +2,7 @@
 	Cryptography library: HMAC core shared by HMAC and HKDF
 
 	Example usage:
-		local Digest, Hex = HMACCore.Compute(Message, Key, SHA2.SHA256, 64)
+		local Digest = HMACCore.Compute(Message, Key, SHA2.SHA256, 64)
 --]=]
 
 --!strict
@@ -10,11 +10,10 @@
 
 local SHA2: {[string]: unknown} = require("./SHA2") :: any
 
-export type HashFunction = (...any) -> (string, buffer)
-export type Prepared = (Message: buffer) -> (buffer, string?)
-type DigestOnly = (Message: buffer) -> buffer
-type Core = {
-	Digest: (Message: buffer, InitialState: buffer, OutputBytes: number, PrefixBytes: number?) -> buffer,
+export type HashFunction = (Message: buffer, ...any) -> buffer
+export type Prepared = (Message: buffer) -> buffer
+export type Core = {
+	Digest: (Message: buffer, InitialState: buffer, OutputBytes: number, PrefixBytes: number?, Output: buffer?, ExplicitLength: number?) -> buffer,
 	Compress: (Blocks: buffer, Offset: number, Length: number, State: buffer) -> (),
 	IV: buffer,
 	StateBytes: number,
@@ -25,46 +24,21 @@ type Core = {
 local INNER_PAD = 0x36363636
 local OUTER_PAD = 0x5c5c5c5c
 
-local DIGEST_ONLY: {[HashFunction]: DigestOnly | false} = setmetatable({}, {__mode = "k"}) :: any
-local CORES: {[HashFunction]: Core | false} = setmetatable({}, {__mode = "k"}) :: any
+local CORES: {[HashFunction]: Core | boolean} = setmetatable({}, {__mode = "k"}) :: any
+
+local LAST_HASH_FN: HashFunction? = nil
+local LAST_CORE: Core? = nil
 
 local KEY_BLOCK = buffer.create(128)
 local INNER_SCRATCH = buffer.create(64)
 local OUTER_SCRATCH = buffer.create(64)
+local INNER_DIGEST_SCRATCH = buffer.create(64)
 
-local function ResolveDigestOnly(HashFunction: HashFunction): DigestOnly | false
-	if HashFunction == rawget(SHA2, "SHA256") then
-		local SHA256Core = require("./SHA2/SHA256")
-		local Digest256, IV_256 = SHA256Core.Digest_Internal, SHA256Core.IV_256
-		return function(Message: buffer): buffer
-			return Digest256(Message, IV_256, 32)
-		end
-	end
-
-	if HashFunction == rawget(SHA2, "SHA224") then
-		local SHA256Core = require("./SHA2/SHA256")
-		local Digest256, IV_224 = SHA256Core.Digest_Internal, SHA256Core.IV_224
-		return function(Message: buffer): buffer
-			return Digest256(Message, IV_224, 28)
-		end
-	end
-
-	if HashFunction == rawget(SHA2, "SHA384") then
-		local SHA512Core = require("./SHA2/SHA512")
-		local Digest512, IV_384 = SHA512Core.Digest_Internal, SHA512Core.IV_384
-		return function(Message: buffer): buffer
-			return Digest512(Message, IV_384, 48)
-		end
-	end
-
-	if HashFunction == rawget(SHA2, "SHA512") then
-		return require("./SHA2/SHA512").SHA512_Internal
-	end
-
-	return false
+local function BlockSizeError(Expected: number, Got: number): string
+	return `BlockSizeBytes must be {Expected} for this hash function, got {Got}`
 end
 
-local function ResolveCore(HashFunction: HashFunction): Core | false
+local function ResolveCore(HashFunction: HashFunction): Core?
 	if HashFunction == rawget(SHA2, "SHA256") or HashFunction == rawget(SHA2, "SHA224") then
 		local SHA256Core = require("./SHA2/SHA256")
 		local Is256 = HashFunction == rawget(SHA2, "SHA256")
@@ -91,7 +65,7 @@ local function ResolveCore(HashFunction: HashFunction): Core | false
 		}
 	end
 
-	return false
+	return nil
 end
 
 @native
@@ -122,56 +96,54 @@ local function KeyState(Core: Core, BlockKey: buffer, KeyLength: number, Pad: nu
 	return State
 end
 
-@native
-local function Resolve(HashFunction: HashFunction): (DigestOnly | false, Core | false)
-	local DigestOnly = DIGEST_ONLY[HashFunction]
-	if DigestOnly == nil then
-		DigestOnly = ResolveDigestOnly(HashFunction)
-		DIGEST_ONLY[HashFunction] = DigestOnly
+local function Resolve(HashFunction: HashFunction): Core?
+	if HashFunction == LAST_HASH_FN then
+		return LAST_CORE
 	end
 
-	local Core = CORES[HashFunction]
-	if Core == nil then
+	local Cached = CORES[HashFunction]
+	local Core: Core?
+	if Cached == nil then
 		Core = ResolveCore(HashFunction)
-		CORES[HashFunction] = Core
+		CORES[HashFunction] = if Core then Core else false
+	elseif Cached ~= false then
+		Core = Cached :: Core
 	end
 
-	return DigestOnly :: DigestOnly | false, Core :: Core | false
+	if Core then
+		LAST_HASH_FN = HashFunction
+		LAST_CORE = Core
+	end
+
+	return Core
 end
 
-@native
-local function BlockKeyOf(Key: buffer, HashFunction: HashFunction, DigestOnly: DigestOnly | false, BlockSizeBytes: number): (buffer, number)
+local function BlockKeyOf(Key: buffer, HashFunction: HashFunction, BlockSizeBytes: number): (buffer, number)
 	local KeyLength: number = buffer.len(Key)
 	if KeyLength <= BlockSizeBytes then
 		return Key, KeyLength
 	end
 
-	if DigestOnly then
-		local Digest = DigestOnly(Key)
-		return Digest, buffer.len(Digest)
-	end
-
-	local _, Digest = HashFunction(Key)
+	local Digest: buffer = HashFunction(Key)
 	return Digest, buffer.len(Digest)
 end
 
-@native
 local function Prepare(Key: buffer, HashFunction: HashFunction, BlockSizeBytes: number): Prepared
-	local DigestOnly, Core = Resolve(HashFunction)
+	local Core = Resolve(HashFunction)
 	if Core and Core.BlockBytes ~= BlockSizeBytes then
-		error(`BlockSizeBytes must be {Core.BlockBytes} for this hash function, got {BlockSizeBytes}`, 3)
+		error(BlockSizeError(Core.BlockBytes, BlockSizeBytes), 3)
 	end
 
-	local BlockKey, KeyLength = BlockKeyOf(Key, HashFunction, DigestOnly, BlockSizeBytes)
+	local BlockKey, KeyLength = BlockKeyOf(Key, HashFunction, BlockSizeBytes)
 
 	if Core then
 		local InnerState = KeyState(Core, BlockKey, KeyLength, INNER_PAD, buffer.create(Core.StateBytes))
 		local OuterState = KeyState(Core, BlockKey, KeyLength, OUTER_PAD, buffer.create(Core.StateBytes))
 		local Digest, OutputBytes = Core.Digest, Core.OutputBytes
 
-		return @native function(Message: buffer): (buffer, string?)
-			local InnerDigest = Digest(Message, InnerState, OutputBytes, BlockSizeBytes)
-			return Digest(InnerDigest, OuterState, OutputBytes, BlockSizeBytes), nil
+		return @native function(Message: buffer): buffer
+			Digest(Message, InnerState, OutputBytes, BlockSizeBytes, INNER_DIGEST_SCRATCH)
+			return Digest(INNER_DIGEST_SCRATCH, OuterState, OutputBytes, BlockSizeBytes, nil, OutputBytes)
 		end
 	end
 
@@ -180,7 +152,7 @@ local function Prepare(Key: buffer, HashFunction: HashFunction, BlockSizeBytes: 
 	local OuterPad = buffer.create(BlockSizeBytes)
 	WritePaddedKey(OuterPad, BlockKey, KeyLength, BlockSizeBytes, OUTER_PAD)
 
-	return @native function(Message: buffer): (buffer, string?)
+	return @native function(Message: buffer): buffer
 		local MessageLength: number = buffer.len(Message)
 		local Inner = buffer.create(BlockSizeBytes + MessageLength)
 		buffer.copy(Inner, 0, InnerPad, 0, BlockSizeBytes)
@@ -188,44 +160,42 @@ local function Prepare(Key: buffer, HashFunction: HashFunction, BlockSizeBytes: 
 			buffer.copy(Inner, BlockSizeBytes, Message, 0, MessageLength)
 		end
 
-		local InnerDigest: buffer
-		if DigestOnly then
-			InnerDigest = DigestOnly(Inner)
-		else
-			local _, Digest = HashFunction(Inner)
-			InnerDigest = Digest
-		end
+		local InnerDigest: buffer = HashFunction(Inner)
 		local InnerLength: number = buffer.len(InnerDigest)
 		local Outer = buffer.create(BlockSizeBytes + InnerLength)
 		buffer.copy(Outer, 0, OuterPad, 0, BlockSizeBytes)
 		buffer.copy(Outer, BlockSizeBytes, InnerDigest, 0, InnerLength)
 
-		if DigestOnly then
-			return DigestOnly(Outer), nil
-		end
-
-		local Hex, Digest = HashFunction(Outer)
-		return Digest, Hex
+		return (HashFunction(Outer))
 	end
 end
 
 @native
-local function Compute(Message: buffer, Key: buffer, HashFunction: HashFunction, BlockSizeBytes: number): (buffer, string?)
-	local DigestOnly, Core = Resolve(HashFunction)
-	if Core and Core.BlockBytes ~= BlockSizeBytes then
-		error(`BlockSizeBytes must be {Core.BlockBytes} for this hash function, got {BlockSizeBytes}`, 3)
+local function ComputeCore(Core: Core, Message: buffer, Key: buffer, BlockSizeBytes: number, Output: buffer?, MessageLength: number?): buffer
+	local KeyLength: number = buffer.len(Key)
+	local BlockKey = Key
+	if KeyLength > BlockSizeBytes then
+		BlockKey = Core.Digest(Key, Core.IV, Core.OutputBytes, nil, INNER_DIGEST_SCRATCH)
+		KeyLength = Core.OutputBytes
 	end
+	local Digest, OutputBytes = Core.Digest, Core.OutputBytes
+	KeyState(Core, BlockKey, KeyLength, INNER_PAD, INNER_SCRATCH)
+	KeyState(Core, BlockKey, KeyLength, OUTER_PAD, OUTER_SCRATCH)
+	Digest(Message, INNER_SCRATCH, OutputBytes, BlockSizeBytes, INNER_DIGEST_SCRATCH, MessageLength)
+	return Digest(INNER_DIGEST_SCRATCH, OUTER_SCRATCH, OutputBytes, BlockSizeBytes, Output, OutputBytes)
+end
 
-	local BlockKey, KeyLength = BlockKeyOf(Key, HashFunction, DigestOnly, BlockSizeBytes)
-
+@native
+local function Compute(Message: buffer, Key: buffer, HashFunction: HashFunction, BlockSizeBytes: number): buffer
+	local Core = Resolve(HashFunction)
 	if Core then
-		local Digest, OutputBytes = Core.Digest, Core.OutputBytes
-		KeyState(Core, BlockKey, KeyLength, INNER_PAD, INNER_SCRATCH)
-		KeyState(Core, BlockKey, KeyLength, OUTER_PAD, OUTER_SCRATCH)
-		local InnerDigest = Digest(Message, INNER_SCRATCH, OutputBytes, BlockSizeBytes)
-		return Digest(InnerDigest, OUTER_SCRATCH, OutputBytes, BlockSizeBytes), nil
+		if Core.BlockBytes ~= BlockSizeBytes then
+			error(BlockSizeError(Core.BlockBytes, BlockSizeBytes), 3)
+		end
+		return (ComputeCore(Core, Message, Key, BlockSizeBytes))
 	end
 
+	local BlockKey, KeyLength = BlockKeyOf(Key, HashFunction, BlockSizeBytes)
 	local MessageLength: number = buffer.len(Message)
 	local Inner = buffer.create(BlockSizeBytes + MessageLength)
 	WritePaddedKey(Inner, BlockKey, KeyLength, BlockSizeBytes, INNER_PAD)
@@ -233,27 +203,52 @@ local function Compute(Message: buffer, Key: buffer, HashFunction: HashFunction,
 		buffer.copy(Inner, BlockSizeBytes, Message, 0, MessageLength)
 	end
 
-	local InnerDigest: buffer
-	if DigestOnly then
-		InnerDigest = DigestOnly(Inner)
-	else
-		local _, Digest = HashFunction(Inner)
-		InnerDigest = Digest
-	end
+	local InnerDigest: buffer = HashFunction(Inner)
 	local InnerLength: number = buffer.len(InnerDigest)
 	local Outer = buffer.create(BlockSizeBytes + InnerLength)
 	WritePaddedKey(Outer, BlockKey, KeyLength, BlockSizeBytes, OUTER_PAD)
 	buffer.copy(Outer, BlockSizeBytes, InnerDigest, 0, InnerLength)
 
-	if DigestOnly then
-		return DigestOnly(Outer), nil
-	end
+	return (HashFunction(Outer))
+end
 
-	local Hex, Digest = HashFunction(Outer)
-	return Digest, Hex
+local function ResolveFastCore(HashFunction: HashFunction, BlockSizeBytes: number): Core?
+	local Core = Resolve(HashFunction)
+	if not Core then
+		return nil
+	end
+	if Core.BlockBytes ~= BlockSizeBytes then
+		error(BlockSizeError(Core.BlockBytes, BlockSizeBytes), 3)
+	end
+	return Core
+end
+
+@native
+local function LoadKeyStates(Core: Core, Key: buffer, KeyLength: number, InnerState: buffer, OuterState: buffer): ()
+	local BlockKey = Key
+	local Len = KeyLength
+	if Len > Core.BlockBytes then
+		BlockKey = Core.Digest(Key, Core.IV, Core.OutputBytes, nil, INNER_DIGEST_SCRATCH, Len)
+		Len = Core.OutputBytes
+	end
+	KeyState(Core, BlockKey, Len, INNER_PAD, InnerState)
+	KeyState(Core, BlockKey, Len, OUTER_PAD, OuterState)
+end
+
+@native
+local function ComputeWithStates(Core: Core, Message: buffer, MessageLength: number, InnerState: buffer, OuterState: buffer, Output: buffer): ()
+	local Digest = Core.Digest
+	local OutputBytes = Core.OutputBytes
+	local BlockBytes = Core.BlockBytes
+	Digest(Message, InnerState, OutputBytes, BlockBytes, INNER_DIGEST_SCRATCH, MessageLength)
+	Digest(INNER_DIGEST_SCRATCH, OuterState, OutputBytes, BlockBytes, Output, OutputBytes)
 end
 
 return {
 	Compute = Compute,
 	Prepare = Prepare,
+	ResolveFastCore = ResolveFastCore,
+	ComputeCore = ComputeCore,
+	LoadKeyStates = LoadKeyStates,
+	ComputeWithStates = ComputeWithStates,
 }

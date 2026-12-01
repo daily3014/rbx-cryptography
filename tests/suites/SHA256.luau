@@ -57,7 +57,7 @@ Testing.Describe("SHA-256 Tadashi Tests", function()
 						then Testing.ExpandPattern(Test.msgPattern.pattern, Test.msgPattern.length)
 						else FromHex(Test.msg :: string)
 
-					Testing.Expect((SHA256(Msg))).ToBe(Test.digest)
+					Testing.Expect(buffer.tostring(SHA256(Msg, true))).ToBe(Test.digest)
 				end)
 			end
 		end)

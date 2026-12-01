@@ -15,7 +15,6 @@
 
 --!strict
 --!optimize 2
---!native
 
 local TAG_SIZE = 16
 local BLOCK_SIZE = 16
@@ -25,6 +24,7 @@ local HIGH_BIT = 2 ^ 128
 local CONTEXT = buffer.create(352)
 local TAIL = buffer.create(BLOCK_SIZE)
 
+@native
 local function DecodeKey(Key: buffer): (number, number, number, number, number, number, number, number, number, number, number)
 	local W0 = bit32.band(buffer.readu32(Key, 0), 0x0fffffff)
 	local W1 = bit32.band(buffer.readu32(Key, 4), 0x0ffffffc)
@@ -58,6 +58,7 @@ local function DecodeKey(Key: buffer): (number, number, number, number, number, 
 		R5 * (5 * 2 ^ -130)
 end
 
+@native
 local function MulLimbs(Context: buffer, AOff: number, BOff: number, OutOff: number)
 	local X0, X1, X2, X3, X4, X5 = buffer.readf64(Context, AOff), buffer.readf64(Context, AOff + 8), buffer.readf64(Context, AOff + 16), buffer.readf64(Context, AOff + 24), buffer.readf64(Context, AOff + 32), buffer.readf64(Context, AOff + 40)
 	local R0, R1, R2, R3, R4, R5 = buffer.readf64(Context, BOff), buffer.readf64(Context, BOff + 8), buffer.readf64(Context, BOff + 16), buffer.readf64(Context, BOff + 24), buffer.readf64(Context, BOff + 32), buffer.readf64(Context, BOff + 40)
@@ -106,6 +107,7 @@ local function MulLimbs(Context: buffer, AOff: number, BOff: number, OutOff: num
 	buffer.writef64(Context, OutOff + 80, Q5 * (5 * 2 ^ -130))
 end
 
+@native
 local function PreparePowers(Context: buffer, R0: number, R1: number, R2: number, R3: number, R4: number, R5: number, S1: number, S2: number, S3: number, S4: number, S5: number)
 	buffer.writef64(Context, 0, R0); buffer.writef64(Context, 8, R1); buffer.writef64(Context, 16, R2); buffer.writef64(Context, 24, R3)
 	buffer.writef64(Context, 32, R4); buffer.writef64(Context, 40, R5); buffer.writef64(Context, 48, S1); buffer.writef64(Context, 56, S2)
@@ -115,6 +117,7 @@ local function PreparePowers(Context: buffer, R0: number, R1: number, R2: number
 	MulLimbs(Context, 88, 88, 264)
 end
 
+@native
 local function CopyTail(Tail: buffer, Data: buffer, Offset: number, TailLength: number)
 	buffer.writef64(Tail, 0, 0)
 	buffer.writef64(Tail, 8, 0)
@@ -129,6 +132,7 @@ local function CopyTail(Tail: buffer, Data: buffer, Offset: number, TailLength: 
 	end
 end
 
+@native
 local function AbsorbRegs(Data: buffer, Offset: number, EndPos: number, HighBit: number, H0: number, H1: number, H2: number, H3: number, H4: number, H5: number, R0: number, R1: number, R2: number, R3: number, R4: number, R5: number, S1: number, S2: number, S3: number, S4: number, S5: number): (number, number, number, number, number, number)
 	for Position = Offset, EndPos - 16, 16 do
 		local M0 = buffer.readu32(Data, Position)
@@ -175,6 +179,7 @@ local function AbsorbRegs(Data: buffer, Offset: number, EndPos: number, HighBit:
 	return H0, H1, H2, H3, H4, H5
 end
 
+@native
 local function AbsorbBatch(Context: buffer, Data: buffer, BatchBytes: number, HighBit: number, H0: number, H1: number, H2: number, H3: number, H4: number, H5: number): (number, number, number, number, number, number)
 	for Position = 0, BatchBytes - 64, 64 do
 		local A0, A1, A2, A3, A4, A5 = 0, 0, 0, 0, 0, 0
@@ -286,6 +291,7 @@ local function AbsorbBatch(Context: buffer, Data: buffer, BatchBytes: number, Hi
 	return H0, H1, H2, H3, H4, H5
 end
 
+@native
 local function FinalizeFromRegs(H0: number, H1: number, H2: number, H3: number, H4: number, H5: number, Key: buffer): (number, number, number, number)
 	repeat
 		local C0 = math.floor(H0 * 2 ^ -22) * 2 ^ 22
@@ -337,6 +343,26 @@ local function FinalizeFromRegs(H0: number, H1: number, H2: number, H3: number, 
 	return W0, W1, W2, W3
 end
 
+@native
+local function AbsorbFullBlocks(Data: buffer, FullBytes: number, PowersReady: boolean, H0: number, H1: number, H2: number, H3: number, H4: number, H5: number, R0: number, R1: number, R2: number, R3: number, R4: number, R5: number, S1: number, S2: number, S3: number, S4: number, S5: number): (boolean, number, number, number, number, number, number)
+	local BlockCount = FullBytes // BLOCK_SIZE
+	if BlockCount >= 20 then
+		if not PowersReady then
+			PreparePowers(CONTEXT, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
+			PowersReady = true
+		end
+		local BatchBytes = (BlockCount - BlockCount % 4) * BLOCK_SIZE
+		H0, H1, H2, H3, H4, H5 = AbsorbBatch(CONTEXT, Data, BatchBytes, HIGH_BIT, H0, H1, H2, H3, H4, H5)
+		if BatchBytes < FullBytes then
+			H0, H1, H2, H3, H4, H5 = AbsorbRegs(Data, BatchBytes, FullBytes, HIGH_BIT, H0, H1, H2, H3, H4, H5, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
+		end
+	else
+		H0, H1, H2, H3, H4, H5 = AbsorbRegs(Data, 0, FullBytes, HIGH_BIT, H0, H1, H2, H3, H4, H5, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
+	end
+	return PowersReady, H0, H1, H2, H3, H4, H5
+end
+
+@native
 local function AeadHash(Key: buffer, AdditionalData: buffer, Ciphertext: buffer): (number, number, number, number)
 	local R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5 = DecodeKey(Key)
 	local H0, H1, H2, H3, H4, H5 = 0, 0, 0, 0, 0, 0
@@ -347,18 +373,7 @@ local function AeadHash(Key: buffer, AdditionalData: buffer, Ciphertext: buffer)
 		local TailLength = AadLen % BLOCK_SIZE
 		local FullBytes = AadLen - TailLength
 		if FullBytes > 0 then
-			local BlockCount = FullBytes // BLOCK_SIZE
-			if BlockCount >= 20 then
-				PreparePowers(CONTEXT, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
-				PowersReady = true
-				local BatchBytes = (BlockCount - BlockCount % 4) * BLOCK_SIZE
-				H0, H1, H2, H3, H4, H5 = AbsorbBatch(CONTEXT, AdditionalData, BatchBytes, HIGH_BIT, H0, H1, H2, H3, H4, H5)
-				if BatchBytes < FullBytes then
-					H0, H1, H2, H3, H4, H5 = AbsorbRegs(AdditionalData, BatchBytes, FullBytes, HIGH_BIT, H0, H1, H2, H3, H4, H5, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
-				end
-			else
-				H0, H1, H2, H3, H4, H5 = AbsorbRegs(AdditionalData, 0, FullBytes, HIGH_BIT, H0, H1, H2, H3, H4, H5, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
-			end
+			PowersReady, H0, H1, H2, H3, H4, H5 = AbsorbFullBlocks(AdditionalData, FullBytes, PowersReady, H0, H1, H2, H3, H4, H5, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
 		end
 		if TailLength > 0 then
 			local Tail = TAIL
@@ -372,19 +387,7 @@ local function AeadHash(Key: buffer, AdditionalData: buffer, Ciphertext: buffer)
 		local TailLength = CtLen % BLOCK_SIZE
 		local FullBytes = CtLen - TailLength
 		if FullBytes > 0 then
-			local BlockCount = FullBytes // BLOCK_SIZE
-			if BlockCount >= 20 then
-				if not PowersReady then
-					PreparePowers(CONTEXT, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
-				end
-				local BatchBytes = (BlockCount - BlockCount % 4) * BLOCK_SIZE
-				H0, H1, H2, H3, H4, H5 = AbsorbBatch(CONTEXT, Ciphertext, BatchBytes, HIGH_BIT, H0, H1, H2, H3, H4, H5)
-				if BatchBytes < FullBytes then
-					H0, H1, H2, H3, H4, H5 = AbsorbRegs(Ciphertext, BatchBytes, FullBytes, HIGH_BIT, H0, H1, H2, H3, H4, H5, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
-				end
-			else
-				H0, H1, H2, H3, H4, H5 = AbsorbRegs(Ciphertext, 0, FullBytes, HIGH_BIT, H0, H1, H2, H3, H4, H5, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
-			end
+			PowersReady, H0, H1, H2, H3, H4, H5 = AbsorbFullBlocks(Ciphertext, FullBytes, PowersReady, H0, H1, H2, H3, H4, H5, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
 		end
 		if TailLength > 0 then
 			local Tail = TAIL
@@ -403,26 +406,8 @@ local function AeadHash(Key: buffer, AdditionalData: buffer, Ciphertext: buffer)
 	return FinalizeFromRegs(H0, H1, H2, H3, H4, H5, Key)
 end
 
-local Poly1305 = {}
-
-function Poly1305.Tag(Message: buffer, Key: buffer): buffer
-	if Message == nil then
-		error("Message cannot be nil", 2)
-	end
-	if typeof(Message) ~= "buffer" then
-		error(`Message must be a buffer, got {typeof(Message)}`, 2)
-	end
-	if Key == nil then
-		error("Key cannot be nil", 2)
-	end
-	if typeof(Key) ~= "buffer" then
-		error(`Key must be a buffer, got {typeof(Key)}`, 2)
-	end
-	local KeyLength: number = buffer.len(Key)
-	if KeyLength ~= POLY1305_KEY_SIZE then
-		error(`Key must be exactly {POLY1305_KEY_SIZE} bytes long, got {KeyLength} bytes`, 2)
-	end
-
+@native
+local function TagCore(Message: buffer, Key: buffer): buffer
 	local R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5 = DecodeKey(Key)
 	local H0, H1, H2, H3, H4, H5 = 0, 0, 0, 0, 0, 0
 
@@ -430,18 +415,11 @@ function Poly1305.Tag(Message: buffer, Key: buffer): buffer
 	local TailLength = Length % BLOCK_SIZE
 	local FullBytes = Length - TailLength
 
-	if FullBytes > 0 then
-		local BlockCount = FullBytes // BLOCK_SIZE
-		if BlockCount >= 20 then
-			PreparePowers(CONTEXT, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
-			local BatchBytes = (BlockCount - BlockCount % 4) * BLOCK_SIZE
-			H0, H1, H2, H3, H4, H5 = AbsorbBatch(CONTEXT, Message, BatchBytes, HIGH_BIT, H0, H1, H2, H3, H4, H5)
-			if BatchBytes < FullBytes then
-				H0, H1, H2, H3, H4, H5 = AbsorbRegs(Message, BatchBytes, FullBytes, HIGH_BIT, H0, H1, H2, H3, H4, H5, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
-			end
-		else
-			H0, H1, H2, H3, H4, H5 = AbsorbRegs(Message, 0, FullBytes, HIGH_BIT, H0, H1, H2, H3, H4, H5, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
-		end
+	if FullBytes >= 20 * BLOCK_SIZE then
+		local _
+		_, H0, H1, H2, H3, H4, H5 = AbsorbFullBlocks(Message, FullBytes, false, H0, H1, H2, H3, H4, H5, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
+	elseif FullBytes > 0 then
+		H0, H1, H2, H3, H4, H5 = AbsorbRegs(Message, 0, FullBytes, HIGH_BIT, H0, H1, H2, H3, H4, H5, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
 	end
 
 	if TailLength > 0 then
@@ -460,6 +438,31 @@ function Poly1305.Tag(Message: buffer, Key: buffer): buffer
 	return Output
 end
 
+local Poly1305 = {}
+
+@native
+function Poly1305.Tag(Message: buffer, Key: buffer): buffer
+	if Message == nil then
+		error("Message cannot be nil", 2)
+	end
+	if typeof(Message) ~= "buffer" then
+		error(`Message must be a buffer, got {typeof(Message)}`, 2)
+	end
+	if Key == nil then
+		error("Key cannot be nil", 2)
+	end
+	if typeof(Key) ~= "buffer" then
+		error(`Key must be a buffer, got {typeof(Key)}`, 2)
+	end
+	local KeyLength: number = buffer.len(Key)
+	if KeyLength ~= POLY1305_KEY_SIZE then
+		error(`Key must be exactly {POLY1305_KEY_SIZE} bytes long, got {KeyLength} bytes`, 2)
+	end
+
+	return TagCore(Message, Key)
+end
+
+@native
 function Poly1305.AeadTag(Key: buffer, AdditionalData: buffer, Ciphertext: buffer): buffer
 	local W0, W1, W2, W3 = AeadHash(Key, AdditionalData, Ciphertext)
 	local Output = buffer.create(TAG_SIZE)
@@ -470,6 +473,7 @@ function Poly1305.AeadTag(Key: buffer, AdditionalData: buffer, Ciphertext: buffe
 	return Output
 end
 
+@native
 function Poly1305.AeadVerify(Key: buffer, AdditionalData: buffer, Ciphertext: buffer, Tag: buffer): boolean
 	local W0, W1, W2, W3 = AeadHash(Key, AdditionalData, Ciphertext)
 	local Diff = bit32.bor(

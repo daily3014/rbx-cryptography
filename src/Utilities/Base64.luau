@@ -10,67 +10,83 @@
 
 --!strict
 --!optimize 2
---!native
 
 local PADDING_CHARACTER = 61
 local INVALID_ENTRY = 0x80000000
 local MAX_VALID_ASCII = 122
-local ALPHABET_BYTES: buffer = buffer.create(64) do
-	local Characters = {
-		65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80,
-		81, 82, 83, 84, 85, 86, 87, 88, 89, 90,
-		97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112,
-		113, 114, 115, 116, 117, 118, 119, 120, 121, 122,
-		48, 49, 50, 51, 52, 53, 54, 55, 56, 57,
-		43, 47
-	}
-
-	for Index = 1, 64 do
-		buffer.writeu8(ALPHABET_BYTES, Index - 1, Characters[Index])
-	end
-end
+local ALPHABET_BYTES: buffer = buffer.fromstring("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
 
 local INVALID_SEXTET = 255
 
 local DECODE_TET: buffer = buffer.create(256) do
 	buffer.fill(DECODE_TET, 0, INVALID_SEXTET)
-	for Index = 1, 64 do
-		buffer.writeu8(DECODE_TET, buffer.readu8(ALPHABET_BYTES, Index - 1), Index - 1)
+	for Index = 0, 63 do
+		buffer.writeu8(DECODE_TET, buffer.readu8(ALPHABET_BYTES, Index), Index)
 	end
 end
 
 local DECODE_TABLE_SIZE = (MAX_VALID_ASCII * 256 + MAX_VALID_ASCII + 1) * 4
-local DECODE_HIGH: buffer = buffer.create(DECODE_TABLE_SIZE)
-local DECODE_LOW: buffer = buffer.create(DECODE_TABLE_SIZE)
-do
-	for Key = 0, DECODE_TABLE_SIZE - 4, 4 do
-		buffer.writeu32(DECODE_HIGH, Key, INVALID_ENTRY)
-		buffer.writeu32(DECODE_LOW, Key, INVALID_ENTRY)
+local DECODE_HIGH: buffer? = nil
+local DECODE_LOW: buffer? = nil
+local ENCODE_12: buffer? = nil
+
+@native
+local function GetEncode12(): buffer
+	local Table = ENCODE_12
+	if Table then
+		return Table
 	end
 
+	local Built = buffer.create(8192)
+	local Alphabet = ALPHABET_BYTES
+	for Pair = 0, 4095 do
+		buffer.writeu16(Built, Pair * 2,
+			buffer.readu8(Alphabet, Pair // 64) + buffer.readu8(Alphabet, Pair % 64) * 256)
+	end
+
+	ENCODE_12 = Built
+	return Built
+end
+
+@native
+local function GetDecodeTables(): (buffer, buffer)
+	local High = DECODE_HIGH
+	local Low = DECODE_LOW
+	if High and Low then
+		return High, Low
+	end
+
+	local BuiltHigh = buffer.create(DECODE_TABLE_SIZE)
+	local BuiltLow = buffer.create(DECODE_TABLE_SIZE)
+	for Key = 0, DECODE_TABLE_SIZE - 4, 4 do
+		buffer.writeu32(BuiltHigh, Key, INVALID_ENTRY)
+		buffer.writeu32(BuiltLow, Key, INVALID_ENTRY)
+	end
+
+	local DecodeTet = DECODE_TET
 	for Char1 = 0, MAX_VALID_ASCII do
-		local Sextet1 = buffer.readu8(DECODE_TET, Char1)
+		local Sextet1 = buffer.readu8(DecodeTet, Char1)
 		if Sextet1 < 64 then
+			local HighS1 = Sextet1 // 16 + (Sextet1 % 16) * 4096
+			local Base = Char1 * 1024
 			for Char0 = 0, MAX_VALID_ASCII do
-				local Sextet0 = buffer.readu8(DECODE_TET, Char0)
+				local Sextet0 = buffer.readu8(DecodeTet, Char0)
 				if Sextet0 < 64 then
-					local Key = (Char0 + Char1 * 256) * 4
-					buffer.writeu32(DECODE_HIGH, Key, Sextet0 * 4 + Sextet1 // 16 + (Sextet1 % 16) * 16 * 256)
-					buffer.writeu32(DECODE_LOW, Key, (Sextet0 // 4) * 256 + ((Sextet0 % 4) * 64 + Sextet1) * 65536)
+					local Key = Base + Char0 * 4
+					buffer.writeu32(BuiltHigh, Key, Sextet0 * 4 + HighS1)
+					buffer.writeu32(BuiltLow, Key, (Sextet0 // 4) * 256 + ((Sextet0 % 4) * 64 + Sextet1) * 65536)
 				end
 			end
 		end
 	end
-end
 
-local ENCODE_12: buffer = buffer.create(8192) do
-	for Pair = 0, 4095 do
-		buffer.writeu16(ENCODE_12, Pair * 2,
-			buffer.readu8(ALPHABET_BYTES, Pair // 64) + buffer.readu8(ALPHABET_BYTES, Pair % 64) * 256)
-	end
+	DECODE_HIGH = BuiltHigh
+	DECODE_LOW = BuiltLow
+	return BuiltHigh, BuiltLow
 end
 
 
+@native
 local function Encode(Input: buffer): buffer
 	local InputLength: number = buffer.len(Input)
 	if InputLength == 0 then
@@ -78,7 +94,7 @@ local function Encode(Input: buffer): buffer
 	end
 
 	local Output = buffer.create(((InputLength + 2) // 3) * 4)
-	local Table = ENCODE_12
+	local Table = ENCODE_12 or GetEncode12()
 	local AlphabetBytes = ALPHABET_BYTES
 	local InputIndex = 0
 	local OutputIndex = 0
@@ -308,6 +324,7 @@ local function Encode(Input: buffer): buffer
 	return Output
 end
 
+@native
 local function DecodeQuartetHL(
 	Input: buffer,
 	Output: buffer,
@@ -324,6 +341,7 @@ local function DecodeQuartetHL(
 	return Bytes
 end
 
+@native
 local function DecodeQuartetLH(
 	Input: buffer,
 	Output: buffer,
@@ -340,6 +358,7 @@ local function DecodeQuartetLH(
 	return Bytes
 end
 
+@native
 local function DecodeBlocks(Input: buffer, Output: buffer, High: buffer, Low: buffer, StopIn: number): boolean
 	for InputIndex = 0, StopIn, 128 do
 		local OutputIndex = InputIndex * 0.75
@@ -384,6 +403,7 @@ local function DecodeBlocks(Input: buffer, Output: buffer, High: buffer, Low: bu
 	return true
 end
 
+@native
 local function DecodeBody(Input: buffer, Output: buffer, High: buffer, Low: buffer, BodyEnd: number): boolean
 	local InputIndex = 0
 	local OutputIndex = 0
@@ -418,6 +438,7 @@ local function DecodeBody(Input: buffer, Output: buffer, High: buffer, Low: buff
 	return not bit32.btest(Invalid, INVALID_ENTRY)
 end
 
+@native
 local function Decode(Input: buffer): buffer?
 	if typeof(Input) ~= "buffer" then
 		return nil
@@ -445,7 +466,12 @@ local function Decode(Input: buffer): buffer?
 	local BodyEnd = InputLength - 4
 
 	if BodyEnd > 0 then
-		local Ok, Valid = pcall(DecodeBody, Input, Output, DECODE_HIGH, DECODE_LOW, BodyEnd)
+		local High = DECODE_HIGH
+		local Low = DECODE_LOW
+		if not High or not Low then
+			High, Low = GetDecodeTables()
+		end
+		local Ok, Valid = pcall(DecodeBody, Input, Output, High :: buffer, Low :: buffer, BodyEnd)
 		if not Ok or not Valid then
 			return nil
 		end

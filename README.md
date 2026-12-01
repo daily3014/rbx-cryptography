@@ -21,7 +21,8 @@ local CSPRNG = Cryptography.Utilities.CSPRNG
 local Message = buffer.fromstring("Hello World")
 
 -- Hash
-local Hex = Hashing.SHA2.SHA256(Message)
+local Digest = Hashing.SHA2.SHA256(Message)
+local HexDigest = Hashing.SHA2.SHA256(Message, true)
 
 -- Encrypt and decrypt with ChaCha20-Poly1305
 local Key, Nonce = CSPRNG.RandomBytes(32), CSPRNG.RandomBytes(12)

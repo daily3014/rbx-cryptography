@@ -194,7 +194,7 @@ end
 
 @native
 local function HashDigest(InputData: buffer, OutputLength: number, KeyData: buffer?): buffer
-	local State = STATE
+	local State: buffer = STATE
 	local KeyLength = if KeyData then buffer.len(KeyData) else 0
 	buffer.writeu32(State, 0, bit32.bxor(0xf2bdc908, KeyLength * 256 + OutputLength))
 	buffer.writeu32(State, 4, 0x6a09e667)

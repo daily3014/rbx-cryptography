@@ -12,7 +12,6 @@
 
 --!strict
 --!optimize 2
---!native
 
 local SHA3 = require("../../Hashing/SHA3")
 local BitPack = require("./BitPack")
@@ -38,6 +37,7 @@ local MATRIX_CACHE_RHO: buffer = buffer.create(32)
 local MATRIX_CACHE_DIMENSIONS = 0
 local MATRIX_CACHE_VALUE: buffer? = nil
 
+@native
 local function InterleaveSeed(Src: buffer, SrcOffset: number, Lanes: number, DstA: buffer, DstB: buffer): ()
 	for Lane = 0, Lanes - 1 do
 		local Lo = buffer.readu32(Src, SrcOffset + Lane * 8)
@@ -64,6 +64,7 @@ local function InterleaveSeed(Src: buffer, SrcOffset: number, Lanes: number, Dst
 	end
 end
 
+@native
 local function ZeroTailFrom20(StateA: buffer, StateB: buffer): ()
 	buffer.writef64(StateA, 20, 0); buffer.writef64(StateA, 28, 0); buffer.writef64(StateA, 36, 0); buffer.writef64(StateA, 44, 0); buffer.writef64(StateA, 52, 0)
 	buffer.writef64(StateA, 60, 0); buffer.writef64(StateA, 68, 0); buffer.writef64(StateA, 76, 0); buffer.writef64(StateA, 84, 0); buffer.writef64(StateA, 92, 0)
@@ -71,6 +72,7 @@ local function ZeroTailFrom20(StateA: buffer, StateB: buffer): ()
 	buffer.writef64(StateB, 60, 0); buffer.writef64(StateB, 68, 0); buffer.writef64(StateB, 76, 0); buffer.writef64(StateB, 84, 0); buffer.writef64(StateB, 92, 0)
 end
 
+@native
 local function ZeroTailFrom36(StateA: buffer, StateB: buffer): ()
 	buffer.writef64(StateA, 36, 0); buffer.writef64(StateA, 44, 0); buffer.writef64(StateA, 52, 0); buffer.writef64(StateA, 60, 0)
 	buffer.writef64(StateA, 68, 0); buffer.writef64(StateA, 76, 0); buffer.writef64(StateA, 84, 0); buffer.writef64(StateA, 92, 0)
@@ -78,6 +80,7 @@ local function ZeroTailFrom36(StateA: buffer, StateB: buffer): ()
 	buffer.writef64(StateB, 68, 0); buffer.writef64(StateB, 76, 0); buffer.writef64(StateB, 84, 0); buffer.writef64(StateB, 92, 0)
 end
 
+@native
 local function SeedMatches(Cached: buffer, Rho: buffer, RhoOffset: number): boolean
 	return buffer.readu32(Cached, 0) == buffer.readu32(Rho, RhoOffset)
 		and buffer.readu32(Cached, 4) == buffer.readu32(Rho, RhoOffset + 4)
@@ -91,6 +94,7 @@ end
 
 local Sampling = {}
 
+@native
 function Sampling.ExpandA(Rho: buffer, RhoOffset: number, K: number, L: number): buffer
 	local Dimensions = K * 16 + L
 	local Cached = MATRIX_CACHE_VALUE
@@ -199,6 +203,7 @@ function Sampling.ExpandA(Rho: buffer, RhoOffset: number, K: number, L: number):
 	return Mat
 end
 
+@native
 local function SampleS2FromState(StateA: buffer, StateB: buffer, Chunk: buffer, Poly: buffer): ()
 	local Modulus = Q
 	local Out = 0
@@ -283,6 +288,7 @@ local function SampleS2FromState(StateA: buffer, StateB: buffer, Chunk: buffer, 
 	end
 end
 
+@native
 local function SampleS4FromState(StateA: buffer, StateB: buffer, Chunk: buffer, Poly: buffer): ()
 	local Modulus = Q
 	local Out = 0
@@ -343,6 +349,7 @@ local function SampleS4FromState(StateA: buffer, StateB: buffer, Chunk: buffer, 
 	end
 end
 
+@native
 local function InitSeed64State(SeedA: buffer, SeedB: buffer, StateA: buffer, StateB: buffer, Nonce: number): ()
 	local Lo = bit32.bor(Nonce, 0x1F0000)
 	local T: number
@@ -363,6 +370,7 @@ local function InitSeed64State(SeedA: buffer, SeedB: buffer, StateA: buffer, Sta
 	buffer.writeu32(StateB, 64, 0x80000000)
 end
 
+@native
 function Sampling.ExpandS(RhoPrime: buffer, RhoPrimeOffset: number, Vec: buffer, Eta: number, K: number, StartNonce: number): ()
 	local StateA = STATE_A
 	local StateB = STATE_B
@@ -383,6 +391,7 @@ function Sampling.ExpandS(RhoPrime: buffer, RhoPrimeOffset: number, Vec: buffer,
 	end
 end
 
+@native
 function Sampling.ExpandMask(Seed: buffer, Nonce: number, Vec: buffer, Gamma1: number, L: number): ()
 	local Bits = if Gamma1 == 131072 then 18 else 20
 	local TailBytes = if Gamma1 == 131072 then 32 else 96
@@ -405,6 +414,7 @@ function Sampling.ExpandMask(Seed: buffer, Nonce: number, Vec: buffer, Gamma1: n
 	end
 end
 
+@native
 function Sampling.SampleInBall(Seed: buffer, SeedOffset: number, SeedLength: number, Poly: buffer, Tau: number): ()
 	buffer.fill(Poly, 0, 0, POLY_SIZE)
 

@@ -52,7 +52,7 @@ Testing.Describe("SHA-384 Tadashi Tests", function()
 				end
 
 				Testing.Test(TestName, function()
-					Testing.Expect((SHA384(FromHex(Test.msg)))).ToBe(Test.digest)
+					Testing.Expect(buffer.tostring(SHA384(FromHex(Test.msg), true))).ToBe(Test.digest)
 				end)
 			end
 		end)

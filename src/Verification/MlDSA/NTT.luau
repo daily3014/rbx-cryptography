@@ -12,7 +12,6 @@
 
 --!strict
 --!optimize 2
---!native
 
 local Q = 8380417
 local INV_N = -32736
@@ -250,6 +249,7 @@ end
 
 local Ntt = {}
 
+@native
 function Ntt.ForwardNTTWithOffset(Poly: buffer, BaseOffset: number): ()
 	local Zeta = ZETA_FWD_PACKED
 	for Group = 0, 60, 4 do
@@ -326,6 +326,7 @@ function Ntt.ForwardNTTWithOffset(Poly: buffer, BaseOffset: number): ()
 	end
 end
 
+@native
 function Ntt.InverseNTTWithOffset(Poly: buffer, BaseOffset: number): ()
 	local Zeta = ZETA_INV_PACKED
 	for Block = 0, 15 do
@@ -370,6 +371,7 @@ function Ntt.InverseNTTWithOffset(Poly: buffer, BaseOffset: number): ()
 	end
 end
 
+@native
 function Ntt.InverseNTTProduct(Factor: buffer, Source: buffer, SourceOffset: number, Poly: buffer, BaseOffset: number): ()
 	local Zeta = ZETA_INV_PACKED
 	for Block = 0, 15 do

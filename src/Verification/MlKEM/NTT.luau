@@ -7,7 +7,6 @@
 
 --!strict
 --!optimize 2
---!native
 
 local Q = 3329
 local INV_N = -26
@@ -97,6 +96,7 @@ local function ModQ(Value: number): number
 	return Value - math.floor(Value * INV_Q + 1.5e-4) * Q
 end
 
+@native
 local function DotMul2(F: buffer, FOffset: number, G: buffer, GOffset: number, H: buffer, HOffset: number)
 	local PolyZeta = POLY_MUL_ZETA_EXP
 	for I = 0, 127 do
@@ -122,6 +122,7 @@ local function DotMul2(F: buffer, FOffset: number, G: buffer, GOffset: number, H
 		buffer.writeu16(H, Out + 2, Acc1 - math.floor(Acc1 * INV_Q + 1.5e-4) * Q)
 	end
 end
+@native
 local function DotMul3(F: buffer, FOffset: number, G: buffer, GOffset: number, H: buffer, HOffset: number)
 	local PolyZeta = POLY_MUL_ZETA_EXP
 	for I = 0, 127 do
@@ -154,6 +155,7 @@ local function DotMul3(F: buffer, FOffset: number, G: buffer, GOffset: number, H
 		buffer.writeu16(H, Out + 2, Acc1 - math.floor(Acc1 * INV_Q + 1.5e-4) * Q)
 	end
 end
+@native
 local function DotMul4(F: buffer, FOffset: number, G: buffer, GOffset: number, H: buffer, HOffset: number)
 	local PolyZeta = POLY_MUL_ZETA_EXP
 	for I = 0, 127 do
@@ -193,6 +195,7 @@ local function DotMul4(F: buffer, FOffset: number, G: buffer, GOffset: number, H
 		buffer.writeu16(H, Out + 2, Acc1 - math.floor(Acc1 * INV_Q + 1.5e-4) * Q)
 	end
 end
+@native
 local function MatrixAccumulate2(F: buffer, G: buffer, H: buffer)
 	local PolyZeta = POLY_MUL_ZETA_EXP
 	for I = 0, 127 do
@@ -234,6 +237,7 @@ local function MatrixAccumulate2(F: buffer, G: buffer, H: buffer)
 		end
 	end
 end
+@native
 local function MatrixAccumulate3(F: buffer, G: buffer, H: buffer)
 	local PolyZeta = POLY_MUL_ZETA_EXP
 	for I = 0, 127 do
@@ -301,6 +305,7 @@ local function MatrixAccumulate3(F: buffer, G: buffer, H: buffer)
 		end
 	end
 end
+@native
 local function MatrixAccumulate4(F: buffer, G: buffer, H: buffer)
 	local PolyZeta = POLY_MUL_ZETA_EXP
 	for I = 0, 127 do
@@ -400,6 +405,7 @@ local function MatrixAccumulate4(F: buffer, G: buffer, H: buffer)
 		end
 	end
 end
+@native
 local function MatrixMul2(F: buffer, G: buffer, H: buffer)
 	local PolyZeta = POLY_MUL_ZETA_EXP
 	for I = 0, 127 do
@@ -439,6 +445,7 @@ local function MatrixMul2(F: buffer, G: buffer, H: buffer)
 		end
 	end
 end
+@native
 local function MatrixMul3(F: buffer, G: buffer, H: buffer)
 	local PolyZeta = POLY_MUL_ZETA_EXP
 	for I = 0, 127 do
@@ -503,6 +510,7 @@ local function MatrixMul3(F: buffer, G: buffer, H: buffer)
 		end
 	end
 end
+@native
 local function MatrixMul4(F: buffer, G: buffer, H: buffer)
 	local PolyZeta = POLY_MUL_ZETA_EXP
 	for I = 0, 127 do
@@ -601,6 +609,7 @@ end
 
 local Ntt = {}
 
+@native
 function Ntt.NttAt(Poly: buffer, BaseOffset: number): ()
 	local Zeta = NTT_ZETA_EXP
 	for Group = 0, 30, 2 do
@@ -692,6 +701,7 @@ function Ntt.NttAt(Poly: buffer, BaseOffset: number): ()
 	end
 end
 
+@native
 function Ntt.InttAt(Poly: buffer, BaseOffset: number): ()
 	local Zeta = INTT_ZETA_EXP
 	for Block = 0, 15 do
@@ -784,6 +794,7 @@ function Ntt.InttAt(Poly: buffer, BaseOffset: number): ()
 	end
 end
 
+@native
 function Ntt.DotMul(F: buffer, FOffset: number, G: buffer, GOffset: number, K: number, H: buffer, HOffset: number): ()
 	if K == 2 then
 		DotMul2(F, FOffset, G, GOffset, H, HOffset)
@@ -794,6 +805,7 @@ function Ntt.DotMul(F: buffer, FOffset: number, G: buffer, GOffset: number, K: n
 	end
 end
 
+@native
 function Ntt.MatrixAccumulate(F: buffer, G: buffer, H: buffer, K: number): ()
 	if K == 2 then
 		MatrixAccumulate2(F, G, H)
@@ -804,6 +816,7 @@ function Ntt.MatrixAccumulate(F: buffer, G: buffer, H: buffer, K: number): ()
 	end
 end
 
+@native
 function Ntt.MatrixMul(F: buffer, G: buffer, H: buffer, K: number): ()
 	if K == 2 then
 		MatrixMul2(F, G, H)

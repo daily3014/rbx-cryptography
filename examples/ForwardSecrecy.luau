@@ -36,7 +36,7 @@ local ServerIdentityPublic = EdDSA.PublicKey(ServerIdentityPrivate)
 local DeriveSessionKey = Blake3.DeriveKey(buffer.fromstring("MyGame 2025-01-01 session key"))
 
 local function GetSessionKey(SharedSecret: buffer, ClientPublic: buffer, ServerPublic: buffer): buffer
-	local _, SessionKey = DeriveSessionKey(Concatenate(SharedSecret, ClientPublic, ServerPublic), 32)
+	local SessionKey = DeriveSessionKey(Concatenate(SharedSecret, ClientPublic, ServerPublic), 32)
 	return SessionKey
 end
 

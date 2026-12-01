@@ -11,24 +11,24 @@
 		For key derivation, use information related to the derived keying material
 		as input data. Include identities and optionally a nonce.
 
-	Return type: (string, buffer)
+	Return type: buffer, hex characters when AsHex is true
 	Example usage:
 		local Key = buffer.fromstring("my-secret-key")
 		local Message = buffer.fromstring("Hello World")
 		local Output = buffer.create(32)
 
 		-- KMAC128 with 32-byte output
-		local Hex, Digest = KMAC128(Message, Key, Output, buffer.create(0))
+		local HexBuffer = KMAC128(Message, Key, Output, buffer.create(0), true)
 
 		-- KMAC256 with custom string
-		local Hex2, Digest2 = KMAC256(Message, Key, Output, buffer.fromstring("super-code"))
+		local HexBuffer2 = KMAC256(Message, Key, Output, buffer.fromstring("super-code"), true)
 --]=]
 
 --!strict
 --!optimize 2
 
 local Conversions = require("../Utilities/Conversions")
-local ToHex = Conversions.ToHex
+local ToHexBuffer = Conversions.ToHexBuffer
 local SHA3 = require("./SHA3")
 local Keccak = SHA3.Keccak_Internal
 local Permute = SHA3.Permute_Internal
@@ -182,17 +182,23 @@ local function KMACCore(Data: buffer, Key: buffer, Output: buffer, CustomBuffer:
 end
 
 @native
-function KMAC.KMAC128(Data: buffer, Key: buffer, Output: buffer, CustomBuffer: buffer?): (string, buffer)
+function KMAC.KMAC128(Data: buffer, Key: buffer, Output: buffer, CustomBuffer: buffer?, AsHex: boolean?): buffer
 	KMACCore(Data, Key, Output, CustomBuffer, 168)
 
-	return ToHex(Output), Output
+	if AsHex then
+		return ToHexBuffer(Output)
+	end
+	return Output
 end
 
 @native
-function KMAC.KMAC256(Data: buffer, Key: buffer, Output: buffer, CustomBuffer: buffer?): (string, buffer)
+function KMAC.KMAC256(Data: buffer, Key: buffer, Output: buffer, CustomBuffer: buffer?, AsHex: boolean?): buffer
 	KMACCore(Data, Key, Output, CustomBuffer, 136)
 
-	return ToHex(Output), Output
+	if AsHex then
+		return ToHexBuffer(Output)
+	end
+	return Output
 end
 
 return KMAC
