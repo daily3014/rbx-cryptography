@@ -33,6 +33,8 @@
 --!strict
 --!optimize 2
 
+local Caches = require("../Caches")
+
 local AES = {}
 
 local SUBSTITUTION_BOX: buffer = buffer.create(256)
@@ -1068,5 +1070,25 @@ function AES.Decrypt(Ciphertext: buffer, Key: buffer, IV: buffer, Tag: buffer, A
 
 	return DecryptCore(Ciphertext, Key, KeyLength, IV, IVLength, Tag, AAD)
 end
+
+local function ClearCaches(): ()
+	buffer.fill(ROUND_KEYS, 0, 0)
+	buffer.fill(CACHE_KEY, 0, 0)
+	buffer.fill(HASH_KEY, 0, 0)
+	buffer.fill(NIBBLE_TABLES, 0, 0)
+	buffer.fill(GHASH_STATE, 0, 0)
+	buffer.fill(GHASH_BLOCK, 0, 0)
+	buffer.fill(STATE_WORDS, 0, 0)
+	buffer.fill(PAGE_Q, 0, 0)
+	buffer.fill(KEYSTREAM, 0, 0)
+	local Bytes = ByteTables
+	if Bytes then
+		buffer.fill(Bytes, 0, 0)
+	end
+	CacheLength = 0
+	ByteTablesReady = false
+end
+
+Caches.Register(ClearCaches)
 
 return AES

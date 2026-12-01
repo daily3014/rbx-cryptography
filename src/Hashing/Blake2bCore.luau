@@ -8,6 +8,8 @@
 --!strict
 --!optimize 2
 
+local Caches = require("../Caches")
+
 local BLOCK_SIZE_BYTES = 128
 
 local CARRY = 2 ^ -32
@@ -267,6 +269,14 @@ local function HashDigest(InputData: buffer, OutputLength: number, KeyData: buff
 
 	return Digest
 end
+
+local function ClearCaches(): ()
+	buffer.fill(STATE, 0, 0)
+	buffer.fill(FINAL_BLOCK, 0, 0)
+	buffer.fill(BLOCK_SCRATCH, 0, 0)
+end
+
+Caches.Register(ClearCaches)
 
 return {
 	Digest = HashDigest,

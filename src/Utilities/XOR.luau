@@ -17,6 +17,8 @@
 --!strict
 --!optimize 2
 
+local Caches = require("../Caches")
+
 local KEY_SCRATCH = buffer.create(4096)
 
 @native
@@ -91,5 +93,11 @@ local function XOR(Data: buffer, Key: buffer): buffer
 	XorBlocks(Data, RepeatedKey, OutputBuffer, DataLength, Period)
 	return OutputBuffer
 end
+
+local function ClearCaches(): ()
+	buffer.fill(KEY_SCRATCH, 0, 0)
+end
+
+Caches.Register(ClearCaches)
 
 return XOR

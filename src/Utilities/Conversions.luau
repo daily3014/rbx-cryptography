@@ -11,6 +11,8 @@
 --!strict
 --!optimize 2
 
+local Caches = require("../Caches")
+
 local ENCODE_LOOKUP = buffer.create(256 * 2) do
 	local HexChars = "0123456789abcdef"
 	for Byte = 0, 255 do
@@ -199,5 +201,12 @@ function Conversions.FromHex(Hex: string | buffer): buffer?
 	local Table: buffer = DECODE_PAIR or GetDecodePair()
 	return FromHexCore(BufferHex, Table, Length)
 end
+
+local function ClearCaches(): ()
+	buffer.fill(HEX_SCRATCH, 0, 0)
+	buffer.fill(FROM_HEX_SCRATCH, 0, 0)
+end
+
+Caches.Register(ClearCaches)
 
 return Conversions

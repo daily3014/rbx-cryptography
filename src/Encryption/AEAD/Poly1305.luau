@@ -16,6 +16,8 @@
 --!strict
 --!optimize 2
 
+local Caches = require("../../Caches")
+
 local TAG_SIZE = 16
 local BLOCK_SIZE = 16
 local POLY1305_KEY_SIZE = 32
@@ -484,5 +486,12 @@ function Poly1305.AeadVerify(Key: buffer, AdditionalData: buffer, Ciphertext: bu
 	)
 	return Diff == 0
 end
+
+local function ClearCaches(): ()
+	buffer.fill(CONTEXT, 0, 0)
+	buffer.fill(TAIL, 0, 0)
+end
+
+Caches.Register(ClearCaches)
 
 return Poly1305

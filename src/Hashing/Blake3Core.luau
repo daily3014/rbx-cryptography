@@ -8,6 +8,8 @@
 --!strict
 --!optimize 2
 
+local Caches = require("../Caches")
+
 local BLOCK_SIZE = 64
 local CV_SIZE = 32
 local EXTENDED_CV_SIZE = 64
@@ -627,6 +629,21 @@ local function KeystreamInto(Key: buffer, OutPool: buffer, BlockCount: number): 
 	OutputBlocks(Key, ZERO_BLOCK, 0, KEYSTREAM_FLAGS, OutPool, 1, BlockCount)
 	CompressBlocks(Key, ZERO_BLOCK, 0, 0, 0, KEYSTREAM_FLAGS, 1, Key)
 end
+
+local function ClearCaches(): ()
+	buffer.fill(BLOCK_SCRATCH, 0, 0)
+	buffer.fill(PAIR_SCRATCH, 0, 0)
+	buffer.fill(OUTPUT_SCRATCH, 0, 0)
+	buffer.fill(STACK_SCRATCH, 0, 0)
+	buffer.fill(STATE_CV_SCRATCH, 0, 0)
+	buffer.fill(LANE_CV_SCRATCH_B, 0, 0)
+	buffer.fill(MERGE_BLOCK_SCRATCH, 0, 0)
+	buffer.fill(MERGE_CV_SCRATCH, 0, 0)
+	buffer.fill(PADDED_SCRATCH, 0, 0)
+	buffer.fill(OUTPUT_BLOCK_SCRATCH, 0, 0)
+end
+
+Caches.Register(ClearCaches)
 
 return {
 	ProcessMessage = ProcessMessage,

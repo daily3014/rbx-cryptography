@@ -22,6 +22,8 @@
 --!strict
 --!optimize 2
 
+local Caches = require("../../Caches")
+
 local ChaCha = {}
 
 local CHACHA20_NONCE_SIZE = 12
@@ -379,5 +381,15 @@ function ChaCha.AeadCrypt(State: buffer, Data: buffer): buffer
 	end
 	return Output
 end
+
+local function ClearCaches(): ()
+	buffer.fill(STATE, 0, 0)
+	buffer.fill(KEYSTREAM, 0, 0)
+	buffer.fill(AEAD_STATE, 0, 0)
+	buffer.fill(AEAD_AUTH_KEY, 0, 0)
+	buffer.fill(AEAD_KEY_BLOCK, 0, 0)
+end
+
+Caches.Register(ClearCaches)
 
 return ChaCha

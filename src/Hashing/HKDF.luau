@@ -12,6 +12,7 @@
 --!strict
 --!optimize 2
 
+local Caches = require("../Caches")
 local HMACCore = require("./HMACCore")
 local Compute = HMACCore.Compute
 local Prepare = HMACCore.Prepare
@@ -145,5 +146,15 @@ local function HKDF(IKM: buffer, Salt: buffer?, Info: buffer?, Length: number, H
 
 	return OKM
 end
+
+local function ClearCaches(): ()
+	buffer.fill(PRK_SCRATCH, 0, 0)
+	buffer.fill(BLOCK_SCRATCH, 0, 0)
+	buffer.fill(HKDF_INNER, 0, 0)
+	buffer.fill(HKDF_OUTER, 0, 0)
+	buffer.fill(INPUT_SCRATCH, 0, 0)
+end
+
+Caches.Register(ClearCaches)
 
 return HKDF

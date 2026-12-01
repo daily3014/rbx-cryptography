@@ -105,6 +105,10 @@ local function SameBytes(Source: buffer, SourceOffset: number, Checked: buffer, 
 		)
 	end
 
+	for Index = Length - Length % 16, Length - 1 do
+		Difference = bit32.bor(Difference, bit32.bxor(buffer.readu8(Source, SourceOffset + Index), buffer.readu8(Checked, CheckedOffset + Index)))
+	end
+
 	return Difference == 0
 end
 

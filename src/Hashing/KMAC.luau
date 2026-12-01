@@ -27,6 +27,7 @@
 --!strict
 --!optimize 2
 
+local Caches = require("../Caches")
 local Conversions = require("../Utilities/Conversions")
 local ToHexBuffer = Conversions.ToHexBuffer
 local SHA3 = require("./SHA3")
@@ -210,5 +211,14 @@ function KMAC.KMAC256(Message: buffer, Key: buffer, Output: buffer, Customizatio
 	end
 	return Output
 end
+
+local function ClearCaches(): ()
+	buffer.fill(STATE_A, 0, 0)
+	buffer.fill(STATE_B, 0, 0)
+	buffer.fill(TAIL, 0, 0)
+	buffer.fill(PAD_BLOCK, 0, 0)
+end
+
+Caches.Register(ClearCaches)
 
 return KMAC

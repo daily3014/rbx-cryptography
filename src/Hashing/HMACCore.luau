@@ -8,6 +8,7 @@
 --!strict
 --!optimize 2
 
+local Caches = require("../Caches")
 local SHA2: {[string]: unknown} = require("./SHA2") :: any
 
 export type HashFunction = (Message: buffer, ...any) -> buffer
@@ -271,6 +272,15 @@ local function ComputeWithStates(Core: Core, Message: buffer, MessageLength: num
 	Digest(Message, InnerState, OutputBytes, BlockBytes, INNER_DIGEST_SCRATCH, MessageLength)
 	Digest(INNER_DIGEST_SCRATCH, OuterState, OutputBytes, BlockBytes, Output, OutputBytes)
 end
+
+local function ClearCaches(): ()
+	buffer.fill(KEY_BLOCK, 0, 0)
+	buffer.fill(INNER_SCRATCH, 0, 0)
+	buffer.fill(OUTER_SCRATCH, 0, 0)
+	buffer.fill(INNER_DIGEST_SCRATCH, 0, 0)
+end
+
+Caches.Register(ClearCaches)
 
 return {
 	Compute = Compute,
