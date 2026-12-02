@@ -5,7 +5,7 @@ Cryptography library: Advanced Encryption Standard (Galois/Counter Mode)
 		Personally don't really like AES-GCM as it has a 96-bit nonce 
 		which creates birthday bound issues after 2^32 encryptions with the same key, 
 		collision probability reaches 2^-32 (NIST's "soft" birthday bound). 
-		Which is why I prefer ChaCha20-Poly1305 but you could rotate keys often.
+		Which is why I prefer XhaCha20-Poly1305 but you could rotate keys often.
 		
 		AES-GCM is also not key committing meaning the same ciphertext can decrypt to
 		different plaintexts under different keys with valid authentication tags. 
