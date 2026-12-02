@@ -11,10 +11,6 @@ local Testing = require("../")
 
 local Algorithm = require("../../src/Utilities/CSPRNG")
 
-local function ForceCast<To>(Value: any): To
-	return Value :: To
-end
-
 Testing.Describe("CSPRNG Algorithm Tests", function()
 	Testing.Test("AddEntropy Function", function()
 		local Value1 = Algorithm.Random()
@@ -29,7 +25,7 @@ Testing.Describe("CSPRNG Algorithm Tests", function()
 		Testing.Expect(typeof(Value3)).ToBe("number")
 
 		Testing.Expect(function()
-			Algorithm.AddEntropy(ForceCast << buffer >> "not a buffer")
+			Algorithm.AddEntropy(("not a buffer" :: any))
 		end).ToThrow()
 	end)
 
@@ -67,7 +63,7 @@ Testing.Describe("CSPRNG Algorithm Tests", function()
 		end).ToThrow()
 
 		Testing.Expect(function()
-			Algorithm.RandomInt(ForceCast << number >> "test")
+			Algorithm.RandomInt(("test" :: any))
 		end).ToThrow()
 
 		for i = 1, 100 do
@@ -123,7 +119,7 @@ Testing.Describe("CSPRNG Algorithm Tests", function()
 		end).ToThrow()
 
 		Testing.Expect(function()
-			Algorithm.RandomNumber(ForceCast << number >> "test")
+			Algorithm.RandomNumber(("test" :: any))
 		end).ToThrow()
 
 		for i = 1, 100 do
@@ -155,7 +151,7 @@ Testing.Describe("CSPRNG Algorithm Tests", function()
 		end).ToThrow()
 
 		Testing.Expect(function()
-			Algorithm.RandomBytes(ForceCast << number >> "test")
+			Algorithm.RandomBytes(("test" :: any))
 		end).ToThrow()
 
 		local Buffer1 = Algorithm.RandomBytes(32)
@@ -190,11 +186,11 @@ Testing.Describe("CSPRNG Algorithm Tests", function()
 		end).ToThrow()
 
 		Testing.Expect(function()
-			Algorithm.RandomString(10, ForceCast << false >> 123)
+			Algorithm.RandomString(10, (123 :: any))
 		end).ToThrow()
 
 		Testing.Expect(function()
-			Algorithm.RandomString(10, ForceCast << false >> "hello")
+			Algorithm.RandomString(10, ("hello" :: any))
 		end).ToThrow()
 
 		Testing.Expect(function()
@@ -202,7 +198,7 @@ Testing.Describe("CSPRNG Algorithm Tests", function()
 		end).ToThrow()
 
 		Testing.Expect(function()
-			Algorithm.RandomString(ForceCast << number >> "hello")
+			Algorithm.RandomString(("hello" :: any))
 		end).ToThrow()
 
 		Testing.Expect(string.len(Algorithm.RandomString(30) :: string)).ToBe(30)
@@ -244,7 +240,7 @@ Testing.Describe("CSPRNG Algorithm Tests", function()
 		end).ToThrow()
 
 		Testing.Expect(function()
-			Algorithm.RandomHex(ForceCast << number >> "hello")
+			Algorithm.RandomHex(("hello" :: any))
 		end).ToThrow()
 
 		Testing.Expect(string.len(Algorithm.RandomHex(30))).ToBe(30)

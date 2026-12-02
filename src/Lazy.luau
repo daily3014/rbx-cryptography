@@ -27,7 +27,11 @@ export type function ReadOnly(Shape: type): type
 		return Shape
 	end
 
-	local Result = types.newtable(nil, Shape:indexer(), Shape:metatable())
+	local Result = types.newtable(nil, nil, Shape:metatable())
+	local Indexer = Shape:indexer()
+	if Indexer then
+		Result:setindexer(Indexer.index, Indexer.readresult)
+	end
 	for Key, Property in Shape:properties() do
 		if Property.read then
 			Result:setreadproperty(Key, Property.read)
@@ -115,7 +119,20 @@ function Lazy.Attach<T, L>(Target: T, Given: L): ReadOnly<T> & Loaded<L>
 		end,
 	})
 
-	setmetatable(Target :: any, { __index = Values })
+	setmetatable(Target :: any, {
+		__index = Values,
+
+		__iter = function(Self: any)
+			local Members = {}
+			for Key, Value in next, Self do
+				Members[Key] = Value
+			end
+			for Key in Loaders do
+				Members[Key] = Values[Key]
+			end
+			return next, Members
+		end,
+	})
 	State.Tables[Target] = Info
 	return table.freeze(Target :: any)
 end
@@ -170,6 +187,10 @@ local function LoadInto(Value: any, Seen: { [any]: boolean }): ()
 		for _, Fields in Owned do
 			LoadInto(Fields, Seen)
 		end
+	end
+
+	for _, Child in next, Value do
+		LoadInto(Child, Seen)
 	end
 end
 
