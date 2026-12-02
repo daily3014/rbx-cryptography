@@ -15,7 +15,7 @@ local CSPRNG = Cryptography.Utilities.CSPRNG
 	that can be used for symmetric encryption.
 	
 	ML-KEM needs two 32 byte seeds for key generation and does
-	encapsulation with a 32 byte message to create a ciphertext and shared secret. 
+	encapsulation to create a ciphertext and shared secret. 
 	The recipient uses their secret key to decapsulate and recover the same shared secret.
 --]]
 

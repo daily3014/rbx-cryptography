@@ -9,9 +9,8 @@
 		local D = CSPRNG.RandomBytes(32)
 		local Z = CSPRNG.RandomBytes(32)
 		local PublicKey, SecretKey = MlKem.MLKEM_1024.KeyGen(D, Z)
-
-		local Message = CSPRNG.RandomBytes(32)
-		local Ciphertext, SharedSecret = MlKem.MLKEM_1024.Encapsulate(Message, PublicKey)
+		
+		local Ciphertext, SharedSecret = MlKem.MLKEM_1024.Encapsulate(PublicKey)
 
 		local RecoveredSecret = MlKem.MLKEM_1024.Decapsulate(Ciphertext, SecretKey)
 --]=]
