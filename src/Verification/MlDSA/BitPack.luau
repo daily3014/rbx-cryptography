@@ -607,6 +607,71 @@ local function DecodeCentered20(Data: buffer, DataOffset: number, Coefficients: 
 	end
 end
 
+@native
+local function IsCenteredInRange3(Data: buffer, DataOffset: number, Coefficients: number): boolean
+	local EVERY_OTHER_FIELD = 0x1C71C7
+	local LIFT_ABOVE_FOUR = 0x0C30C3
+	local LANE_CARRY = 0x208208
+
+	local Carries = 0
+	for Group = 0, Coefficients / 32 - 1 do
+		local In = DataOffset + Group * 12
+		local W0 = buffer.readu32(Data, In)
+		local W1 = buffer.readu32(Data, In + 4)
+		local W2 = buffer.readu32(Data, In + 8)
+		local Fields0 = bit32.band(W0, 0xFFFFFF)
+		local Fields8 = bit32.bor(bit32.rshift(W0, 24), bit32.lshift(bit32.band(W1, 0xFFFF), 8))
+		local Fields16 = bit32.bor(bit32.rshift(W1, 16), bit32.lshift(bit32.band(W2, 0xFF), 16))
+		local Fields24 = bit32.rshift(W2, 8)
+		local Even = bit32.bor(
+			bit32.band(Fields0, EVERY_OTHER_FIELD) + LIFT_ABOVE_FOUR,
+			bit32.band(Fields8, EVERY_OTHER_FIELD) + LIFT_ABOVE_FOUR,
+			bit32.band(Fields16, EVERY_OTHER_FIELD) + LIFT_ABOVE_FOUR,
+			bit32.band(Fields24, EVERY_OTHER_FIELD) + LIFT_ABOVE_FOUR
+		)
+		local Odd = bit32.bor(
+			bit32.band(bit32.rshift(Fields0, 3), EVERY_OTHER_FIELD) + LIFT_ABOVE_FOUR,
+			bit32.band(bit32.rshift(Fields8, 3), EVERY_OTHER_FIELD) + LIFT_ABOVE_FOUR,
+			bit32.band(bit32.rshift(Fields16, 3), EVERY_OTHER_FIELD) + LIFT_ABOVE_FOUR,
+			bit32.band(bit32.rshift(Fields24, 3), EVERY_OTHER_FIELD) + LIFT_ABOVE_FOUR
+		)
+		Carries = bit32.bor(Carries, Even, Odd)
+	end
+
+	return bit32.band(Carries, LANE_CARRY) == 0
+end
+
+@native
+local function IsCenteredInRange4(Data: buffer, DataOffset: number, Coefficients: number): boolean
+	local EVERY_OTHER_FIELD = 0x0F0F0F0F
+	local LIFT_ABOVE_EIGHT = 0x07070707
+	local LANE_CARRY = 0x10101010
+
+	local Carries = 0
+	for Group = 0, Coefficients / 32 - 1 do
+		local In = DataOffset + Group * 16
+		local W0 = buffer.readu32(Data, In)
+		local W1 = buffer.readu32(Data, In + 4)
+		local W2 = buffer.readu32(Data, In + 8)
+		local W3 = buffer.readu32(Data, In + 12)
+		local Even = bit32.bor(
+			bit32.band(W0, EVERY_OTHER_FIELD) + LIFT_ABOVE_EIGHT,
+			bit32.band(W1, EVERY_OTHER_FIELD) + LIFT_ABOVE_EIGHT,
+			bit32.band(W2, EVERY_OTHER_FIELD) + LIFT_ABOVE_EIGHT,
+			bit32.band(W3, EVERY_OTHER_FIELD) + LIFT_ABOVE_EIGHT
+		)
+		local Odd = bit32.bor(
+			bit32.band(bit32.rshift(W0, 4), EVERY_OTHER_FIELD) + LIFT_ABOVE_EIGHT,
+			bit32.band(bit32.rshift(W1, 4), EVERY_OTHER_FIELD) + LIFT_ABOVE_EIGHT,
+			bit32.band(bit32.rshift(W2, 4), EVERY_OTHER_FIELD) + LIFT_ABOVE_EIGHT,
+			bit32.band(bit32.rshift(W3, 4), EVERY_OTHER_FIELD) + LIFT_ABOVE_EIGHT
+		)
+		Carries = bit32.bor(Carries, Even, Odd)
+	end
+
+	return bit32.band(Carries, LANE_CARRY) == 0
+end
+
 local BitPack = {
 	EncodeT1 = EncodeT1,
 	DecodeT1 = DecodeT1,
@@ -648,25 +713,13 @@ end
 
 @native
 function BitPack.IsCenteredInRange(Data: buffer, DataOffset: number, Coefficients: number, X: number, Bits: number): boolean
-	local Mask = bit32.lshift(1, Bits) - 1
-	local Window = 0
-	local WindowBits = 0
-	local Cursor = DataOffset
-	local LargestField = 0
-
-	for _ = 1, Coefficients do
-		while WindowBits < Bits do
-			Window = bit32.bor(Window, bit32.lshift(buffer.readu8(Data, Cursor), WindowBits))
-			Cursor += 1
-			WindowBits += 8
-		end
-
-		LargestField = math.max(LargestField, bit32.band(Window, Mask))
-		Window = bit32.rshift(Window, Bits)
-		WindowBits -= Bits
+	if Bits == 3 and X == 2 then
+		return IsCenteredInRange3(Data, DataOffset, Coefficients)
+	elseif Bits == 4 and X == 4 then
+		return IsCenteredInRange4(Data, DataOffset, Coefficients)
+	else
+		error(`IsCenteredInRange has no {Bits} bit form for {X}`, 2)
 	end
-
-	return LargestField <= 2 * X
 end
 
 @native

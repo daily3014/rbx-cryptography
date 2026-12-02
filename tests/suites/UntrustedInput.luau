@@ -102,6 +102,18 @@ Testing.Describe("Untrusted input gives false or nil, misuse errors", function()
 				Testing.Expect(Scheme.Sign(Message, Randomness, WithOutOfRangeByte(S2Offset), Context, Signature)).ToBe(false)
 			end)
 
+			Testing.Test(`{Case.Name} the last s2 coefficient one past eta gives false`, function()
+				local LastByte = S2Offset + Scheme.K * Case.EtaBits * 32 - 1
+				local FieldShift = 8 - Case.EtaBits
+				local Corrupted = buffer.create(Scheme.SecKeyByteLen)
+				buffer.copy(Corrupted, 0, SecretKey)
+				local Kept = bit32.band(buffer.readu8(Corrupted, LastByte), bit32.lshift(1, FieldShift) - 1)
+				buffer.writeu8(Corrupted, LastByte, bit32.bor(Kept, bit32.lshift(2 * Scheme.Eta + 1, FieldShift)))
+
+				local Signature = buffer.create(Scheme.SigByteLen)
+				Testing.Expect(Scheme.Sign(Message, Randomness, Corrupted, Context, Signature)).ToBe(false)
+			end)
+
 			Testing.Test(`{Case.Name} a rejected key leaves the cached key signing`, function()
 				local Before = buffer.create(Scheme.SigByteLen)
 				Testing.Expect(Scheme.Sign(Message, Randomness, SecretKey, Context, Before)).ToBe(true)
