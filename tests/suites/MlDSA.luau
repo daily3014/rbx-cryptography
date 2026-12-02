@@ -6,9 +6,7 @@
 		tests/tadashi/mldsa_65_test.luau
 		tests/tadashi/mldsa_87_test.luau
 
-	Each file has three test groups: MlDsaKeyGen, MlDsaSign, MlDsaVerify. All
-	Sign tests use rnd = 0^32 for FIPS-204 deterministic mode (matches both
-	rbx-crypto and @noble/post-quantum's extraEntropy=zeros).
+	Groups are MlDsaKeyGen, MlDsaSign and MlDsaVerify.
 --]=]
 
 --!strict
@@ -33,6 +31,7 @@ type MlDsaTest = {
 	rnd: string?,
 	ctx: string?,
 	msg: string?,
+	mu: string?,
 	pk: string?,
 	sig: string?,
 	result: string?,
@@ -40,8 +39,13 @@ type MlDsaTest = {
 
 type MlDsaGroup = {
 	type: string,
+	publicKey: string?,
+	privateKey: string?,
+	privateSeed: string?,
 	tests: { MlDsaTest },
 }
+
+local DETERMINISTIC_RND = string.rep("00", 32)
 
 type MlDsaData = {
 	algorithm: string,
@@ -71,6 +75,27 @@ local function Sha3_256Hex(Data: buffer): string
 	return buffer.tostring(SHA3.SHA3_256.Digest(Data, true))
 end
 
+local function SecretKeyFor(Group: MlDsaGroup, Test: MlDsaTest, Params: any): buffer
+	if Group.privateKey then
+		return FromHex(Group.privateKey)
+	end
+
+	local Seed = FromHex((Test.seed or Group.privateSeed) :: string)
+	local Pk = buffer.create(Params.PubKeyByteLen)
+	local Sk = buffer.create(Params.SecKeyByteLen)
+	Params.KeyGen(Seed, Pk, Sk)
+	return Sk
+end
+
+local function Sign(Group: MlDsaGroup, Test: MlDsaTest, Params: any, Sig: buffer): boolean
+	local Sk = SecretKeyFor(Group, Test, Params)
+	local Rnd = FromHex(Test.rnd or DETERMINISTIC_RND)
+	if Test.msg then
+		return Params.Sign(FromHex(Test.msg), Rnd, Sk, FromHex(Test.ctx or ""), Sig)
+	end
+	return Params.SignMu(FromHex(Test.mu :: string), Rnd, Sk, Sig)
+end
+
 local function RunMlDsaTests(Data: MlDsaData, Params: any)
 	for GroupIndex, Group in ipairs(Data.testGroups) do
 		Testing.Describe(`Group_{GroupIndex}: {Data.algorithm} ({Group.type})`, function()
@@ -92,16 +117,8 @@ local function RunMlDsaTests(Data: MlDsaData, Params: any)
 						Testing.Expect(Sha3_256Hex(Pk)).ToBe(Test.pkSha3_256 :: string)
 						Testing.Expect(Sha3_256Hex(Sk)).ToBe(Test.skSha3_256 :: string)
 					elseif Group.type == "MlDsaSign" then
-						local Seed = FromHex(Test.seed :: string)
-						local Rnd = FromHex(Test.rnd :: string)
-						local Ctx = FromHex(Test.ctx :: string)
-						local Msg = FromHex(Test.msg :: string)
-						local Pk = buffer.create(Params.PubKeyByteLen)
-						local Sk = buffer.create(Params.SecKeyByteLen)
-						Params.KeyGen(Seed, Pk, Sk)
-
 						local Sig = buffer.create(Params.SigByteLen)
-						local SignOk, Ok = pcall(Params.Sign, Msg, Rnd, Sk, Ctx, Sig)
+						local SignOk, Ok = pcall(Sign, Group, Test, Params, Sig)
 						if Test.result == "invalid" then
 							Testing.Expect(SignOk == false or Ok == false).ToBe(true)
 						else
@@ -109,8 +126,8 @@ local function RunMlDsaTests(Data: MlDsaData, Params: any)
 							Testing.Expect(ToHex(Sig)).ToBe(Test.sig :: string)
 						end
 					elseif Group.type == "MlDsaVerify" then
-						local Pk = FromHex(Test.pk :: string)
-						local Ctx = FromHex(Test.ctx :: string)
+						local Pk = FromHex((Test.pk or Group.publicKey) :: string)
+						local Ctx = FromHex(Test.ctx or "")
 						local Msg = FromHex(Test.msg :: string)
 						local Sig = FromHex(Test.sig :: string)
 						local Verified = Params.Verify(Msg, Pk, Ctx, Sig)

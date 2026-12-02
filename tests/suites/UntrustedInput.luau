@@ -67,6 +67,55 @@ Testing.Describe("Untrusted input gives false or nil, misuse errors", function()
 		end)
 	end)
 
+	Testing.Describe("MlDSA.Sign", function()
+		local SCHEMES = {
+			{ Name = "ML-DSA-44", Scheme = MlDSA.ML_DSA_44, EtaBits = 3 },
+			{ Name = "ML-DSA-65", Scheme = MlDSA.ML_DSA_65, EtaBits = 4 },
+			{ Name = "ML-DSA-87", Scheme = MlDSA.ML_DSA_87, EtaBits = 3 },
+		}
+		local S1_OFFSET = 128
+		local Context = buffer.create(0)
+		local Message = buffer.fromstring("hello")
+		local Randomness = buffer.create(32)
+
+		for _, Case in SCHEMES do
+			local Scheme = Case.Scheme
+			local PublicKey = buffer.create(Scheme.PubKeyByteLen)
+			local SecretKey = buffer.create(Scheme.SecKeyByteLen)
+			Scheme.KeyGen(Filled(32, 9), PublicKey, SecretKey)
+			local S2Offset = S1_OFFSET + Scheme.L * Case.EtaBits * 32
+
+			local function WithOutOfRangeByte(Offset: number): buffer
+				local Corrupted = buffer.create(Scheme.SecKeyByteLen)
+				buffer.copy(Corrupted, 0, SecretKey)
+				buffer.writeu8(Corrupted, Offset, 0xFF)
+				return Corrupted
+			end
+
+			Testing.Test(`{Case.Name} s1 out of range gives false`, function()
+				local Signature = buffer.create(Scheme.SigByteLen)
+				Testing.Expect(Scheme.Sign(Message, Randomness, WithOutOfRangeByte(S1_OFFSET), Context, Signature)).ToBe(false)
+			end)
+
+			Testing.Test(`{Case.Name} s2 out of range gives false`, function()
+				local Signature = buffer.create(Scheme.SigByteLen)
+				Testing.Expect(Scheme.Sign(Message, Randomness, WithOutOfRangeByte(S2Offset), Context, Signature)).ToBe(false)
+			end)
+
+			Testing.Test(`{Case.Name} a rejected key leaves the cached key signing`, function()
+				local Before = buffer.create(Scheme.SigByteLen)
+				Testing.Expect(Scheme.Sign(Message, Randomness, SecretKey, Context, Before)).ToBe(true)
+
+				Scheme.Sign(Message, Randomness, WithOutOfRangeByte(S1_OFFSET), Context, buffer.create(Scheme.SigByteLen))
+
+				local After = buffer.create(Scheme.SigByteLen)
+				Testing.Expect(Scheme.Sign(Message, Randomness, SecretKey, Context, After)).ToBe(true)
+				Testing.Expect(buffer.tostring(After)).ToBe(buffer.tostring(Before))
+				Testing.Expect(Scheme.Verify(Message, PublicKey, Context, After)).ToBe(true)
+			end)
+		end
+	end)
+
 	Testing.Describe("X25519.Exchange", function()
 		local SecretKey = Filled(32, 9)
 		local TheirPublicKey = X25519.PublicKey(Filled(32, 3))

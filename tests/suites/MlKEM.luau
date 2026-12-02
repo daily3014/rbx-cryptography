@@ -6,9 +6,10 @@
 		tests/tadashi/mlkem_768_test.luau
 		tests/tadashi/mlkem_1024_test.luau
 
-	Each file has three test groups: MlKemKeyGen, MlKemEncapsulate, MlKemDecapsulate.
-	Tests store seeds (D, Z) so runners regenerate the keys; KeyGen tests publish
-	SHA3-256 hashes of the encapsulation/decapsulation keys.
+	Groups are MlKemKeyGen, MlKemEncapsulate and MlKemDecapsulate. Tests store seeds, as D and Z
+	or as one 64 byte seed (D then Z, the Wycheproof form), so runners regenerate the keys. KeyGen
+	tests give SHA3-256 hashes of the keys or the full keys. An invalid result must fail, by error
+	or by nil
 --]=]
 
 --!strict
@@ -29,6 +30,9 @@ type MlKemTest = {
 	flags: { string }?,
 	d: string?,
 	z: string?,
+	seed: string?,
+	ek: string?,
+	dk: string?,
 	ekSha3_256: string?,
 	dkSha3_256: string?,
 	msg: string?,
@@ -76,6 +80,23 @@ local function Sha3_256Hex(Data: buffer): string
 	return buffer.tostring(SHA3.SHA3_256.Digest(Data, true))
 end
 
+local function KeysFor(Test: MlKemTest, K: number, Eta1: number): (buffer, buffer)
+	if not Test.seed then
+		return MlKem.KeyGen(K, Eta1, FromHex(Test.d :: string), FromHex(Test.z :: string))
+	end
+
+	local Seed = FromHex(Test.seed)
+	if buffer.len(Seed) ~= 64 then
+		error(`seed must be 64 bytes, D then Z, got {buffer.len(Seed)}`)
+	end
+
+	local D = buffer.create(32)
+	local Z = buffer.create(32)
+	buffer.copy(D, 0, Seed, 0, 32)
+	buffer.copy(Z, 0, Seed, 32, 32)
+	return MlKem.KeyGen(K, Eta1, D, Z)
+end
+
 local function RunMlKemTests(Data: MlKemData)
 	local K = Data.params.k
 	local Eta1 = Data.params.eta1
@@ -96,17 +117,20 @@ local function RunMlKemTests(Data: MlKemData)
 
 				Testing.Test(TestName, function()
 					if Group.type == "MlKemKeyGen" then
-						local D = FromHex(Test.d :: string)
-						local Z = FromHex(Test.z :: string)
-						local Ek, Dk = MlKem.KeyGen(K, Eta1, D, Z)
-						Testing.Expect(Sha3_256Hex(Ek)).ToBe(Test.ekSha3_256 :: string)
-						Testing.Expect(Sha3_256Hex(Dk)).ToBe(Test.dkSha3_256 :: string)
+						local Ek, Dk = KeysFor(Test, K, Eta1)
+						if Test.ek then
+							Testing.Expect(ToHex(Ek)).ToBe(Test.ek)
+							Testing.Expect(ToHex(Dk)).ToBe(Test.dk :: string)
+						else
+							Testing.Expect(Sha3_256Hex(Ek)).ToBe(Test.ekSha3_256 :: string)
+							Testing.Expect(Sha3_256Hex(Dk)).ToBe(Test.dkSha3_256 :: string)
+						end
 					elseif Group.type == "MlKemEncapsulate" then
 						local Ek: buffer
 						if Test.ekOverride and #Test.ekOverride > 0 then
 							Ek = FromHex(Test.ekOverride)
 						else
-							Ek = (MlKem.KeyGen(K, Eta1, FromHex(Test.d :: string), FromHex(Test.z :: string)))
+							Ek = (KeysFor(Test, K, Eta1))
 						end
 
 						local Msg = FromHex(Test.msg :: string)
@@ -125,22 +149,34 @@ local function RunMlKemTests(Data: MlKemData)
 							end
 						end
 					elseif Group.type == "MlKemDecapsulate" then
-						local Dk: buffer
+						local Dk: buffer? = nil
 						if Test.dkOverride and #Test.dkOverride > 0 then
 							Dk = FromHex(Test.dkOverride)
 						else
-							local _, DkFresh =
-								MlKem.KeyGen(K, Eta1, FromHex(Test.d :: string), FromHex(Test.z :: string))
-							Dk = DkFresh
+							local KeysMade, Ek, DkFresh = pcall(KeysFor, Test, K, Eta1)
+							if KeysMade then
+								if Test.ek then
+									Testing.Expect(ToHex(Ek)).ToBe(Test.ek)
+								end
+								Dk = DkFresh
+							end
 						end
 
-						local Ct = FromHex(Test.ct :: string)
-						local Success, Shared = pcall(MlKem.Decapsulate, Ct, K, Eta1, Eta2, Du, Dv, Dk)
-						if not Success or not Shared then
-							Testing.Expect(Test.result).ToBe("acceptable")
+						local Shared: buffer? = nil
+						if Dk then
+							local Ct = FromHex(Test.ct :: string)
+							local Success, Result = pcall(MlKem.Decapsulate, Ct, K, Eta1, Eta2, Du, Dv, Dk)
+							if Success then
+								Shared = Result
+							end
+						end
+
+						if not Shared then
+							Testing.Expect(Test.result == "acceptable" or Test.result == "invalid").ToBe(true)
 							return
 						end
 
+						Testing.Expect(Test.result).Never.ToBe("invalid")
 						Testing.Expect(ToHex(Shared)).ToBe(Test.shared :: string)
 					end
 				end)

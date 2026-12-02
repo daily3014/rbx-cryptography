@@ -647,6 +647,29 @@ function BitPack.DecodeCentered(Data: buffer, DataOffset: number, Coefficients: 
 end
 
 @native
+function BitPack.IsCenteredInRange(Data: buffer, DataOffset: number, Coefficients: number, X: number, Bits: number): boolean
+	local Mask = bit32.lshift(1, Bits) - 1
+	local Window = 0
+	local WindowBits = 0
+	local Cursor = DataOffset
+	local LargestField = 0
+
+	for _ = 1, Coefficients do
+		while WindowBits < Bits do
+			Window = bit32.bor(Window, bit32.lshift(buffer.readu8(Data, Cursor), WindowBits))
+			Cursor += 1
+			WindowBits += 8
+		end
+
+		LargestField = math.max(LargestField, bit32.band(Window, Mask))
+		Window = bit32.rshift(Window, Bits)
+		WindowBits -= Bits
+	end
+
+	return LargestField <= 2 * X
+end
+
+@native
 function BitPack.EncodeHintBits(H: buffer, Output: buffer, OutputOffset: number, K: number, Omega: number): ()
 	buffer.fill(Output, OutputOffset, 0, Omega + K)
 

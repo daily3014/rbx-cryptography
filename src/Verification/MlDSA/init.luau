@@ -158,10 +158,10 @@ local function HashMessageInto(Tr: buffer, TrOffset: number, Ctx: buffer, Msg: b
 	SHA3.SHAKE256_Into(MuInput, 0, TotalLength, Output, OutputOffset, 64)
 end
 
-local function SignKeySetup(SecKey: buffer, K: number, L: number, D: number, Eta: number): (buffer, buffer, buffer)
+local function SignKeySetup(SecKey: buffer, K: number, L: number, D: number, Eta: number): SignKey?
 	local Cached = SIGN_KEY
 	if Cached and CtCompareMask(Cached.SecretKey, SecKey) ~= 0 then
-		return Cached.S1, Cached.S2, Cached.T0
+		return Cached
 	end
 
 	local EtaBw = BitWidth(2 * Eta)
@@ -170,37 +170,35 @@ local function SignKeySetup(SecKey: buffer, K: number, L: number, D: number, Eta
 	local T0Offset = S2Offset + K * EtaBw * 32
 	local SecLen: number = buffer.len(SecKey)
 
-	local SecretKey: buffer
-	local S1: buffer
-	local S2: buffer
-	local T0: buffer
-	if Cached and buffer.len(Cached.SecretKey) == SecLen then
-		SecretKey = Cached.SecretKey
-		S1 = Cached.S1
-		S2 = Cached.S2
-		T0 = Cached.T0
-	else
-		SecretKey = buffer.create(SecLen)
-		S1 = buffer.create(L * POLY_SIZE)
-		S2 = buffer.create(K * POLY_SIZE)
-		T0 = buffer.create(K * POLY_SIZE)
-		SIGN_KEY = {
-			SecretKey = SecretKey,
-			S1 = S1,
-			S2 = S2,
-			T0 = T0,
-		}
+	if not BitPack.IsCenteredInRange(SecKey, S1Offset, L * N, Eta, EtaBw) then
+		return nil
+	end
+	if not BitPack.IsCenteredInRange(SecKey, S2Offset, K * N, Eta, EtaBw) then
+		return nil
 	end
 
-	BitPack.DecodeCentered(SecKey, S1Offset, L * N, Eta, EtaBw, S1, 0)
-	BitPack.DecodeCentered(SecKey, S2Offset, K * N, Eta, EtaBw, S2, 0)
-	BitPack.DecodeCentered(SecKey, T0Offset, K * N, bit32.lshift(1, D - 1), D, T0, 0)
-	PolyVec.ForwardNTT(S1, L)
-	PolyVec.ForwardNTT(S2, K)
-	PolyVec.ForwardNTT(T0, K)
-	buffer.copy(SecretKey, 0, SecKey, 0, SecLen)
+	local Key: SignKey
+	if Cached and buffer.len(Cached.SecretKey) == SecLen then
+		Key = Cached
+	else
+		Key = {
+			SecretKey = buffer.create(SecLen),
+			S1 = buffer.create(L * POLY_SIZE),
+			S2 = buffer.create(K * POLY_SIZE),
+			T0 = buffer.create(K * POLY_SIZE),
+		}
+		SIGN_KEY = Key
+	end
 
-	return S1, S2, T0
+	BitPack.DecodeCentered(SecKey, S1Offset, L * N, Eta, EtaBw, Key.S1, 0)
+	BitPack.DecodeCentered(SecKey, S2Offset, K * N, Eta, EtaBw, Key.S2, 0)
+	BitPack.DecodeCentered(SecKey, T0Offset, K * N, bit32.lshift(1, D - 1), D, Key.T0, 0)
+	PolyVec.ForwardNTT(Key.S1, L)
+	PolyVec.ForwardNTT(Key.S2, K)
+	PolyVec.ForwardNTT(Key.T0, K)
+	buffer.copy(Key.SecretKey, 0, SecKey, 0, SecLen)
+
+	return Key
 end
 
 local function VerifyKeySetup(PubKey: buffer, K: number): (buffer, buffer)
@@ -309,6 +307,13 @@ local function SignMuCore(
 	SecKeyByteLen: number,
 	SigByteLen: number
 ): boolean
+	local Key = SignKeySetup(SecKey, K, L, D, Eta)
+	if not Key then
+		return false
+	end
+	local S1 = Key.S1
+	local S2 = Key.S2
+	local T0 = Key.T0
 
 	local A = Sampling.ExpandA(SecKey, 0, K, L)
 
@@ -316,8 +321,6 @@ local function SignMuCore(
 	buffer.copy(RHO_PRIME_INPUT, 32, Rnd, 0, 32)
 	buffer.copy(RHO_PRIME_INPUT, 64, Mu, 0, 64)
 	SHA3.SHAKE256_Into(RHO_PRIME_INPUT, 0, 128, RHO_PRIME, 0, 64)
-
-	local S1, S2, T0 = SignKeySetup(SecKey, K, L, D, Eta)
 
 	local Work = ScratchFor(K, L, W1Bw, CTildaSize)
 	local Y = Work.Y
