@@ -2,13 +2,13 @@
 	Cryptography library: AES-GCM (AES-128, AES-192, AES-256)
 
 	Sizes:
-		Init Vector: any non-zero length (12 bytes recommended)
+		Init Vector: at least 8 bytes (12 recommended)
 		Key Size: 16 / 24 / 32 bytes
 		Tag: 16 bytes
 
 	Return type: Encrypt (buffer, buffer), Decrypt buffer?
 	Decrypt returns nil when authentication fails, including tags
-	that are not 16 bytes long.
+	that are not 16 bytes long and IVs shorter than 8 bytes.
 
 	Layout notes:
 		PAIR01 holds Te0[Low] xor Te1[High] (256 KB); Te2 xor Te3 is obtained

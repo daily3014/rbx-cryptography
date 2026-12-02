@@ -8,7 +8,7 @@
 	Return type: buffer, hex characters when AsHex is true
 	Example usage:
 		local Message = buffer.fromstring("Hello World")
-		local Key = buffer.fromstring(string.rep("k", 32))
+		local Key = CSPRNG.RandomBytes(32)
 
 		--------Standard Hash--------
 		local Hash = Blake3.Digest(Message, 32, true)

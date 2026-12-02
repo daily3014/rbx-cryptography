@@ -8,7 +8,7 @@
 	Return type: buffer
 	Example usage:
 		local Message = buffer.fromstring("Hello World")
-		local Key = buffer.fromstring(string.rep("k", 32))
+		local Key = CSPRNG.RandomBytes(32)
 
 		local Tag = Poly1305.Tag(Message, Key)
 --]=]

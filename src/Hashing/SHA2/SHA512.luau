@@ -7,8 +7,8 @@
 	Return type: buffer, hex characters when AsHex is true
 	Example usage:
 		local Message = buffer.fromstring("Hello World")
-		local HashBuffer = SHA512(Message)
-		local HexBuffer = SHA512(Message, true)
+		local HashBuffer = SHA512.Digest(Message)
+		local HexBuffer = SHA512.Digest(Message, true)
 --]=]
 
 --!strict

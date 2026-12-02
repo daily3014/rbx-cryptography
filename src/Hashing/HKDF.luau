@@ -6,7 +6,7 @@
 	Return type: buffer
 	Example usage:
 		local IKM = buffer.fromstring("input key material")
-		local OKM = HKDF(IKM, Salt, Info, 32, SHA2.SHA256, 64, 32)
+		local OKM = SHA2.SHA256.HKDF(IKM, Salt, Info, 32)
 --]=]
 
 --!strict

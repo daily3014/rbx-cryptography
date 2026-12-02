@@ -9,8 +9,8 @@
 	Return type: buffer, buffer (ciphertext, tag)
 	Example usage:
 		local Plaintext = buffer.fromstring("Hello World")
-		local Key = buffer.fromstring(string.rep("k", 32))
-		local Nonce = buffer.fromstring(string.rep("n", 12))
+		local Key = CSPRNG.RandomBytes(32)
+		local Nonce = CSPRNG.RandomBytes(12)
 		local AAD = buffer.fromstring("additional data")
 
 		local Ciphertext, Tag = AEAD.Encrypt(Plaintext, Key, Nonce, AAD, UseXChaCha20)

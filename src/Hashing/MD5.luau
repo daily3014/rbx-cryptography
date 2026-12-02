@@ -8,8 +8,8 @@
 	Return type: buffer, hex characters when AsHex is true
 	Usage:
 		local Message = buffer.fromstring("Hello World")
-		local HashBuffer = MD5(Message)
-		local HexBuffer = MD5(Message, nil, true)
+		local HashBuffer = MD5.Digest(Message)
+		local HexBuffer = MD5.Digest(Message, nil, true)
 --]=]
 
 --!strict

@@ -8,14 +8,14 @@
 	Return type: buffer
 	Example usage:
 		local Data = buffer.fromstring("Hello World")
-		local Key = buffer.fromstring(string.rep("k", 32))
-		local Nonce = buffer.fromstring(string.rep("n", 12))
+		local Key = CSPRNG.RandomBytes(32)
+		local Nonce = CSPRNG.RandomBytes(12)
 
 		--------Usage Case 1--------
 		local Encrypted = ChaCha.ChaCha20(Data, Key, Nonce)
 
 		--------Usage Case 2--------
-		local LongNonce = buffer.fromstring(string.rep("n", 24))
+		local LongNonce = CSPRNG.RandomBytes(24)
 		local Encrypted = ChaCha.XChaCha20(Data, Key, LongNonce)
 --]=]
 

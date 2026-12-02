@@ -4,11 +4,13 @@
 	Return type: buffer, hex characters when AsHex is true
 	Example usage:
 		local Message = buffer.fromstring("Hello World")
-		local Key = buffer.fromstring("Key")
-		local BlockSize = 64 -- SHA256 block length in bytes
+		local Key = CSPRNG.RandomBytes(32)
 
-		local Result = HMAC(Message, Key, SHA2.SHA256, BlockSize)
-		local HexResult = HMAC(Message, Key, SHA2.SHA256, BlockSize, true)
+		local Result = SHA2.SHA256.HMAC(Message, Key)
+		local HexResult = SHA2.SHA256.HMAC(Message, Key, true)
+
+		local Mac = SHA2.SHA256.KeyedHMAC(Key)
+		local Tag = Mac(Message)
 --]=]
 
 --!strict

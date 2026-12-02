@@ -13,7 +13,7 @@
 
 	Return type: buffer, hex characters when AsHex is true
 	Example usage:
-		local Key = buffer.fromstring("my-secret-key")
+		local Key = CSPRNG.RandomBytes(32)
 		local Message = buffer.fromstring("Hello World")
 		local Output = buffer.create(32)
 

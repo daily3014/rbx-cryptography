@@ -15,7 +15,7 @@
 		local HashBuffer256 = Blake2b.Digest(Message, 32)
 
 		-- With optional key
-		local Key = buffer.fromstring("MyKey")
+		local Key = CSPRNG.RandomBytes(32)
 		local KeyedBuffer = Blake2b.Digest(Message, 64, Key)
 --]=]
 

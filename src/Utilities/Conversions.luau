@@ -4,7 +4,7 @@
 	Return type: string / buffer
 	Example Usage:
 		local HexString = Conversions.ToHex(buffer.fromstring("Hello World"))
-	local HexBuffer = Conversions.ToHexBuffer(buffer.fromstring("Hello World"))
+		local HexBuffer = Conversions.ToHexBuffer(buffer.fromstring("Hello World"))
 		local OriginalBuffer = Conversions.FromHex("48656c6c6f20576f726c64")
 --]=]
 

@@ -7,8 +7,8 @@
 	Return type: buffer, hex characters when AsHex is true
 	Example usage:
 		local Message = buffer.fromstring("Hello World")
-		local HashBuffer = SHA384(Message)
-		local HexBuffer = SHA384(Message, true)
+		local HashBuffer = SHA384.Digest(Message)
+		local HexBuffer = SHA384.Digest(Message, true)
 --]=]
 
 --!strict

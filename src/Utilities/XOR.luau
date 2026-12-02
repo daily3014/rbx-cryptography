@@ -8,7 +8,7 @@
 	Return type: buffer 
 	Example Usage:
 		local Message = buffer.fromstring("Hello World")
-		local Key = buffer.fromstring("MySecretKey12345") -- Fastest when its a multiple of 4 or is longer than the message
+		local Key = CSPRNG.RandomBytes(16) -- Fastest when its a multiple of 4 or is longer than the message
 		
 		local Encrypted = XOR(Message, Key)
 		local Decrypted = XOR(Encrypted, Key) 

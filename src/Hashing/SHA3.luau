@@ -13,9 +13,9 @@
 	Example usage:
 		local Message = buffer.fromstring("Hello World")
 
-		local HashBuffer1 = SHA3.SHA3_256(Message)
-		local HexBuffer1 = SHA3.SHA3_256(Message, true)
-		local HexBuffer2 = SHA3.SHAKE128(Message, 32, true)
+		local HashBuffer1 = SHA3.SHA3_256.Digest(Message)
+		local HexBuffer1 = SHA3.SHA3_256.Digest(Message, true)
+		local HexBuffer2 = SHA3.SHAKE128.Digest(Message, 32, true)
 --]=]
 
 --!strict

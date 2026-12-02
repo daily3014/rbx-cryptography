@@ -13,12 +13,12 @@
 		local Message = buffer.fromstring("Hello World")
 
 		--------Usage Case 1--------
-		local HashBuffer = SHA1(Message)
-		local HexBuffer = SHA1(Message, nil, true)
+		local HashBuffer = SHA1.Digest(Message)
+		local HexBuffer = SHA1.Digest(Message, nil, true)
 
 		--------Usage Case 2--------
 		local OptionalSalt = buffer.fromstring("Salty")
-		local HexBuffer = SHA1(Message, OptionalSalt, true)
+		local HexBuffer = SHA1.Digest(Message, OptionalSalt, true)
 --]=]
 
 --!strict
