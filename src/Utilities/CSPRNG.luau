@@ -283,8 +283,8 @@ local function RandomHexError(Length: any): string
 	return `Length must be even, got {Length}`
 end
 
-local function LargeRangeError(Range: number): string
-	return `Range must be at most 2^32, got {Range}`
+local function WideRangeError(Min: number, Max: number): string
+	return `Max - Min must be less than 2^53, got Min {Min} and Max {Max}`
 end
 
 @native
@@ -326,10 +326,6 @@ end
 
 @native
 local function GetLargeIntRange(Min: number, Range: number): number
-	if Range > TWO_POW_32 then
-		error(LargeRangeError(Range), 3)
-	end
-
 	local Pos = buffer.readu32(STREAM, POS_OFFSET)
 	if Pos > POOL_SIZE - 4 then
 		GenerateBlock()
@@ -361,6 +357,26 @@ local function GetLargeIntRange(Min: number, Range: number): number
 
 	buffer.writeu32(STREAM, POS_OFFSET, Pos)
 	return Min + (Value % Range)
+end
+
+@native
+local function GetWideIntRange(Min: number, Range: number): number
+	local Pos = buffer.readu32(STREAM, POS_OFFSET)
+	local Value: number
+	local Remainder: number
+
+	repeat
+		if Pos > POOL_SIZE - 8 then
+			GenerateBlock()
+			Pos = 0
+		end
+		Value = bit32.rshift(buffer.readu32(STREAM, Pos), 11) * TWO_POW_32 + buffer.readu32(STREAM, Pos + 4)
+		Remainder = Value % Range
+		Pos += 8
+	until Value - Remainder + (Range - 1) < MAX_SAFE_INTEGER
+
+	buffer.writeu32(STREAM, POS_OFFSET, Pos)
+	return Min + Remainder
 end
 
 local function RetryNumberRange(Min: number, Max: number, Range: number): number
@@ -528,6 +544,10 @@ function CSPRNG.RandomInt(Min: number, Max: number?): number
 	end
 
 	if Range > LEMIRE_MAX_RANGE then
+		if Range > TWO_POW_32 then
+			if Max and Max - Min >= MAX_SAFE_INTEGER then error(WideRangeError(Min, Max), 2) end
+			return GetWideIntRange(ActualMin, Range)
+		end
 		return GetLargeIntRange(ActualMin, Range)
 	end
 

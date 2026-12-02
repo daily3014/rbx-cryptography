@@ -339,7 +339,11 @@ local function MakeScheme(K: number, Eta1: number, Eta2: number, Du: number, Dv:
 			return KeyGen(K, Eta1, D, Z)
 		end,
 
-		Encapsulate = function(Message: buffer, PublicKey: buffer): (buffer?, buffer?)
+		Encapsulate = function(PublicKey: buffer): (buffer?, buffer?)
+			return Encapsulate(Dependencies.CSPRNG.RandomBytes(32), K, Eta1, Eta2, Du, Dv, PublicKey)
+		end,
+
+		Encapsulate_Internal = function(Message: buffer, PublicKey: buffer): (buffer?, buffer?)
 			if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
 			if buffer.len(Message) ~= 32 then error(`Message must be exactly 32 bytes long, got {buffer.len(Message)} bytes`, 2) end
 
@@ -381,7 +385,7 @@ local MlKem = Lazy.Attach({
 		return KeyGen(K, Eta1, D, Z)
 	end,
 
-	Encapsulate = function(Message: buffer, K: number, Eta1: number, Eta2: number, Du: number, Dv: number, PublicKey: buffer): (buffer?, buffer?)
+	Encapsulate_Internal = function(Message: buffer, K: number, Eta1: number, Eta2: number, Du: number, Dv: number, PublicKey: buffer): (buffer?, buffer?)
 		if not CheckEncapParams(K, Eta1, Eta2, Du, Dv) then error("Invalid encapsulation parameters", 2) end
 		if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
 		if buffer.len(Message) ~= 32 then error(`Message must be exactly 32 bytes long, got {buffer.len(Message)} bytes`, 2) end

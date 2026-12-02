@@ -85,6 +85,48 @@ Testing.Describe("CSPRNG Algorithm Tests", function()
 		end
 	end)
 
+	Testing.Test("RandomInt ranges wider than 2^32", function()
+		Testing.Expect(function()
+			Algorithm.RandomInt(-2 ^ 52, 2 ^ 52)
+		end).ToThrow()
+
+		Testing.Expect(function()
+			Algorithm.RandomInt(-2 ^ 53, 2 ^ 53)
+		end).ToThrow()
+
+		local WIDE_RANGES = {
+			{ 0, 2 ^ 32 },
+			{ 1, 2 ^ 32 + 1 },
+			{ 0, 2 ^ 40 },
+			{ -2 ^ 45, 2 ^ 33 },
+			{ -2 ^ 52, 2 ^ 52 - 1 },
+			{ 0, 2 ^ 53 - 1 },
+			{ 1, 2 ^ 53 },
+		}
+
+		for _, Range in WIDE_RANGES do
+			local Min, Max = Range[1], Range[2]
+			local Middle = Min + (Max - Min) / 2
+			local ReachedUpperHalf = false
+			for _ = 1, 200 do
+				local Result = Algorithm.RandomInt(Min, Max)
+				Testing.Expect(math.floor(Result)).ToBe(Result)
+				Testing.Expect(Result).ToBeGreaterThanOrEqual(Min)
+				Testing.Expect(Result).ToBeLessThanOrEqual(Max)
+				if Result > Middle then
+					ReachedUpperHalf = true
+				end
+			end
+			Testing.Expect(ReachedUpperHalf).ToBe(true)
+		end
+
+		for _ = 1, 200 do
+			local Result = Algorithm.RandomInt(2 ^ 53)
+			Testing.Expect(Result).ToBeGreaterThanOrEqual(1)
+			Testing.Expect(Result).ToBeLessThanOrEqual(2 ^ 53)
+		end
+	end)
+
 	Testing.Test("Random Number", function()
 		Testing.Expect(function()
 			Algorithm.RandomNumber(-1) -- Min is used as the max, range would be 0 .. -1, which is invalid

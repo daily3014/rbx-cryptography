@@ -175,9 +175,9 @@ Run("ML-DSA-44 verify", "rbx-cryptography", function() MLDSA44.Verify(Message, D
 
 local MLKEM512 = Verification.MlKEM.MLKEM_512
 local KemPublic, KemSecret = MLKEM512.KeyGen(Key, Key)
-local KemCiphertext = MLKEM512.Encapsulate(Key, KemPublic)
+local KemCiphertext = MLKEM512.Encapsulate(KemPublic)
 Run("ML-KEM-512 keygen", "rbx-cryptography", function() MLKEM512.KeyGen(Key, Key) end)
-Run("ML-KEM-512 encapsulate", "rbx-cryptography", function() MLKEM512.Encapsulate(Key, KemPublic) end)
+Run("ML-KEM-512 encapsulate", "rbx-cryptography", function() MLKEM512.Encapsulate(KemPublic) end)
 Run("ML-KEM-512 decapsulate", "rbx-cryptography", function() MLKEM512.Decapsulate(KemCiphertext :: buffer, KemSecret) end)
 
 local Base64 = Utilities.Base64

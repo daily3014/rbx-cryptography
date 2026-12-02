@@ -94,7 +94,7 @@ for _, Name in { "MLKEM_512", "MLKEM_768", "MLKEM_1024" } do
 	local K = V.MlKEM[Name]
 	Run(Name, function()
 		local PK, SK = K.KeyGen(Key32, Key32)
-		local CT = K.Encapsulate(Key32, PK)
+		local CT = K.Encapsulate_Internal(Key32, PK)
 		K.Decapsulate(CT :: buffer, SK)
 	end)
 end

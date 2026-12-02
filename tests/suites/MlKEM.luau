@@ -136,11 +136,11 @@ local function RunMlKemTests(Data: MlKemData)
 						local Msg = FromHex(Test.msg :: string)
 
 						if Test.result == "invalid" then
-							local Ct, Shared = MlKem.Encapsulate(Msg, K, Eta1, Eta2, Du, Dv, Ek)
+							local Ct, Shared = MlKem.Encapsulate_Internal(Msg, K, Eta1, Eta2, Du, Dv, Ek)
 							Testing.Expect(Ct).ToBeNil()
 							Testing.Expect(Shared).ToBeNil()
 						else
-							local Ct, Shared = MlKem.Encapsulate(Msg, K, Eta1, Eta2, Du, Dv, Ek)
+							local Ct, Shared = MlKem.Encapsulate_Internal(Msg, K, Eta1, Eta2, Du, Dv, Ek)
 							Testing.Expect(Ct).ToBeDefined()
 							Testing.Expect(Shared).ToBeDefined()
 							if Ct and Shared then
@@ -190,5 +190,26 @@ for _, Variant in ipairs(MLKEM_VARIANTS) do
 		RunMlKemTests(Variant.Vectors)
 	end)
 end
+
+local SCHEMES: { [string]: typeof(MlKem.ML_KEM_512) } = {
+	ML_KEM_512 = MlKem.ML_KEM_512,
+	ML_KEM_768 = MlKem.ML_KEM_768,
+	ML_KEM_1024 = MlKem.ML_KEM_1024,
+}
+
+Testing.Describe("ML-KEM Encapsulate draws its own randomness", function()
+	for Name, Scheme in SCHEMES do
+		Testing.Test(Name, function()
+			local PublicKey, SecretKey = Scheme.GenerateKeys()
+			local FirstCiphertext, FirstShared = Scheme.Encapsulate(PublicKey)
+			local SecondCiphertext, SecondShared = Scheme.Encapsulate(PublicKey)
+
+			Testing.Expect(ToHex(FirstCiphertext :: buffer)).Never.ToBe(ToHex(SecondCiphertext :: buffer))
+			Testing.Expect(ToHex(FirstShared :: buffer)).Never.ToBe(ToHex(SecondShared :: buffer))
+			Testing.Expect(ToHex(Scheme.Decapsulate(FirstCiphertext :: buffer, SecretKey) :: buffer)).ToBe(ToHex(FirstShared :: buffer))
+			Testing.Expect(ToHex(Scheme.Decapsulate(SecondCiphertext :: buffer, SecretKey) :: buffer)).ToBe(ToHex(SecondShared :: buffer))
+		end)
+	end
+end)
 
 return 0

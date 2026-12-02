@@ -44,9 +44,8 @@ if not IsKeyValid then
 	error("Decapsulation key failed integrity check")
 end
 
--- Encapsulate with 32-byte message
-local Message = CSPRNG.RandomBytes(32)
-local Ciphertext, SharedSecret = MlKem.MLKEM_768.Encapsulate(Message, PublicKey)
+-- Encapsulate to the public key
+local Ciphertext, SharedSecret = MlKem.MLKEM_768.Encapsulate(PublicKey)
 
 if not Ciphertext or not SharedSecret then
 	error("Encapsulation failed")

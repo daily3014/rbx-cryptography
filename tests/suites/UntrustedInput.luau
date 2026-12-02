@@ -153,19 +153,18 @@ Testing.Describe("Untrusted input gives false or nil, misuse errors", function()
 	Testing.Describe("MlKEM", function()
 		local Scheme = MlKEM.MLKEM_768
 		local PublicKey, SecretKey = Scheme.GenerateKeys()
-		local Randomness = Filled(32, 5)
-		local Ciphertext = Scheme.Encapsulate(Randomness, PublicKey) :: buffer
+		local Ciphertext = Scheme.Encapsulate(PublicKey) :: buffer
 
 		Testing.Test("Encapsulate with a bad public key gives nil", function()
-			local BadCiphertext, BadShared = Scheme.Encapsulate(Randomness, buffer.create(10))
+			local BadCiphertext, BadShared = Scheme.Encapsulate(buffer.create(10))
 			Testing.Expect(BadCiphertext).ToBeNil()
 			Testing.Expect(BadShared).ToBeNil()
-			Testing.Expect((Scheme.Encapsulate(Randomness, Untyped("key")))).ToBeNil()
+			Testing.Expect((Scheme.Encapsulate(Untyped("key")))).ToBeNil()
 		end)
 
 		Testing.Test("Encapsulate with bad randomness errors", function()
 			Testing.Expect(function()
-				Scheme.Encapsulate(buffer.create(31), PublicKey)
+				Scheme.Encapsulate_Internal(buffer.create(31), PublicKey)
 			end).ToThrow()
 		end)
 

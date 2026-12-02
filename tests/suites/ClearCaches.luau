@@ -84,7 +84,7 @@ local CASES: { { Name: string, Run: () -> string } } = {
 	{ Name = "ML-KEM", Run = function()
 		local Scheme = Verification.MlKEM.ML_KEM_768
 		local PublicKey, SecretKey = Scheme.KeyGen(Key32, Filled(32, 7))
-		local Ciphertext, Shared = Scheme.Encapsulate(Filled(32, 8), PublicKey)
+		local Ciphertext, Shared = Scheme.Encapsulate_Internal(Filled(32, 8), PublicKey)
 		return Joined(PublicKey, Ciphertext, Shared, Scheme.Decapsulate(Ciphertext :: buffer, SecretKey))
 	end },
 	{ Name = "ML-DSA", Run = function()
