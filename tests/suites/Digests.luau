@@ -25,7 +25,7 @@ local Digesters: { { Name: string, Vectors: any, Size: number, Call: Digester } 
 		Vectors = require("../tadashi/md5_test"),
 		Size = 16,
 		Call = function(Message, _, AsHex)
-			return MD5.MD5(Message, nil, AsHex)
+			return MD5.Digest(Message, nil, AsHex)
 		end,
 	},
 	{
@@ -33,7 +33,7 @@ local Digesters: { { Name: string, Vectors: any, Size: number, Call: Digester } 
 		Vectors = require("../tadashi/sha1_test"),
 		Size = 20,
 		Call = function(Message, _, AsHex)
-			return SHA1.SHA1(Message, nil, AsHex)
+			return SHA1.Digest(Message, nil, AsHex)
 		end,
 	},
 	{
@@ -41,7 +41,7 @@ local Digesters: { { Name: string, Vectors: any, Size: number, Call: Digester } 
 		Vectors = require("../tadashi/sha224_test"),
 		Size = 28,
 		Call = function(Message, _, AsHex)
-			return SHA2.SHA224(Message, AsHex)
+			return SHA2.SHA224.Digest(Message, AsHex)
 		end,
 	},
 	{
@@ -49,7 +49,7 @@ local Digesters: { { Name: string, Vectors: any, Size: number, Call: Digester } 
 		Vectors = require("../tadashi/sha256_test"),
 		Size = 32,
 		Call = function(Message, _, AsHex)
-			return SHA2.SHA256(Message, AsHex)
+			return SHA2.SHA256.Digest(Message, AsHex)
 		end,
 	},
 	{
@@ -57,7 +57,7 @@ local Digesters: { { Name: string, Vectors: any, Size: number, Call: Digester } 
 		Vectors = require("../tadashi/sha384_test"),
 		Size = 48,
 		Call = function(Message, _, AsHex)
-			return SHA2.SHA384(Message, AsHex)
+			return SHA2.SHA384.Digest(Message, AsHex)
 		end,
 	},
 	{
@@ -65,7 +65,7 @@ local Digesters: { { Name: string, Vectors: any, Size: number, Call: Digester } 
 		Vectors = require("../tadashi/sha512_test"),
 		Size = 64,
 		Call = function(Message, _, AsHex)
-			return SHA2.SHA512(Message, AsHex)
+			return SHA2.SHA512.Digest(Message, AsHex)
 		end,
 	},
 	{
@@ -73,7 +73,7 @@ local Digesters: { { Name: string, Vectors: any, Size: number, Call: Digester } 
 		Vectors = require("../tadashi/sha3_224_test"),
 		Size = 28,
 		Call = function(Message, _, AsHex)
-			return SHA3.SHA3_224(Message, AsHex)
+			return SHA3.SHA3_224.Digest(Message, AsHex)
 		end,
 	},
 	{
@@ -81,7 +81,7 @@ local Digesters: { { Name: string, Vectors: any, Size: number, Call: Digester } 
 		Vectors = require("../tadashi/sha3_256_test"),
 		Size = 32,
 		Call = function(Message, _, AsHex)
-			return SHA3.SHA3_256(Message, AsHex)
+			return SHA3.SHA3_256.Digest(Message, AsHex)
 		end,
 	},
 	{
@@ -89,7 +89,7 @@ local Digesters: { { Name: string, Vectors: any, Size: number, Call: Digester } 
 		Vectors = require("../tadashi/sha3_384_test"),
 		Size = 48,
 		Call = function(Message, _, AsHex)
-			return SHA3.SHA3_384(Message, AsHex)
+			return SHA3.SHA3_384.Digest(Message, AsHex)
 		end,
 	},
 	{
@@ -97,7 +97,7 @@ local Digesters: { { Name: string, Vectors: any, Size: number, Call: Digester } 
 		Vectors = require("../tadashi/sha3_512_test"),
 		Size = 64,
 		Call = function(Message, _, AsHex)
-			return SHA3.SHA3_512(Message, AsHex)
+			return SHA3.SHA3_512.Digest(Message, AsHex)
 		end,
 	},
 	{
@@ -105,7 +105,7 @@ local Digesters: { { Name: string, Vectors: any, Size: number, Call: Digester } 
 		Vectors = require("../tadashi/shake128_test"),
 		Size = 0,
 		Call = function(Message, OutputBytes, AsHex)
-			return SHA3.SHAKE128(Message, OutputBytes, AsHex)
+			return SHA3.SHAKE128.Digest(Message, OutputBytes, AsHex)
 		end,
 	},
 	{
@@ -113,7 +113,7 @@ local Digesters: { { Name: string, Vectors: any, Size: number, Call: Digester } 
 		Vectors = require("../tadashi/shake256_test"),
 		Size = 0,
 		Call = function(Message, OutputBytes, AsHex)
-			return SHA3.SHAKE256(Message, OutputBytes, AsHex)
+			return SHA3.SHAKE256.Digest(Message, OutputBytes, AsHex)
 		end,
 	},
 	{
@@ -137,12 +137,12 @@ local Digesters: { { Name: string, Vectors: any, Size: number, Call: Digester } 
 type Mac = (Message: buffer, Key: buffer, AsHex: boolean?) -> buffer
 
 local Macs: { [string]: Mac } = {
-	MD5 = MD5.HMAC.MD5,
-	SHA1 = SHA1.HMAC.SHA1,
-	SHA224 = SHA2.HMAC.SHA224,
-	SHA256 = SHA2.HMAC.SHA256,
-	SHA384 = SHA2.HMAC.SHA384,
-	SHA512 = SHA2.HMAC.SHA512,
+	MD5 = MD5.HMAC,
+	SHA1 = SHA1.HMAC,
+	SHA224 = SHA2.SHA224.HMAC,
+	SHA256 = SHA2.SHA256.HMAC,
+	SHA384 = SHA2.SHA384.HMAC,
+	SHA512 = SHA2.SHA512.HMAC,
 }
 
 local PATTERN_LIMIT = 1048576

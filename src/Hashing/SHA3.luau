@@ -386,7 +386,7 @@ function SHA3.SHAKE256_Into(Message: buffer, Offset: number, Length: number, Out
 end
 
 @native
-function SHA3.SHA3_224(Message: buffer, AsHex: boolean?): buffer
+local function SHA3_224(Message: buffer, AsHex: boolean?): buffer
 	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
 
 	local Buf = ProcessSponge(Message, 144, 28, 0x06)
@@ -397,7 +397,7 @@ function SHA3.SHA3_224(Message: buffer, AsHex: boolean?): buffer
 end
 
 @native
-function SHA3.SHA3_256(Message: buffer, AsHex: boolean?): buffer
+local function SHA3_256(Message: buffer, AsHex: boolean?): buffer
 	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
 
 	local Buf = ProcessSponge(Message, 136, 32, 0x06)
@@ -408,7 +408,7 @@ function SHA3.SHA3_256(Message: buffer, AsHex: boolean?): buffer
 end
 
 @native
-function SHA3.SHA3_384(Message: buffer, AsHex: boolean?): buffer
+local function SHA3_384(Message: buffer, AsHex: boolean?): buffer
 	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
 
 	local Buf = ProcessSponge(Message, 104, 48, 0x06)
@@ -419,7 +419,7 @@ function SHA3.SHA3_384(Message: buffer, AsHex: boolean?): buffer
 end
 
 @native
-function SHA3.SHA3_512(Message: buffer, AsHex: boolean?): buffer
+local function SHA3_512(Message: buffer, AsHex: boolean?): buffer
 	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
 
 	local Buf = ProcessSponge(Message, 72, 64, 0x06)
@@ -430,7 +430,7 @@ function SHA3.SHA3_512(Message: buffer, AsHex: boolean?): buffer
 end
 
 @native
-function SHA3.SHAKE128(Message: buffer, OutputBytes: number, AsHex: boolean?): buffer
+local function SHAKE128(Message: buffer, OutputBytes: number, AsHex: boolean?): buffer
 	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
 
 	if type(OutputBytes) ~= "number" or OutputBytes < 0 or OutputBytes ~= math.floor(OutputBytes) or OutputBytes == math.huge then
@@ -445,7 +445,7 @@ function SHA3.SHAKE128(Message: buffer, OutputBytes: number, AsHex: boolean?): b
 end
 
 @native
-function SHA3.SHAKE256(Message: buffer, OutputBytes: number, AsHex: boolean?): buffer
+local function SHAKE256(Message: buffer, OutputBytes: number, AsHex: boolean?): buffer
 	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
 
 	if type(OutputBytes) ~= "number" or OutputBytes < 0 or OutputBytes ~= math.floor(OutputBytes) or OutputBytes == math.huge then
@@ -468,37 +468,31 @@ end
 Caches.Register(SHA3.ClearCaches)
 
 local SPECS = {
-	SHA3_224 = { Hash = SHA3.SHA3_224, BlockBytes = 144, OutputBytes = 28 },
-	SHA3_256 = { Hash = SHA3.SHA3_256, BlockBytes = 136, OutputBytes = 32 },
-	SHA3_384 = { Hash = SHA3.SHA3_384, BlockBytes = 104, OutputBytes = 48 },
-	SHA3_512 = { Hash = SHA3.SHA3_512, BlockBytes = 72, OutputBytes = 64 },
+	SHA3_224 = { Hash = SHA3_224, BlockBytes = 144, OutputBytes = 28 },
+	SHA3_256 = { Hash = SHA3_256, BlockBytes = 136, OutputBytes = 32 },
+	SHA3_384 = { Hash = SHA3_384, BlockBytes = 104, OutputBytes = 48 },
+	SHA3_512 = { Hash = SHA3_512, BlockBytes = 72, OutputBytes = 64 },
 }
 
-local Family = Lazy.Attach(SHA3, {
-	HMAC = function()
-		return Lazy.Group("SHA3.HMAC", {
-			SHA3_224 = function() return require("./HMAC").For(SPECS.SHA3_224) end,
-			SHA3_256 = function() return require("./HMAC").For(SPECS.SHA3_256) end,
-			SHA3_384 = function() return require("./HMAC").For(SPECS.SHA3_384) end,
-			SHA3_512 = function() return require("./HMAC").For(SPECS.SHA3_512) end,
-		})
-	end,
-	KeyedHMAC = function()
-		return Lazy.Group("SHA3.KeyedHMAC", {
-			SHA3_224 = function() return require("./HMAC").KeyedFor(SPECS.SHA3_224) end,
-			SHA3_256 = function() return require("./HMAC").KeyedFor(SPECS.SHA3_256) end,
-			SHA3_384 = function() return require("./HMAC").KeyedFor(SPECS.SHA3_384) end,
-			SHA3_512 = function() return require("./HMAC").KeyedFor(SPECS.SHA3_512) end,
-		})
-	end,
-	HKDF = function()
-		return Lazy.Group("SHA3.HKDF", {
-			SHA3_224 = function() return require("./HKDF").For(SPECS.SHA3_224) end,
-			SHA3_256 = function() return require("./HKDF").For(SPECS.SHA3_256) end,
-			SHA3_384 = function() return require("./HKDF").For(SPECS.SHA3_384) end,
-			SHA3_512 = function() return require("./HKDF").For(SPECS.SHA3_512) end,
-		})
-	end,
-})
+local function MakeHash(Spec: typeof(SPECS.SHA3_256))
+	return Lazy.Attach({ Digest = Spec.Hash }, {
+		HMAC = function()
+			return require("./HMAC").For(Spec)
+		end,
+		KeyedHMAC = function()
+			return require("./HMAC").KeyedFor(Spec)
+		end,
+		HKDF = function()
+			return require("./HKDF").For(Spec)
+		end,
+	})
+end
 
-return Family
+SHA3.SHA3_224 = MakeHash(SPECS.SHA3_224)
+SHA3.SHA3_256 = MakeHash(SPECS.SHA3_256)
+SHA3.SHA3_384 = MakeHash(SPECS.SHA3_384)
+SHA3.SHA3_512 = MakeHash(SPECS.SHA3_512)
+SHA3.SHAKE128 = table.freeze({ Digest = SHAKE128 })
+SHA3.SHAKE256 = table.freeze({ Digest = SHAKE256 })
+
+return table.freeze(SHA3)

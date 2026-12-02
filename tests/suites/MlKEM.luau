@@ -73,7 +73,7 @@ local MLKEM_VARIANTS = {
 }
 
 local function Sha3_256Hex(Data: buffer): string
-	return buffer.tostring(SHA3.SHA3_256(Data, true))
+	return buffer.tostring(SHA3.SHA3_256.Digest(Data, true))
 end
 
 local function RunMlKemTests(Data: MlKemData)

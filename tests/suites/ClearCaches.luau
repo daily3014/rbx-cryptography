@@ -52,20 +52,20 @@ local CASES: { { Name: string, Run: () -> string } } = {
 		return Joined(C, T, Encryption.AEAD.Decrypt(C, Key32, Nonce, T), Encryption.AEAD.Poly1305(Short, Key32))
 	end },
 	{ Name = "HMAC, KeyedHMAC and HKDF", Run = function()
-		local Mac = Hashing.SHA2.KeyedHMAC.SHA512(Key32)
+		local Mac = Hashing.SHA2.SHA512.KeyedHMAC(Key32)
 		return Joined(
-			Hashing.SHA2.HMAC.SHA256(Long, Key32),
+			Hashing.SHA2.SHA256.HMAC(Long, Key32),
 			Mac(Short),
-			Hashing.SHA2.HKDF.SHA256(Key32, Key16, Short, 100),
-			Hashing.SHA3.HMAC.SHA3_256(Long, Key32),
-			Hashing.MD5.HMAC.MD5(Short, Key32)
+			Hashing.SHA2.SHA256.HKDF(Key32, Key16, Short, 100),
+			Hashing.SHA3.SHA3_256.HMAC(Long, Key32),
+			Hashing.MD5.HMAC(Short, Key32)
 		)
 	end },
 	{ Name = "KMAC", Run = function()
 		return Joined(Hashing.KMAC.KMAC128(Long, Key32, buffer.create(64)), Hashing.KMAC.KMAC256(Short, Key32, buffer.create(32), Key16))
 	end },
 	{ Name = "SHA-2 and SHA-3", Run = function()
-		return Joined(Hashing.SHA2.SHA512(Long), Hashing.SHA3.SHA3_256(Long), Hashing.SHA3.SHAKE256(Short, 200))
+		return Joined(Hashing.SHA2.SHA512.Digest(Long), Hashing.SHA3.SHA3_256.Digest(Long), Hashing.SHA3.SHAKE256.Digest(Short, 200))
 	end },
 	{ Name = "BLAKE2b and Blake3", Run = function()
 		return Joined(Hashing.Blake2b.Digest(Long, 64, Key32), Hashing.Blake3.Digest(Long, 100), Hashing.Blake3.DigestKeyed(Short, Key32))
@@ -145,9 +145,9 @@ Testing.Describe("ClearCaches and Preload", function()
 	end
 
 	Testing.Test("SHA2.ClearCaches leaves SHA-256 and SHA-512 working", function()
-		local Before = Joined(Hashing.SHA2.SHA256(Long), Hashing.SHA2.SHA512(Long))
+		local Before = Joined(Hashing.SHA2.SHA256.Digest(Long), Hashing.SHA2.SHA512.Digest(Long))
 		Hashing.SHA2.ClearCaches()
-		Testing.Expect(Joined(Hashing.SHA2.SHA256(Long), Hashing.SHA2.SHA512(Long)) == Before).ToBe(true)
+		Testing.Expect(Joined(Hashing.SHA2.SHA256.Digest(Long), Hashing.SHA2.SHA512.Digest(Long)) == Before).ToBe(true)
 	end)
 
 	Testing.Test("Preload checks its paths and points at the caller", function()

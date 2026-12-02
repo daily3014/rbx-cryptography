@@ -106,7 +106,7 @@ end
 
 print("Cryptography bench, best of five batches")
 
-local SHA256, SHA512 = Hashing.SHA2.SHA256, Hashing.SHA2.SHA512
+local SHA256, SHA512 = Hashing.SHA2.SHA256.Digest, Hashing.SHA2.SHA512.Digest
 Run("SHA-256 50 KB", "rbx-cryptography", function() SHA256(Data) end)
 Run("SHA-256 50 KB", "rbx-cryptography Luau", function() SHA256Core.Digest_Internal(Data, SHA256Core.IV_256, 32) end)
 Run("SHA-256 50 KB", "HashLib", function() HashLib.sha256(DataString) end)
@@ -119,7 +119,7 @@ Run("SHA-512 50 KB", "HashLib", function() HashLib.sha512(DataString) end)
 Run("SHA-512 50 KB", "CryptographyService", function() Service.Sha2.SHA512.Hash(Data) end)
 Run("SHA-512 50 KB", "Dekkonot", function() Dekkonot.SHA512(DataString) end)
 
-Run("SHA3-512 50 KB", "rbx-cryptography", function() Hashing.SHA3.SHA3_512(Data) end)
+Run("SHA3-512 50 KB", "rbx-cryptography", function() Hashing.SHA3.SHA3_512.Digest(Data) end)
 Run("SHA3-512 50 KB", "HashLib", function() HashLib.sha3x512(DataString) end)
 Run("SHA3-512 50 KB", "CryptographyService", function() Service.Sha3.SHA3_512.Hash(Data) end)
 
@@ -131,7 +131,7 @@ Run("BLAKE2b 50 KB", "Dekkonot", function() Dekkonot.Blake2b(DataString, 64) end
 Run("BLAKE3 50 KB", "rbx-cryptography", function() Hashing.Blake3.Digest(Data) end)
 Run("BLAKE3 50 KB", "rbx-cryptography Luau", function() Hashing.Blake3.Digest(Data, 64) end)
 
-Run("HMAC-SHA256 50 KB", "rbx-cryptography", function() Hashing.SHA2.HMAC.SHA256(Data, Key) end)
+Run("HMAC-SHA256 50 KB", "rbx-cryptography", function() Hashing.SHA2.SHA256.HMAC(Data, Key) end)
 Run("HMAC-SHA256 50 KB", "HashLib", function() HashLib.hmac(HashLib.sha256, KeyString, DataString) end)
 Run("HMAC-SHA256 50 KB", "Gamer", function() Gamer.HMAC.sha256(KeyString, DataString) end)
 Run("HMAC-SHA256 50 KB", "CryptographyService", function() Service.Hmac.Compute(Service.Sha2.SHA256, Key, Data) end)

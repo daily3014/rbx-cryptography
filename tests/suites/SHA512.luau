@@ -11,7 +11,7 @@
 
 local Testing = require("../")
 
-local SHA512 = require("../../src/Hashing/SHA2/SHA512").SHA512
+local SHA512 = require("../../src/Hashing/SHA2/SHA512").Digest
 local FromHex = Testing.FromHex
 
 type HashTest = {

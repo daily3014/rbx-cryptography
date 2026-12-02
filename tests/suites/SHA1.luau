@@ -52,7 +52,7 @@ Testing.Describe("SHA-1 Tadashi Tests", function()
 				end
 
 				Testing.Test(TestName, function()
-					Testing.Expect(buffer.tostring(SHA1.SHA1(FromHex(Test.msg), nil, true))).ToBe(Test.digest)
+					Testing.Expect(buffer.tostring(SHA1.Digest(FromHex(Test.msg), nil, true))).ToBe(Test.digest)
 				end)
 			end
 		end)

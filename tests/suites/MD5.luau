@@ -52,7 +52,7 @@ Testing.Describe("MD5 Tadashi Tests", function()
 				end
 
 				Testing.Test(TestName, function()
-					Testing.Expect(buffer.tostring(MD5.MD5(FromHex(Test.msg), nil, true))).ToBe(Test.digest)
+					Testing.Expect(buffer.tostring(MD5.Digest(FromHex(Test.msg), nil, true))).ToBe(Test.digest)
 				end)
 			end
 		end)

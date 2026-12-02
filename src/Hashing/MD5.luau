@@ -226,21 +226,15 @@ Caches.Register(ClearCaches)
 
 local SPEC = { Hash = MD5, BlockBytes = 64, OutputBytes = 16 }
 
-local Family = Lazy.Attach({ MD5 = MD5 }, {
+local Family = Lazy.Attach({ Digest = MD5 }, {
 	HMAC = function()
-		return Lazy.Group("MD5.HMAC", {
-			MD5 = function() return require("./HMAC").For(SPEC) end,
-		})
+		return require("./HMAC").For(SPEC)
 	end,
 	KeyedHMAC = function()
-		return Lazy.Group("MD5.KeyedHMAC", {
-			MD5 = function() return require("./HMAC").KeyedFor(SPEC) end,
-		})
+		return require("./HMAC").KeyedFor(SPEC)
 	end,
 	HKDF = function()
-		return Lazy.Group("MD5.HKDF", {
-			MD5 = function() return require("./HKDF").For(SPEC) end,
-		})
+		return require("./HKDF").For(SPEC)
 	end,
 })
 

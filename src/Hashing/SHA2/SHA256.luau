@@ -212,7 +212,7 @@ local SPEC = {
 }
 
 local Exports = {
-	SHA256 = SHA256,
+	Digest = SHA256,
 	Digest_Internal = Digest,
 	Compress_Internal = Compress,
 	IV_256 = IV_256,

@@ -233,7 +233,7 @@ local SPEC = {
 }
 
 local Exports = {
-	SHA512 = SHA512,
+	Digest = SHA512,
 	ClearCaches = ClearCaches,
 	Digest_Internal = Digest,
 	Compress_Internal = Compress,

@@ -417,21 +417,15 @@ Caches.Register(ClearCaches)
 
 local SPEC = { Hash = SHA1, BlockBytes = 64, OutputBytes = 20 }
 
-local Family = Lazy.Attach({ SHA1 = SHA1 }, {
+local Family = Lazy.Attach({ Digest = SHA1 }, {
 	HMAC = function()
-		return Lazy.Group("SHA1.HMAC", {
-			SHA1 = function() return require("./HMAC").For(SPEC) end,
-		})
+		return require("./HMAC").For(SPEC)
 	end,
 	KeyedHMAC = function()
-		return Lazy.Group("SHA1.KeyedHMAC", {
-			SHA1 = function() return require("./HMAC").KeyedFor(SPEC) end,
-		})
+		return require("./HMAC").KeyedFor(SPEC)
 	end,
 	HKDF = function()
-		return Lazy.Group("SHA1.HKDF", {
-			SHA1 = function() return require("./HKDF").For(SPEC) end,
-		})
+		return require("./HKDF").For(SPEC)
 	end,
 })
 

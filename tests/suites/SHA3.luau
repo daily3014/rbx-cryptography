@@ -50,22 +50,22 @@ local SHA3_VECTORS = {
 	{
 		Name = "SHA3-224",
 		Vectors = require("../tadashi/sha3_224_test") :: any,
-		Fn = SHA3.SHA3_224,
+		Fn = SHA3.SHA3_224.Digest,
 	},
 	{
 		Name = "SHA3-256",
 		Vectors = require("../tadashi/sha3_256_test") :: any,
-		Fn = SHA3.SHA3_256,
+		Fn = SHA3.SHA3_256.Digest,
 	},
 	{
 		Name = "SHA3-384",
 		Vectors = require("../tadashi/sha3_384_test") :: any,
-		Fn = SHA3.SHA3_384,
+		Fn = SHA3.SHA3_384.Digest,
 	},
 	{
 		Name = "SHA3-512",
 		Vectors = require("../tadashi/sha3_512_test") :: any,
-		Fn = SHA3.SHA3_512,
+		Fn = SHA3.SHA3_512.Digest,
 	},
 }
 
@@ -73,12 +73,12 @@ local SHAKE_VECTORS = {
 	{
 		Name = "SHAKE128",
 		Vectors = require("../tadashi/shake128_test") :: any,
-		Fn = SHA3.SHAKE128,
+		Fn = SHA3.SHAKE128.Digest,
 	},
 	{
 		Name = "SHAKE256",
 		Vectors = require("../tadashi/shake256_test") :: any,
-		Fn = SHA3.SHAKE256,
+		Fn = SHA3.SHAKE256.Digest,
 	},
 }
 

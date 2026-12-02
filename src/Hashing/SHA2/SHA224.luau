@@ -40,7 +40,7 @@ local SPEC = {
 }
 
 local Exports = {
-	SHA224 = SHA224,
+	Digest = SHA224,
 }
 
 local Module = Lazy.Attach(Exports, {
