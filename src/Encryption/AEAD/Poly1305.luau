@@ -295,27 +295,6 @@ end
 
 @native
 local function FinalizeFromRegs(H0: number, H1: number, H2: number, H3: number, H4: number, H5: number, Key: buffer): (number, number, number, number)
-	repeat
-		local C0 = math.floor(H0 * 2 ^ -22) * 2 ^ 22
-		H0 -= C0
-		H1 += C0
-		local C1 = math.floor(H1 * 2 ^ -44) * 2 ^ 44
-		H1 -= C1
-		H2 += C1
-		local C2 = math.floor(H2 * 2 ^ -66) * 2 ^ 66
-		H2 -= C2
-		H3 += C2
-		local C3 = math.floor(H3 * 2 ^ -88) * 2 ^ 88
-		H3 -= C3
-		H4 += C3
-		local C4 = math.floor(H4 * 2 ^ -110) * 2 ^ 110
-		H4 -= C4
-		H5 += C4
-		local C5 = math.floor(H5 * 2 ^ -130)
-		H5 -= C5 * 2 ^ 130
-		H0 += C5 * 5
-	until C5 == 0 and H0 >= 0 and H0 < 2 ^ 22
-
 	local Sum = H0 + H1
 	local High = math.floor(Sum * 2 ^ -32) * 2 ^ 32
 	local Word0 = Sum - High
@@ -326,10 +305,31 @@ local function FinalizeFromRegs(H0: number, H1: number, H2: number, H3: number, 
 	High = math.floor(Sum * 2 ^ -96) * 2 ^ 96
 	local Word2 = (Sum - High) * 2 ^ -64
 	Sum = High + H5
-	local Top = math.floor(Sum * 2 ^ -128) * 2 ^ 128
-	local Word3 = (Sum - Top) * 2 ^ -96
+	local Top = math.floor(Sum * 2 ^ -128)
+	local Word3 = (Sum - Top * 2 ^ 128) * 2 ^ -96
 
-	if Top == 3 * 2 ^ 128 and Word3 == 0xffffffff and Word2 == 0xffffffff and Word1 == 0xffffffff and Word0 >= 0xfffffffb then
+	local Fold = math.floor(Top * 0.25)
+	Top -= Fold * 4
+	Word0 += Fold * 5
+	while Word0 < 0 or Word0 >= 2 ^ 32 do
+		local Carry = math.floor(Word0 * 2 ^ -32)
+		Word0 -= Carry * 2 ^ 32
+		Word1 += Carry
+		Carry = math.floor(Word1 * 2 ^ -32)
+		Word1 -= Carry * 2 ^ 32
+		Word2 += Carry
+		Carry = math.floor(Word2 * 2 ^ -32)
+		Word2 -= Carry * 2 ^ 32
+		Word3 += Carry
+		Carry = math.floor(Word3 * 2 ^ -32)
+		Word3 -= Carry * 2 ^ 32
+		Top += Carry
+		Fold = math.floor(Top * 0.25)
+		Top -= Fold * 4
+		Word0 += Fold * 5
+	end
+
+	if Top == 3 and Word3 == 0xffffffff and Word2 == 0xffffffff and Word1 == 0xffffffff and Word0 >= 0xfffffffb then
 		Word0 -= 0xfffffffb
 		Word1, Word2, Word3 = 0, 0, 0
 	end
@@ -408,38 +408,6 @@ local function AeadHash(Key: buffer, AdditionalData: buffer, Ciphertext: buffer)
 	return FinalizeFromRegs(H0, H1, H2, H3, H4, H5, Key)
 end
 
-@native
-local function TagCore(Message: buffer, Key: buffer): buffer
-	local R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5 = DecodeKey(Key)
-	local H0, H1, H2, H3, H4, H5 = 0, 0, 0, 0, 0, 0
-
-	local Length: number = buffer.len(Message)
-	local TailLength = Length % BLOCK_SIZE
-	local FullBytes = Length - TailLength
-
-	if FullBytes >= 20 * BLOCK_SIZE then
-		local _
-		_, H0, H1, H2, H3, H4, H5 = AbsorbFullBlocks(Message, FullBytes, false, H0, H1, H2, H3, H4, H5, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
-	elseif FullBytes > 0 then
-		H0, H1, H2, H3, H4, H5 = AbsorbRegs(Message, 0, FullBytes, HIGH_BIT, H0, H1, H2, H3, H4, H5, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
-	end
-
-	if TailLength > 0 then
-		local Tail = TAIL
-		CopyTail(Tail, Message, FullBytes, TailLength)
-		buffer.writeu8(Tail, TailLength, 1)
-		H0, H1, H2, H3, H4, H5 = AbsorbRegs(Tail, 0, BLOCK_SIZE, 0, H0, H1, H2, H3, H4, H5, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
-	end
-
-	local W0, W1, W2, W3 = FinalizeFromRegs(H0, H1, H2, H3, H4, H5, Key)
-	local Output = buffer.create(TAG_SIZE)
-	buffer.writeu32(Output, 0, W0)
-	buffer.writeu32(Output, 4, W1)
-	buffer.writeu32(Output, 8, W2)
-	buffer.writeu32(Output, 12, W3)
-	return Output
-end
-
 local Poly1305 = {}
 
 @native
@@ -461,7 +429,157 @@ function Poly1305.Tag(Message: buffer, Key: buffer): buffer
 		error(`Key must be exactly {POLY1305_KEY_SIZE} bytes long, got {KeyLength} bytes`, 2)
 	end
 
-	return TagCore(Message, Key)
+	local R0, R1, R2, R3, R4, R5
+	do
+		local K0 = bit32.band(buffer.readu32(Key, 0), 0x0fffffff)
+		local K1 = bit32.band(buffer.readu32(Key, 4), 0x0ffffffc)
+		local K2 = bit32.band(buffer.readu32(Key, 8), 0x0ffffffc)
+		local K3 = bit32.band(buffer.readu32(Key, 12), 0x0ffffffc)
+
+		local A0 = bit32.band(K0, 0x3fffff)
+		local A1 = bit32.bor(bit32.rshift(K0, 22), bit32.lshift(bit32.band(K1, 0xfff), 10)) * 2 ^ 22
+		local A2 = bit32.bor(bit32.rshift(K1, 12), bit32.lshift(bit32.band(K2, 3), 20)) * 2 ^ 44
+		local A3 = bit32.band(bit32.rshift(K2, 2), 0x3fffff) * 2 ^ 66
+		local A4 = bit32.bor(bit32.rshift(K2, 24), bit32.lshift(bit32.band(K3, 0x3fff), 8)) * 2 ^ 88
+		local A5 = bit32.rshift(K3, 14) * 2 ^ 110
+
+		local C0 = A0 + 3 * 2 ^ 73 - 3 * 2 ^ 73
+		local C1 = A1 + 3 * 2 ^ 95 - 3 * 2 ^ 95
+		local C2 = A2 + 3 * 2 ^ 117 - 3 * 2 ^ 117
+		local C3 = A3 + 3 * 2 ^ 139 - 3 * 2 ^ 139
+		local C4 = A4 + 3 * 2 ^ 161 - 3 * 2 ^ 161
+		R0 = A0 - C0
+		R1 = (A1 - C1) + C0
+		R2 = (A2 - C2) + C1
+		R3 = (A3 - C3) + C2
+		R4 = (A4 - C4) + C3
+		R5 = A5 + C4
+	end
+
+	local S1 = R1 * (5 * 2 ^ -130)
+	local S2 = R2 * (5 * 2 ^ -130)
+	local S3 = R3 * (5 * 2 ^ -130)
+	local S4 = R4 * (5 * 2 ^ -130)
+	local S5 = R5 * (5 * 2 ^ -130)
+
+	local H0, H1, H2, H3, H4, H5 = 0, 0, 0, 0, 0, 0
+
+	local Length: number = buffer.len(Message)
+	local TailLength = Length % BLOCK_SIZE
+	local FullBytes = Length - TailLength
+
+	if FullBytes >= 20 * BLOCK_SIZE then
+		local _
+		_, H0, H1, H2, H3, H4, H5 = AbsorbFullBlocks(Message, FullBytes, false, H0, H1, H2, H3, H4, H5, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
+	else
+		for Position = 0, FullBytes - 16, 16 do
+			local M0 = buffer.readu32(Message, Position)
+			local M1 = buffer.readu32(Message, Position + 4)
+			local M2 = buffer.readu32(Message, Position + 8)
+			local M3 = buffer.readu32(Message, Position + 12)
+			local X0 = H0 + bit32.band(M0, 0x3fffff)
+			local X1 = H1 + bit32.bor(bit32.rshift(M0, 22), bit32.lshift(bit32.band(M1, 0xfff), 10)) * 2 ^ 22
+			local X2 = H2 + bit32.bor(bit32.rshift(M1, 12), bit32.lshift(bit32.band(M2, 3), 20)) * 2 ^ 44
+			local X3 = H3 + bit32.band(bit32.rshift(M2, 2), 0x3fffff) * 2 ^ 66
+			local X4 = H4 + bit32.bor(bit32.rshift(M2, 24), bit32.lshift(bit32.band(M3, 0x3fff), 8)) * 2 ^ 88
+			local X5 = H5 + (bit32.rshift(M3, 14) * 2 ^ 110 + HIGH_BIT)
+			local A0 = ((X0 * R0 + X1 * S5) + (X2 * S4 + X3 * S3)) + (X4 * S2 + X5 * S1)
+			local A1 = ((X0 * R1 + X1 * R0) + (X2 * S5 + X3 * S4)) + (X4 * S3 + X5 * S2)
+			local A2 = ((X0 * R2 + X1 * R1) + (X2 * R0 + X3 * S5)) + (X4 * S4 + X5 * S3)
+			local A3 = ((X0 * R3 + X1 * R2) + (X2 * R1 + X3 * R0)) + (X4 * S5 + X5 * S4)
+			local A4 = ((X0 * R4 + X1 * R3) + (X2 * R2 + X3 * R1)) + (X4 * R0 + X5 * S5)
+			local A5 = ((X0 * R5 + X1 * R4) + (X2 * R3 + X3 * R2)) + (X4 * R1 + X5 * R0)
+			local C0 = A0 + 3 * 2 ^ 73 - 3 * 2 ^ 73
+			local C1 = A1 + 3 * 2 ^ 95 - 3 * 2 ^ 95
+			local C2 = A2 + 3 * 2 ^ 117 - 3 * 2 ^ 117
+			local C3 = A3 + 3 * 2 ^ 139 - 3 * 2 ^ 139
+			local C4 = A4 + 3 * 2 ^ 161 - 3 * 2 ^ 161
+			local C5 = A5 + 3 * 2 ^ 181 - 3 * 2 ^ 181
+			local B0 = (A0 - C0) + C5 * (5 * 2 ^ -130)
+			local B1 = (A1 - C1) + C0
+			local B2 = (A2 - C2) + C1
+			local B3 = (A3 - C3) + C2
+			local B4 = (A4 - C4) + C3
+			local B5 = (A5 - C5) + C4
+			local D0 = B0 + 3 * 2 ^ 73 - 3 * 2 ^ 73
+			local D1 = B1 + 3 * 2 ^ 95 - 3 * 2 ^ 95
+			local D2 = B2 + 3 * 2 ^ 117 - 3 * 2 ^ 117
+			local D3 = B3 + 3 * 2 ^ 139 - 3 * 2 ^ 139
+			local D4 = B4 + 3 * 2 ^ 161 - 3 * 2 ^ 161
+			local D5 = B5 + 3 * 2 ^ 181 - 3 * 2 ^ 181
+			H0 = (B0 - D0) + D5 * (5 * 2 ^ -130)
+			H1 = (B1 - D1) + D0
+			H2 = (B2 - D2) + D1
+			H3 = (B3 - D3) + D2
+			H4 = (B4 - D4) + D3
+			H5 = (B5 - D5) + D4
+		end
+	end
+
+	if TailLength > 0 then
+		local Tail = TAIL
+		CopyTail(Tail, Message, FullBytes, TailLength)
+		buffer.writeu8(Tail, TailLength, 1)
+		H0, H1, H2, H3, H4, H5 = AbsorbRegs(Tail, 0, BLOCK_SIZE, 0, H0, H1, H2, H3, H4, H5, R0, R1, R2, R3, R4, R5, S1, S2, S3, S4, S5)
+	end
+
+	local W0, W1, W2, W3
+	do
+		local Sum = H0 + H1
+		local High = math.floor(Sum * 2 ^ -32) * 2 ^ 32
+		local Word0 = Sum - High
+		Sum = High + H2
+		High = math.floor(Sum * 2 ^ -64) * 2 ^ 64
+		local Word1 = (Sum - High) * 2 ^ -32
+		Sum = High + H3 + H4
+		High = math.floor(Sum * 2 ^ -96) * 2 ^ 96
+		local Word2 = (Sum - High) * 2 ^ -64
+		Sum = High + H5
+		local Top = math.floor(Sum * 2 ^ -128)
+		local Word3 = (Sum - Top * 2 ^ 128) * 2 ^ -96
+
+		local Fold = math.floor(Top * 0.25)
+		Top -= Fold * 4
+		Word0 += Fold * 5
+		while Word0 < 0 or Word0 >= 2 ^ 32 do
+			local Carry = math.floor(Word0 * 2 ^ -32)
+			Word0 -= Carry * 2 ^ 32
+			Word1 += Carry
+			Carry = math.floor(Word1 * 2 ^ -32)
+			Word1 -= Carry * 2 ^ 32
+			Word2 += Carry
+			Carry = math.floor(Word2 * 2 ^ -32)
+			Word2 -= Carry * 2 ^ 32
+			Word3 += Carry
+			Carry = math.floor(Word3 * 2 ^ -32)
+			Word3 -= Carry * 2 ^ 32
+			Top += Carry
+			Fold = math.floor(Top * 0.25)
+			Top -= Fold * 4
+			Word0 += Fold * 5
+		end
+
+		if Top == 3 and Word3 == 0xffffffff and Word2 == 0xffffffff and Word1 == 0xffffffff and Word0 >= 0xfffffffb then
+			Word0 -= 0xfffffffb
+			Word1, Word2, Word3 = 0, 0, 0
+		end
+
+		local C0 = Word0 + buffer.readu32(Key, 16)
+		W0 = bit32.bor(C0, 0)
+		local C1 = Word1 + buffer.readu32(Key, 20) + (if C0 >= 2 ^ 32 then 1 else 0)
+		W1 = bit32.bor(C1, 0)
+		local C2 = Word2 + buffer.readu32(Key, 24) + (if C1 >= 2 ^ 32 then 1 else 0)
+		W2 = bit32.bor(C2, 0)
+		local C3 = Word3 + buffer.readu32(Key, 28) + (if C2 >= 2 ^ 32 then 1 else 0)
+		W3 = bit32.bor(C3, 0)
+	end
+
+	local Output = buffer.create(TAG_SIZE)
+	buffer.writeu32(Output, 0, W0)
+	buffer.writeu32(Output, 4, W1)
+	buffer.writeu32(Output, 8, W2)
+	buffer.writeu32(Output, 12, W3)
+	return Output
 end
 
 @native
