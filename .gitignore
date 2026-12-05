@@ -4,7 +4,7 @@
 /*.rbxm
 /*.exe
 pesde.lock
-
+scripts/
 .vscode/
 testing/
 luau_packages/
