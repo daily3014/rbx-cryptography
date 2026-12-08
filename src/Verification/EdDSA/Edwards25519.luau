@@ -460,28 +460,6 @@ local function NielsFromPoint(Point: buffer, PointOff: number, Out: buffer, OutO
 	end
 end
 
-function Edwards25519.DoubleInPlace(Point: buffer, WithT: boolean): ()
-	LoadAcc(Point, 0)
-	DoubleAcc(WithT)
-	StoreAcc(Point, 0, WithT)
-end
-
-function Edwards25519.EncodeInto(Point: buffer, Out32: buffer): ()
-	local X, Y, Z = TMP_A, TMP_B, TMP_C
-	buffer.copy(X, 0, Point, 0, COORD_SIZE)
-	buffer.copy(Y, 0, Point, 96, COORD_SIZE)
-	buffer.copy(Z, 0, Point, 192, COORD_SIZE)
-
-	FieldPrime.Invert(Z, Z)
-	FieldMul(X, Z, X)
-	FieldMul(Y, Z, Y)
-
-	FieldPrime.EncodeInto(Y, Out32)
-	FieldPrime.Canonicalize(X, X)
-	local XSignBit = bit32.band(bit32.bor(buffer.readf64(X, 0), 0), 1)
-	buffer.writeu8(Out32, 31, bit32.bor(buffer.readu8(Out32, 31), bit32.lshift(XSignBit, 7)))
-end
-
 function Edwards25519.DecodeInto(EncodedBuffer: buffer, OutPoint: buffer): boolean
 	local Work = DECODE_WORK
 	buffer.copy(Work, 0, EncodedBuffer, 0, 32)
@@ -685,7 +663,7 @@ local function GetVerifyBaseTable(): buffer
 end
 
 @native
-local function MulGAccCore(Scalar32: buffer, CombTable: buffer, KeepT: boolean): ()
+local function MulGAccCore(Scalar32: buffer, CombTable: buffer): ()
 	local W0 = buffer.readu32(Scalar32, 0)
 	local W1 = buffer.readu32(Scalar32, 4)
 	local W2 = buffer.readu32(Scalar32, 8)
@@ -728,20 +706,15 @@ local function MulGAccCore(Scalar32: buffer, CombTable: buffer, KeepT: boolean):
 			local Idx = bit32.bxor(bit32.bor(Lo, Hi), (1 - SignBit) * 127)
 			local Off = (Comb * COMB_TABLE_SIZE + Idx) * AFFINE_NIELS_SIZE
 			local Swap = (1 - SignBit) * 96
-			local NeedT = Round > 0 or Comb < 7 or KeepT
+			local NeedT = Round > 0 or Comb < 7
 			AddAcc(CombTable, Off + Swap, Off + 96 - Swap, Off + 192, -1, 2 * SignBit - 1, NeedT)
 		end
 	end
 end
 
-function Edwards25519.MulGBytes(Scalar32: buffer, OutPoint: buffer, Public: boolean): ()
-	MulGAccCore(Scalar32, GetBaseTable(), Public)
-	StoreAcc(OutPoint, 0, Public)
-end
-
 @native
 local function MulGBytesEncodeCore(Scalar32: buffer, CombTable: buffer, Out32: buffer): ()
-	MulGAccCore(Scalar32, CombTable, false)
+	MulGAccCore(Scalar32, CombTable)
 	local A, B, C = TMP_A, TMP_B, TMP_C
 	FieldPrime.Invert(ACC_Z, C)
 	FieldMul(ACC_X, C, A)
@@ -758,7 +731,7 @@ end
 
 @native
 local function MulGBytesMontgomeryCore(Scalar32: buffer, CombTable: buffer, Out32: buffer): ()
-	MulGAccCore(Scalar32, CombTable, false)
+	MulGAccCore(Scalar32, CombTable)
 	local Y, Z, Num, Den = ACC_Y, ACC_Z, TMP_A, TMP_B
 	for Off = 0, 88, 8 do
 		local Yv = buffer.readf64(Y, Off)

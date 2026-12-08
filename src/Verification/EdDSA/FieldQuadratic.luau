@@ -307,22 +307,6 @@ function FieldQuadratic.MulHalfBytes(HalfBuf: buffer, HalfOff: number, SBytes: b
 	buffer.writeu32(Out32, 28, bit32.bor(bit32.rshift(U9, 8), bit32.lshift(U10, 16)))
 end
 
-function FieldQuadratic.Montgomery(RegularScalar: buffer, Out: buffer?): buffer
-	local Dest = Out or buffer.create(SIZE)
-	if Dest ~= RegularScalar then
-		buffer.copy(Dest, 0, RegularScalar, 0, SIZE)
-	end
-	return Dest
-end
-
-function FieldQuadratic.Regular(Scalar: buffer, Out: buffer?): buffer
-	local Dest = Out or buffer.create(SIZE)
-	if Dest ~= Scalar then
-		buffer.copy(Dest, 0, Scalar, 0, SIZE)
-	end
-	return Dest
-end
-
 @native
 function FieldQuadratic.EncodeInto(Scalar: buffer, Out32: buffer): ()
 	local U0, U1, U2, U3 = bit32.bor(buffer.readf64(Scalar, 0), 0), bit32.bor(buffer.readf64(Scalar, 8), 0), bit32.bor(buffer.readf64(Scalar, 16), 0), bit32.bor(buffer.readf64(Scalar, 24), 0)
@@ -336,12 +320,6 @@ function FieldQuadratic.EncodeInto(Scalar: buffer, Out32: buffer): ()
 	buffer.writeu32(Out32, 20, bit32.bor(bit32.rshift(U6, 16), bit32.lshift(U7, 8)))
 	buffer.writeu32(Out32, 24, bit32.bor(U8, bit32.lshift(U9, 24)))
 	buffer.writeu32(Out32, 28, bit32.bor(bit32.rshift(U9, 8), bit32.lshift(U10, 16)))
-end
-
-function FieldQuadratic.Encode(Scalar: buffer): buffer
-	local EncodedBuffer = buffer.create(32)
-	FieldQuadratic.EncodeInto(Scalar, EncodedBuffer)
-	return EncodedBuffer
 end
 
 @native

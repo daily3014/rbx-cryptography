@@ -37,36 +37,12 @@ local INV_T4: buffer = buffer.create(SIZE)
 
 local FieldPrime = {}
 
-function FieldPrime.Num(Number: number): buffer
-	local Buf = buffer.create(SIZE)
-	buffer.writef64(Buf, 0, Number)
-	return Buf
-end
-
 @native
 function FieldPrime.Neg(ElementA: buffer, Storage: buffer?): buffer
 	local Buf = Storage or buffer.create(SIZE)
 	buffer.writef64(Buf, 0, -buffer.readf64(ElementA, 0)); buffer.writef64(Buf, 8, -buffer.readf64(ElementA, 8)); buffer.writef64(Buf, 16, -buffer.readf64(ElementA, 16)); buffer.writef64(Buf, 24, -buffer.readf64(ElementA, 24))
 	buffer.writef64(Buf, 32, -buffer.readf64(ElementA, 32)); buffer.writef64(Buf, 40, -buffer.readf64(ElementA, 40)); buffer.writef64(Buf, 48, -buffer.readf64(ElementA, 48)); buffer.writef64(Buf, 56, -buffer.readf64(ElementA, 56))
 	buffer.writef64(Buf, 64, -buffer.readf64(ElementA, 64)); buffer.writef64(Buf, 72, -buffer.readf64(ElementA, 72)); buffer.writef64(Buf, 80, -buffer.readf64(ElementA, 80)); buffer.writef64(Buf, 88, -buffer.readf64(ElementA, 88))
-	return Buf
-end
-
-@native
-function FieldPrime.Add(ElementA: buffer, ElementB: buffer, Storage: buffer?): buffer
-	local Buf = Storage or buffer.create(SIZE)
-	buffer.writef64(Buf, 0, buffer.readf64(ElementA, 0) + buffer.readf64(ElementB, 0)); buffer.writef64(Buf, 8, buffer.readf64(ElementA, 8) + buffer.readf64(ElementB, 8)); buffer.writef64(Buf, 16, buffer.readf64(ElementA, 16) + buffer.readf64(ElementB, 16)); buffer.writef64(Buf, 24, buffer.readf64(ElementA, 24) + buffer.readf64(ElementB, 24))
-	buffer.writef64(Buf, 32, buffer.readf64(ElementA, 32) + buffer.readf64(ElementB, 32)); buffer.writef64(Buf, 40, buffer.readf64(ElementA, 40) + buffer.readf64(ElementB, 40)); buffer.writef64(Buf, 48, buffer.readf64(ElementA, 48) + buffer.readf64(ElementB, 48)); buffer.writef64(Buf, 56, buffer.readf64(ElementA, 56) + buffer.readf64(ElementB, 56))
-	buffer.writef64(Buf, 64, buffer.readf64(ElementA, 64) + buffer.readf64(ElementB, 64)); buffer.writef64(Buf, 72, buffer.readf64(ElementA, 72) + buffer.readf64(ElementB, 72)); buffer.writef64(Buf, 80, buffer.readf64(ElementA, 80) + buffer.readf64(ElementB, 80)); buffer.writef64(Buf, 88, buffer.readf64(ElementA, 88) + buffer.readf64(ElementB, 88))
-	return Buf
-end
-
-@native
-function FieldPrime.Sub(ElementA: buffer, ElementB: buffer, Storage: buffer?): buffer
-	local Buf = Storage or buffer.create(SIZE)
-	buffer.writef64(Buf, 0, buffer.readf64(ElementA, 0) - buffer.readf64(ElementB, 0)); buffer.writef64(Buf, 8, buffer.readf64(ElementA, 8) - buffer.readf64(ElementB, 8)); buffer.writef64(Buf, 16, buffer.readf64(ElementA, 16) - buffer.readf64(ElementB, 16)); buffer.writef64(Buf, 24, buffer.readf64(ElementA, 24) - buffer.readf64(ElementB, 24))
-	buffer.writef64(Buf, 32, buffer.readf64(ElementA, 32) - buffer.readf64(ElementB, 32)); buffer.writef64(Buf, 40, buffer.readf64(ElementA, 40) - buffer.readf64(ElementB, 40)); buffer.writef64(Buf, 48, buffer.readf64(ElementA, 48) - buffer.readf64(ElementB, 48)); buffer.writef64(Buf, 56, buffer.readf64(ElementA, 56) - buffer.readf64(ElementB, 56))
-	buffer.writef64(Buf, 64, buffer.readf64(ElementA, 64) - buffer.readf64(ElementB, 64)); buffer.writef64(Buf, 72, buffer.readf64(ElementA, 72) - buffer.readf64(ElementB, 72)); buffer.writef64(Buf, 80, buffer.readf64(ElementA, 80) - buffer.readf64(ElementB, 80)); buffer.writef64(Buf, 88, buffer.readf64(ElementA, 88) - buffer.readf64(ElementB, 88))
 	return Buf
 end
 
@@ -93,12 +69,6 @@ local function CarryCore(ElementA: buffer, Out: buffer): ()
 	buffer.writef64(Out, 0, C00); buffer.writef64(Out, 8, C01); buffer.writef64(Out, 16, C02); buffer.writef64(Out, 24, C03)
 	buffer.writef64(Out, 32, C04); buffer.writef64(Out, 40, C05); buffer.writef64(Out, 48, C06); buffer.writef64(Out, 56, C07)
 	buffer.writef64(Out, 64, C08); buffer.writef64(Out, 72, C09); buffer.writef64(Out, 80, C10); buffer.writef64(Out, 88, C11)
-end
-
-function FieldPrime.Carry(ElementA: buffer, Storage: buffer?): buffer
-	local Buf = Storage or buffer.create(SIZE)
-	CarryCore(ElementA, Buf)
-	return Buf
 end
 
 @native
@@ -236,12 +206,6 @@ local function SquareCore(A: buffer, Out: buffer): ()
 	buffer.writef64(Out, 64, C08); buffer.writef64(Out, 72, C09); buffer.writef64(Out, 80, C10); buffer.writef64(Out, 88, C11)
 end
 
-function FieldPrime.Square(ElementA: buffer, Storage: buffer?): buffer
-	local Buf = Storage or buffer.create(SIZE)
-	SquareCore(ElementA, Buf)
-	return Buf
-end
-
 @native
 local function NSquareCore(ElementA: buffer, SquareCount: number, Out: buffer): ()
 	local _ = buffer.readf64(Out, 88)
@@ -297,19 +261,6 @@ local function NSquareCore(ElementA: buffer, SquareCount: number, Out: buffer): 
 	buffer.writef64(Out, 0, A00); buffer.writef64(Out, 8, A01); buffer.writef64(Out, 16, A02); buffer.writef64(Out, 24, A03)
 	buffer.writef64(Out, 32, A04); buffer.writef64(Out, 40, A05); buffer.writef64(Out, 48, A06); buffer.writef64(Out, 56, A07)
 	buffer.writef64(Out, 64, A08); buffer.writef64(Out, 72, A09); buffer.writef64(Out, 80, A10); buffer.writef64(Out, 88, A11)
-end
-
-function FieldPrime.NSquare(ElementA: buffer, SquareCount: number, Storage: buffer?): buffer
-	if SquareCount <= 0 then
-		if Storage and Storage ~= ElementA then
-			buffer.copy(Storage, 0, ElementA, 0, SIZE)
-			return Storage
-		end
-		return ElementA
-	end
-	local Buf = Storage or buffer.create(SIZE)
-	NSquareCore(ElementA, SquareCount, Buf)
-	return Buf
 end
 
 local MAX_L00 = 2 ^ 22 - 19
@@ -370,27 +321,6 @@ function FieldPrime.Eqz(ElementA: buffer): boolean
 end
 
 @native
-function FieldPrime.EqzAt(Point: buffer, Offset: number): boolean
-	local Canonical = CANON_SCRATCH
-	for Off = 0, 88, 8 do
-		buffer.writef64(Canonical, Off, buffer.readf64(Point, Offset + Off))
-	end
-	CanonicalizeCore(Canonical, Canonical)
-	return buffer.readf64(Canonical, 0)
-		+ buffer.readf64(Canonical, 8)
-		+ buffer.readf64(Canonical, 16)
-		+ buffer.readf64(Canonical, 24)
-		+ buffer.readf64(Canonical, 32)
-		+ buffer.readf64(Canonical, 40)
-		+ buffer.readf64(Canonical, 48)
-		+ buffer.readf64(Canonical, 56)
-		+ buffer.readf64(Canonical, 64)
-		+ buffer.readf64(Canonical, 72)
-		+ buffer.readf64(Canonical, 80)
-		+ buffer.readf64(Canonical, 88) == 0
-end
-
-@native
 local function EqCore(ElementA: buffer, ElementB: buffer): boolean
 	local Scratch = CANON_SCRATCH
 	buffer.writef64(Scratch, 0, buffer.readf64(ElementA, 0) - buffer.readf64(ElementB, 0)); buffer.writef64(Scratch, 8, buffer.readf64(ElementA, 8) - buffer.readf64(ElementB, 8)); buffer.writef64(Scratch, 16, buffer.readf64(ElementA, 16) - buffer.readf64(ElementB, 16)); buffer.writef64(Scratch, 24, buffer.readf64(ElementA, 24) - buffer.readf64(ElementB, 24))
@@ -403,8 +333,6 @@ local function EqCore(ElementA: buffer, ElementB: buffer): boolean
 	end
 	return Acc == 0
 end
-
-FieldPrime.Eq = EqCore
 
 local INV_RADIX26 = 2 ^ -26
 local INV19_MOD_2_26 = 7064091
@@ -1080,12 +1008,6 @@ function FieldPrime.EncodeInto(ElementA: buffer, Out: buffer): ()
 	local L11 = bit32.bor(buffer.readf64(Canonical, 88) * 2 ^ -234, 0)
 	buffer.writeu32(Out, 24, bit32.bor(L9, bit32.lshift(L10, 21)))
 	buffer.writeu32(Out, 28, bit32.bor(bit32.rshift(L10, 11), bit32.lshift(L11, 10)))
-end
-
-function FieldPrime.Encode(ElementA: buffer): buffer
-	local Out = buffer.create(32)
-	FieldPrime.EncodeInto(ElementA, Out)
-	return Out
 end
 
 @native
