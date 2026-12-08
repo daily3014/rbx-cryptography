@@ -15,7 +15,6 @@
 --!optimize 2
 
 local FieldQuadratic = require("@self/FieldQuadratic")
-local FieldPrime = require("@self/FieldPrime")
 local SHA512Module = require("../Hashing/SHA2/SHA512")
 local SHA512Digest = SHA512Module.Digest_Internal
 local SHA512_IV = SHA512Module.IV_512
@@ -27,7 +26,7 @@ local Caches = require("../Caches")
 local ED25519_SECRET_KEY_SIZE = 32
 local ED25519_PUBLIC_KEY_SIZE = 32
 local ED25519_SIGNATURE_SIZE = 64
-local POINT_SIZE = 416
+local POINT_SIZE = 384
 
 local SIGN_KEYS: buffer = buffer.create(65)
 local SIGN_SCALAR: buffer = buffer.create(96)
@@ -44,13 +43,12 @@ type VerifyKey = {
 local VERIFY_KEY: VerifyKey? = nil
 
 local SPLIT_HALVES: buffer = buffer.create(144)
-local SCALE_REGULAR: buffer = buffer.create(96)
 local SCALAR_BYTES: buffer = buffer.create(32)
 local SCALAR_A: buffer = buffer.create(96)
 local SCALAR_B: buffer = buffer.create(96)
 local POINT_A: buffer = buffer.create(POINT_SIZE)
 local VERIFY_B_SCALARS: buffer = buffer.create(40)
-local VERIFY_R_TABLE: buffer = buffer.create(8 * POINT_SIZE)
+local VERIFY_R_TABLE: buffer = buffer.create(4 * POINT_SIZE)
 
 local HASH_IN_SIZE = 4096
 local HASH_IN_SCRATCH: buffer = buffer.create(HASH_IN_SIZE)
@@ -156,9 +154,8 @@ local function PublicKey(SecretKey: buffer): buffer
 	buffer.writeu8(SCALAR_BYTES, 0, bit32.band(buffer.readu8(SCALAR_BYTES, 0), 0xF8))
 	buffer.writeu8(SCALAR_BYTES, 31, bit32.bor(bit32.band(buffer.readu8(SCALAR_BYTES, 31), 0x7F), 0x40))
 
-	Edwards25519.MulGBytes(SCALAR_BYTES, POINT_A, false)
 	local Out = buffer.create(32)
-	Edwards25519.EncodeInto(POINT_A, Out)
+	Edwards25519.MulGBytesEncodeInto(SCALAR_BYTES, Out)
 	return Out
 end
 
@@ -208,8 +205,7 @@ local function Sign(Message: buffer, SecretKey: buffer, PublicKey: buffer): buff
 		FieldQuadratic.Decode(SCALAR_BYTES, ScalarX)
 		buffer.copy(Prefix, 0, Hash, 32, 32)
 
-		Edwards25519.MulGBytes(SCALAR_BYTES, POINT_A, false)
-		Edwards25519.EncodeInto(POINT_A, SCALAR_BYTES)
+		Edwards25519.MulGBytesEncodeInto(SCALAR_BYTES, SCALAR_BYTES)
 		buffer.copy(Keys, 32, SCALAR_BYTES, 0, 32)
 		buffer.copy(Keys, 0, SecretKey, 0, 32)
 		buffer.writeu8(Keys, 64, 1)
@@ -225,11 +221,9 @@ local function Sign(Message: buffer, SecretKey: buffer, PublicKey: buffer): buff
 	FieldQuadratic.EncodeInto(SCALAR_A, SCALAR_BYTES)
 
 	local Signature = buffer.create(ED25519_SIGNATURE_SIZE)
-	Edwards25519.MulGBytes(SCALAR_BYTES, POINT_A, false)
-	Edwards25519.EncodeInto(POINT_A, SCALAR_BYTES)
-	buffer.copy(Signature, 0, SCALAR_BYTES, 0, 32)
+	Edwards25519.MulGBytesEncodeInto(SCALAR_BYTES, Signature)
 
-	local ChallengeHash = Hash3(SCALAR_BYTES, 0, PublicKey, Message, MsgLen)
+	local ChallengeHash = Hash3(Signature, 0, PublicKey, Message, MsgLen)
 	FieldQuadratic.DecodeWide(ChallengeHash, SCALAR_B)
 	FieldQuadratic.Mul(ScalarX, SCALAR_B, SCALAR_B)
 	FieldQuadratic.Add(SCALAR_A, SCALAR_B, SCALAR_A)
@@ -276,8 +270,8 @@ local function Verify(Message: buffer, PublicKey: buffer, Signature: buffer): bo
 			Known = {
 				PublicKey = buffer.create(32),
 				Point = buffer.create(POINT_SIZE),
-				Table = buffer.create(16 * POINT_SIZE),
-				AffineTable = buffer.create(16 * 312),
+				Table = buffer.create(4 * POINT_SIZE),
+				AffineTable = buffer.create(16 * 288),
 				IsAffine = false,
 			}
 			VERIFY_KEY = Known
@@ -285,7 +279,7 @@ local function Verify(Message: buffer, PublicKey: buffer, Signature: buffer): bo
 		local ActiveKnown = Known :: VerifyKey
 		buffer.copy(ActiveKnown.PublicKey, 0, PublicKey, 0, 32)
 		buffer.copy(ActiveKnown.Point, 0, POINT_A, 0, POINT_SIZE)
-		Edwards25519.WindowedNAFTable(POINT_A, 5, ActiveKnown.Table)
+		Edwards25519.WindowedNAFTable(POINT_A, 4, ActiveKnown.Table)
 		ActiveKnown.IsAffine = false
 	end
 
@@ -295,32 +289,20 @@ local function Verify(Message: buffer, PublicKey: buffer, Signature: buffer): bo
 
 	local ChallengeHash = Hash3(Signature, 0, PublicKey, Message, buffer.len(Message))
 	FieldQuadratic.DecodeWide(ChallengeHash, SCALAR_A)
-	FieldQuadratic.Regular(SCALAR_A, SCALAR_B)
 
 	local Halves = SPLIT_HALVES
-	local Negative = ScalarSplit.Split(SCALAR_B, Halves)
+	local Negative = ScalarSplit.Split(SCALAR_A, Halves)
 
-	buffer.fill(SCALE_REGULAR, 48, 0, 48)
-	buffer.copy(SCALE_REGULAR, 0, Halves, 48, 48)
-	FieldQuadratic.Decode(SCALAR_BYTES, SCALAR_A)
-	FieldQuadratic.Montgomery(SCALE_REGULAR, SCALAR_B)
-	FieldQuadratic.Mul(SCALAR_B, SCALAR_A, SCALAR_A)
-	FieldQuadratic.EncodeInto(SCALAR_A, SCALAR_BYTES)
+	FieldQuadratic.MulHalfBytes(Halves, 48, SCALAR_BYTES, SCALAR_BYTES)
 
 	buffer.copy(VERIFY_B_SCALARS, 0, SCALAR_BYTES, 0, 16)
 	buffer.copy(VERIFY_B_SCALARS, 20, SCALAR_BYTES, 16, 16)
 
 	local ActiveKnown = Known :: VerifyKey
 	local ActiveTable = if ActiveKnown.IsAffine then ActiveKnown.AffineTable else ActiveKnown.Table
-	local ActiveWidth = if ActiveKnown.IsAffine then 6 else 5
+	local ActiveWidth = if ActiveKnown.IsAffine then 6 else 4
 	Edwards25519.WindowedNAFTable(POINT_A, 4, VERIFY_R_TABLE)
-	Edwards25519.MulVerifyWithTables(VERIFY_R_TABLE, 4, 120, ActiveTable, ActiveWidth, 96, ActiveKnown.IsAffine, Halves, Negative, VERIFY_B_SCALARS, POINT_A)
-
-	Edwards25519.DoubleInPlace(POINT_A, false)
-	Edwards25519.DoubleInPlace(POINT_A, false)
-	Edwards25519.DoubleInPlace(POINT_A, true)
-
-	return FieldPrime.EqzAt(POINT_A, 0) and FieldPrime.EqzAt(POINT_A, 312)
+	return Edwards25519.VerifyCheckWithTables(VERIFY_R_TABLE, 4, 120, ActiveTable, ActiveWidth, 96, ActiveKnown.IsAffine, Halves, Negative, VERIFY_B_SCALARS)
 end
 
 local function ClearCaches(): ()
@@ -328,7 +310,6 @@ local function ClearCaches(): ()
 	buffer.fill(SIGN_SCALAR, 0, 0)
 	buffer.fill(SIGN_PREFIX, 0, 0)
 	buffer.fill(SPLIT_HALVES, 0, 0)
-	buffer.fill(SCALE_REGULAR, 0, 0)
 	buffer.fill(SCALAR_BYTES, 0, 0)
 	buffer.fill(SCALAR_A, 0, 0)
 	buffer.fill(SCALAR_B, 0, 0)
@@ -341,7 +322,6 @@ local function ClearCaches(): ()
 
 	Caches.Clear("X25519")
 	Edwards25519.ClearCaches()
-	FieldPrime.ClearCaches()
 	FieldQuadratic.ClearCaches()
 	ScalarSplit.ClearCaches()
 	SHA512Module.ClearCaches()

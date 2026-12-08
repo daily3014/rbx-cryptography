@@ -15,13 +15,14 @@
 
 local FieldPrime = require("./FieldPrime")
 
-local POINT_SIZE = 416
-local COORD_SIZE = 104
-local AFFINE_NIELS_SIZE = 312
+local COORD_SIZE = 96
+local POINT_SIZE = 384
+local AFFINE_NIELS_SIZE = 288
 local COMB_TABLE_SIZE = 128
 local TWO_POW_32 = 4294967296
 local INV_2_32 = 2 ^ -32
 local C19 = 19 / 2 ^ 255
+local C38 = 38 / 2 ^ 255
 local M00, M01, M02, M03 = 3 * 2 ^ 73, 3 * 2 ^ 94, 3 * 2 ^ 115, 3 * 2 ^ 136
 local M04, M05, M06, M07 = 3 * 2 ^ 158, 3 * 2 ^ 179, 3 * 2 ^ 200, 3 * 2 ^ 221
 local M08, M09, M10, M11 = 3 * 2 ^ 243, 3 * 2 ^ 264, 3 * 2 ^ 285, 3 * 2 ^ 306
@@ -31,61 +32,68 @@ local CURVE_D: buffer = buffer.fromstring("\000\000\000\000\182\120\057\065\000\
 	\000\000\000\000\010\106\130\070\000\000\000\000\000\002\092\071\z
 	\000\000\000\000\160\093\024\201\000\000\000\000\224\093\094\074\z
 	\000\000\000\000\048\206\220\203\000\000\000\000\232\252\047\077\z
-	\000\000\000\000\108\197\109\078\000\000\000\000\074\254\198\207\z
-	\000\000\000\000\000\000\000\000")
+	\000\000\000\000\108\197\109\078\000\000\000\000\074\254\198\207")
 local CURVE_K: buffer = buffer.fromstring("\000\000\000\000\078\029\042\193\000\000\000\000\054\161\140\066\z
 	\000\000\000\000\104\041\180\195\000\000\000\000\184\138\013\069\z
 	\000\000\000\000\236\043\139\198\000\000\000\000\000\003\108\071\z
 	\000\000\000\000\160\093\040\201\000\000\000\000\224\093\110\074\z
 	\000\000\000\000\128\142\185\075\000\000\000\000\000\200\136\204\z
-	\000\000\000\000\110\197\125\078\000\000\000\000\108\003\194\079\z
-	\000\000\000\000\000\000\000\000")
+	\000\000\000\000\110\197\125\078\000\000\000\000\108\003\194\079")
 local BASEPOINT_G: buffer = buffer.fromstring("\000\000\000\000\230\042\058\193\000\000\000\000\134\251\132\194\z
 	\000\000\000\000\232\084\203\195\000\000\000\000\204\158\022\069\z
 	\000\000\000\000\092\237\099\198\000\000\000\000\050\075\218\071\z
 	\000\000\000\000\072\071\034\201\000\000\000\000\034\224\124\202\z
 	\000\000\000\000\142\173\207\203\000\000\000\000\254\167\044\077\z
 	\000\000\000\000\042\195\114\206\000\000\000\000\156\180\192\079\z
-	\000\000\000\000\000\000\000\000\000\000\000\000\149\153\057\193\z
-	\000\000\000\000\152\153\121\194\000\000\000\000\154\153\217\067\z
-	\000\000\000\000\152\153\025\069\000\000\000\000\154\153\121\198\z
-	\000\000\000\000\154\153\217\071\000\000\000\000\152\153\025\073\z
-	\000\000\000\000\154\153\121\202\000\000\000\000\154\153\217\075\z
-	\000\000\000\000\152\153\025\077\000\000\000\000\154\153\121\206\z
-	\000\000\000\000\152\153\185\207\000\000\000\000\000\000\000\000\z
+	\000\000\000\000\149\153\057\193\000\000\000\000\152\153\121\194\z
+	\000\000\000\000\154\153\217\067\000\000\000\000\152\153\025\069\z
+	\000\000\000\000\154\153\121\198\000\000\000\000\154\153\217\071\z
+	\000\000\000\000\152\153\025\073\000\000\000\000\154\153\121\202\z
+	\000\000\000\000\154\153\217\075\000\000\000\000\152\153\025\077\z
+	\000\000\000\000\154\153\121\206\000\000\000\000\152\153\185\207\z
 	\000\000\000\000\000\000\240\063\000\000\000\000\000\000\000\000\z
 	\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\z
 	\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\z
 	\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\z
 	\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\z
 	\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\z
-	\000\000\000\000\000\000\000\000\000\000\000\000\148\068\032\193\z
-	\000\000\000\000\046\157\133\066\000\000\000\000\162\119\219\067\z
-	\000\000\000\000\022\090\045\197\000\000\000\000\040\226\095\198\z
-	\000\000\000\000\080\120\192\071\000\000\000\000\250\198\039\073\z
-	\000\000\000\000\182\025\119\202\000\000\000\000\148\186\217\075\z
-	\000\000\000\000\202\236\038\077\000\000\000\000\016\005\110\206\z
-	\000\000\000\000\160\120\184\207\000\000\000\000\000\000\000\000")
+	\000\000\000\000\148\068\032\193\000\000\000\000\046\157\133\066\z
+	\000\000\000\000\162\119\219\067\000\000\000\000\022\090\045\197\z
+	\000\000\000\000\040\226\095\198\000\000\000\000\080\120\192\071\z
+	\000\000\000\000\250\198\039\073\000\000\000\000\182\025\119\202\z
+	\000\000\000\000\148\186\217\075\000\000\000\000\202\236\038\077\z
+	\000\000\000\000\016\005\110\206\000\000\000\000\160\120\184\207")
 
-local IDENTITY_O: buffer = buffer.create(POINT_SIZE)
-buffer.writef64(IDENTITY_O, COORD_SIZE, 1)
-buffer.writef64(IDENTITY_O, 2 * COORD_SIZE, 1)
-
+local CURVE_4D: buffer = buffer.fromstring("\000\000\000\000\059\029\058\193\000\000\000\000\080\246\106\194\z
+	\000\000\000\000\100\041\196\195\000\000\000\000\184\138\029\069\z
+	\000\000\000\000\080\080\115\070\000\000\000\000\128\002\124\071\z
+	\000\000\000\000\128\137\030\073\000\000\000\000\222\093\126\074\z
+	\000\000\000\000\128\142\201\075\000\000\000\000\000\200\152\204\z
+	\000\000\000\000\144\212\081\206\000\000\000\000\038\249\203\207")
 local ONE: buffer = buffer.create(COORD_SIZE)
 buffer.writef64(ONE, 0, 1)
+local INV2: buffer = buffer.create(COORD_SIZE)
+buffer.writef64(INV2, 0, 10)
+buffer.writef64(INV2, 88, -2 ^ 254)
 
-local NAF_WORK: buffer = buffer.create(POINT_SIZE)
+local ACC_X: buffer = buffer.create(COORD_SIZE)
+local ACC_Y: buffer = buffer.create(COORD_SIZE)
+local ACC_Z: buffer = buffer.create(COORD_SIZE)
+local ACC_T: buffer = buffer.create(COORD_SIZE)
+local TMP_A: buffer = buffer.create(COORD_SIZE)
+local TMP_B: buffer = buffer.create(COORD_SIZE)
+local TMP_C: buffer = buffer.create(COORD_SIZE)
+local TMP_D: buffer = buffer.create(COORD_SIZE)
+local TMP_E: buffer = buffer.create(COORD_SIZE)
+local TMP_F: buffer = buffer.create(COORD_SIZE)
+local TMP_G: buffer = buffer.create(COORD_SIZE)
+local TMP_H: buffer = buffer.create(COORD_SIZE)
+
 local NAF_STEP: buffer = buffer.create(POINT_SIZE)
 local JOINT_DIGITS_P: buffer = buffer.create(136)
 local JOINT_DIGITS_Q: buffer = buffer.create(136)
 local JOINT_DIGITS_B0: buffer = buffer.create(136)
 local JOINT_DIGITS_B1: buffer = buffer.create(136)
-
-local SCRATCH_A: buffer = buffer.create(COORD_SIZE)
-local SCRATCH_B: buffer = buffer.create(COORD_SIZE)
-local SCRATCH_C: buffer = buffer.create(COORD_SIZE)
-local SCRATCH_D: buffer = buffer.create(COORD_SIZE)
-local SCRATCH_E: buffer = buffer.create(COORD_SIZE)
 local DECODE_WORK: buffer = buffer.create(32)
 
 local AFFINE_BASEPOINT_TABLE: buffer? = nil
@@ -94,24 +102,61 @@ local VERIFY_BASE_TABLE: buffer? = nil
 local Edwards25519 = {}
 
 @native
-local function FieldMul(
-	A00: number, A01: number, A02: number, A03: number, A04: number, A05: number,
-	A06: number, A07: number, A08: number, A09: number, A10: number, A11: number,
-	B00: number, B01: number, B02: number, B03: number, B04: number, B05: number,
-	B06: number, B07: number, B08: number, B09: number, B10: number, B11: number
-): (number, number, number, number, number, number, number, number, number, number, number, number)
-	local C00 = (A01 * B11 + A02 * B10 + A03 * B09 + A04 * B08 + A05 * B07 + A06 * B06 + A07 * B05 + A08 * B04 + A09 * B03 + A10 * B02 + A11 * B01) * C19 + A00 * B00
-	local C01 = (A02 * B11 + A03 * B10 + A04 * B09 + A05 * B08 + A06 * B07 + A07 * B06 + A08 * B05 + A09 * B04 + A10 * B03 + A11 * B02) * C19 + (A00 * B01 + A01 * B00)
-	local C02 = (A03 * B11 + A04 * B10 + A05 * B09 + A06 * B08 + A07 * B07 + A08 * B06 + A09 * B05 + A10 * B04 + A11 * B03) * C19 + (A00 * B02 + A01 * B01 + A02 * B00)
-	local C03 = (A04 * B11 + A05 * B10 + A06 * B09 + A07 * B08 + A08 * B07 + A09 * B06 + A10 * B05 + A11 * B04) * C19 + (A00 * B03 + A01 * B02 + A02 * B01 + A03 * B00)
-	local C04 = (A05 * B11 + A06 * B10 + A07 * B09 + A08 * B08 + A09 * B07 + A10 * B06 + A11 * B05) * C19 + (A00 * B04 + A01 * B03 + A02 * B02 + A03 * B01 + A04 * B00)
-	local C05 = (A06 * B11 + A07 * B10 + A08 * B09 + A09 * B08 + A10 * B07 + A11 * B06) * C19 + (A00 * B05 + A01 * B04 + A02 * B03 + A03 * B02 + A04 * B01 + A05 * B00)
-	local C06 = (A07 * B11 + A08 * B10 + A09 * B09 + A10 * B08 + A11 * B07) * C19 + (A00 * B06 + A01 * B05 + A02 * B04 + A03 * B03 + A04 * B02 + A05 * B01 + A06 * B00)
-	local C07 = (A08 * B11 + A09 * B10 + A10 * B09 + A11 * B08) * C19 + (A00 * B07 + A01 * B06 + A02 * B05 + A03 * B04 + A04 * B03 + A05 * B02 + A06 * B01 + A07 * B00)
-	local C08 = (A09 * B11 + A10 * B10 + A11 * B09) * C19 + (A00 * B08 + A01 * B07 + A02 * B06 + A03 * B05 + A04 * B04 + A05 * B03 + A06 * B02 + A07 * B01 + A08 * B00)
-	local C09 = (A10 * B11 + A11 * B10) * C19 + (A00 * B09 + A01 * B08 + A02 * B07 + A03 * B06 + A04 * B05 + A05 * B04 + A06 * B03 + A07 * B02 + A08 * B01 + A09 * B00)
-	local C10 = (A11 * B11) * C19 + (A00 * B10 + A01 * B09 + A02 * B08 + A03 * B07 + A04 * B06 + A05 * B05 + A06 * B04 + A07 * B03 + A08 * B02 + A09 * B01 + A10 * B00)
-	local C11 = A00 * B11 + A01 * B10 + A02 * B09 + A03 * B08 + A04 * B07 + A05 * B06 + A06 * B05 + A07 * B04 + A08 * B03 + A09 * B02 + A10 * B01 + A11 * B00
+local function FieldMul(A: buffer, B: buffer, Out: buffer): ()
+	local _ = buffer.readf64(Out, 88)
+	local A11, A10, A09, A08, A07, A06 = buffer.readf64(A, 88), buffer.readf64(A, 80), buffer.readf64(A, 72), buffer.readf64(A, 64), buffer.readf64(A, 56), buffer.readf64(A, 48)
+	local A05, A04, A03, A02, A01, A00 = buffer.readf64(A, 40), buffer.readf64(A, 32), buffer.readf64(A, 24), buffer.readf64(A, 16), buffer.readf64(A, 8), buffer.readf64(A, 0)
+	local B11, B10, B09, B08, B07, B06 = buffer.readf64(B, 88), buffer.readf64(B, 80), buffer.readf64(B, 72), buffer.readf64(B, 64), buffer.readf64(B, 56), buffer.readf64(B, 48)
+	local B05, B04, B03, B02, B01, B00 = buffer.readf64(B, 40), buffer.readf64(B, 32), buffer.readf64(B, 24), buffer.readf64(B, 16), buffer.readf64(B, 8), buffer.readf64(B, 0)
+
+	local C00 = A01 * B11
+	C00 += A02 * B10; local C01 = A02 * B11
+	C00 += A03 * B09; C01 += A03 * B10; local C02 = A03 * B11
+	C00 += A04 * B08; C01 += A04 * B09; C02 += A04 * B10; local C03 = A04 * B11
+	C00 += A05 * B07; C01 += A05 * B08; C02 += A05 * B09; C03 += A05 * B10
+	C00 += A06 * B06; C01 += A06 * B07; C02 += A06 * B08; C03 += A06 * B09
+	C00 += A07 * B05; C01 += A07 * B06; C02 += A07 * B07; C03 += A07 * B08
+	C00 += A08 * B04; C01 += A08 * B05; C02 += A08 * B06; C03 += A08 * B07
+	C00 += A09 * B03; C01 += A09 * B04; C02 += A09 * B05; C03 += A09 * B06
+	C00 += A10 * B02; C01 += A10 * B03; C02 += A10 * B04; C03 += A10 * B05
+	C00 += A11 * B01; C01 += A11 * B02; C02 += A11 * B03; C03 += A11 * B04
+	C00 = C00 * C19 + A00 * B00; C01 = C01 * C19 + A00 * B01; C02 = C02 * C19 + A00 * B02; C03 = C03 * C19 + A00 * B03
+	C01 += A01 * B00; C02 += A01 * B01; C03 += A01 * B02
+	C02 += A02 * B00; C03 += A02 * B01
+	C03 += A03 * B00
+
+	local C04 = A05 * B11
+	C04 += A06 * B10; local C05 = A06 * B11
+	C04 += A07 * B09; C05 += A07 * B10; local C06 = A07 * B11
+	C04 += A08 * B08; C05 += A08 * B09; C06 += A08 * B10; local C07 = A08 * B11
+	C04 += A09 * B07; C05 += A09 * B08; C06 += A09 * B09; C07 += A09 * B10
+	C04 += A10 * B06; C05 += A10 * B07; C06 += A10 * B08; C07 += A10 * B09
+	C04 += A11 * B05; C05 += A11 * B06; C06 += A11 * B07; C07 += A11 * B08
+	C04 = C04 * C19 + A00 * B04; C05 = C05 * C19 + A00 * B05; C06 = C06 * C19 + A00 * B06; C07 = C07 * C19 + A00 * B07
+	C04 += A01 * B03; C05 += A01 * B04; C06 += A01 * B05; C07 += A01 * B06
+	C04 += A02 * B02; C05 += A02 * B03; C06 += A02 * B04; C07 += A02 * B05
+	C04 += A03 * B01; C05 += A03 * B02; C06 += A03 * B03; C07 += A03 * B04
+	C04 += A04 * B00; C05 += A04 * B01; C06 += A04 * B02; C07 += A04 * B03
+	C05 += A05 * B00; C06 += A05 * B01; C07 += A05 * B02
+	C06 += A06 * B00; C07 += A06 * B01
+	C07 += A07 * B00
+
+	local C08 = A09 * B11
+	C08 += A10 * B10; local C09 = A10 * B11
+	C08 += A11 * B09; C09 += A11 * B10; local C10 = A11 * B11
+	C08 = C08 * C19 + A00 * B08; C09 = C09 * C19 + A00 * B09; C10 = C10 * C19 + A00 * B10; local C11 = A00 * B11
+	C08 += A01 * B07; C09 += A01 * B08; C10 += A01 * B09; C11 += A01 * B10
+	C08 += A02 * B06; C09 += A02 * B07; C10 += A02 * B08; C11 += A02 * B09
+	C08 += A03 * B05; C09 += A03 * B06; C10 += A03 * B07; C11 += A03 * B08
+	C08 += A04 * B04; C09 += A04 * B05; C10 += A04 * B06; C11 += A04 * B07
+	C08 += A05 * B03; C09 += A05 * B04; C10 += A05 * B05; C11 += A05 * B06
+	C08 += A06 * B02; C09 += A06 * B03; C10 += A06 * B04; C11 += A06 * B05
+	C08 += A07 * B01; C09 += A07 * B02; C10 += A07 * B03; C11 += A07 * B04
+	C08 += A08 * B00; C09 += A08 * B01; C10 += A08 * B02; C11 += A08 * B03
+	C09 += A09 * B00; C10 += A09 * B01; C11 += A09 * B02
+	C10 += A10 * B00; C11 += A10 * B01
+	C11 += A11 * B00
+
 	local K: number
 	K = C00 + M00 - M00; C00 -= K; C01 += K
 	K = C06 + M06 - M06; C06 -= K; C07 += K
@@ -127,28 +172,120 @@ local function FieldMul(
 	K = C11 + M11 - M11; C11 -= K; C00 += K * C19
 	K = C06 + M06 - M06; C06 -= K; C07 += K
 	K = C00 + M00 - M00; C00 -= K; C01 += K
-	return C00, C01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C11
+	buffer.writef64(Out, 0, C00); buffer.writef64(Out, 8, C01); buffer.writef64(Out, 16, C02); buffer.writef64(Out, 24, C03)
+	buffer.writef64(Out, 32, C04); buffer.writef64(Out, 40, C05); buffer.writef64(Out, 48, C06); buffer.writef64(Out, 56, C07)
+	buffer.writef64(Out, 64, C08); buffer.writef64(Out, 72, C09); buffer.writef64(Out, 80, C10); buffer.writef64(Out, 88, C11)
 end
 
 @native
-local function FieldSquare(
-	A00: number, A01: number, A02: number, A03: number, A04: number, A05: number,
-	A06: number, A07: number, A08: number, A09: number, A10: number, A11: number
-): (number, number, number, number, number, number, number, number, number, number, number, number)
-	local D00, D01, D02, D03, D04, D05 = A00 * 2, A01 * 2, A02 * 2, A03 * 2, A04 * 2, A05 * 2
-	local D06, D07, D08, D09, D10 = A06 * 2, A07 * 2, A08 * 2, A09 * 2, A10 * 2
-	local C00 = (A11 * D01 + A10 * D02 + A09 * D03 + A08 * D04 + A07 * D05 + A06 * A06) * C19 + A00 * A00
-	local C01 = (A11 * D02 + A10 * D03 + A09 * D04 + A08 * D05 + A07 * D06) * C19 + A01 * D00
-	local C02 = (A11 * D03 + A10 * D04 + A09 * D05 + A08 * D06 + A07 * A07) * C19 + (A02 * D00 + A01 * A01)
-	local C03 = (A11 * D04 + A10 * D05 + A09 * D06 + A08 * D07) * C19 + (A03 * D00 + A02 * D01)
-	local C04 = (A11 * D05 + A10 * D06 + A09 * D07 + A08 * A08) * C19 + (A04 * D00 + A03 * D01 + A02 * A02)
-	local C05 = (A11 * D06 + A10 * D07 + A09 * D08) * C19 + (A05 * D00 + A04 * D01 + A03 * D02)
-	local C06 = (A11 * D07 + A10 * D08 + A09 * A09) * C19 + (A06 * D00 + A05 * D01 + A04 * D02 + A03 * A03)
-	local C07 = (A11 * D08 + A10 * D09) * C19 + (A07 * D00 + A06 * D01 + A05 * D02 + A04 * D03)
-	local C08 = (A11 * D09 + A10 * A10) * C19 + (A08 * D00 + A07 * D01 + A06 * D02 + A05 * D03 + A04 * A04)
-	local C09 = (A11 * D10) * C19 + (A09 * D00 + A08 * D01 + A07 * D02 + A06 * D03 + A05 * D04)
-	local C10 = (A11 * A11) * C19 + (A10 * D00 + A09 * D01 + A08 * D02 + A07 * D03 + A06 * D04 + A05 * A05)
+local function FieldMulAt(A: buffer, B: buffer, OB: number, Out: buffer): ()
+	local _ = buffer.readf64(Out, 88)
+	local A11, A10, A09, A08, A07, A06 = buffer.readf64(A, 88), buffer.readf64(A, 80), buffer.readf64(A, 72), buffer.readf64(A, 64), buffer.readf64(A, 56), buffer.readf64(A, 48)
+	local A05, A04, A03, A02, A01, A00 = buffer.readf64(A, 40), buffer.readf64(A, 32), buffer.readf64(A, 24), buffer.readf64(A, 16), buffer.readf64(A, 8), buffer.readf64(A, 0)
+	local B00, B01, B02, B03, B04, B05 = buffer.readf64(B, OB), buffer.readf64(B, OB + 8), buffer.readf64(B, OB + 16), buffer.readf64(B, OB + 24), buffer.readf64(B, OB + 32), buffer.readf64(B, OB + 40)
+	local B06, B07, B08, B09, B10, B11 = buffer.readf64(B, OB + 48), buffer.readf64(B, OB + 56), buffer.readf64(B, OB + 64), buffer.readf64(B, OB + 72), buffer.readf64(B, OB + 80), buffer.readf64(B, OB + 88)
+
+	local C00 = A01 * B11
+	C00 += A02 * B10; local C01 = A02 * B11
+	C00 += A03 * B09; C01 += A03 * B10; local C02 = A03 * B11
+	C00 += A04 * B08; C01 += A04 * B09; C02 += A04 * B10; local C03 = A04 * B11
+	C00 += A05 * B07; C01 += A05 * B08; C02 += A05 * B09; C03 += A05 * B10
+	C00 += A06 * B06; C01 += A06 * B07; C02 += A06 * B08; C03 += A06 * B09
+	C00 += A07 * B05; C01 += A07 * B06; C02 += A07 * B07; C03 += A07 * B08
+	C00 += A08 * B04; C01 += A08 * B05; C02 += A08 * B06; C03 += A08 * B07
+	C00 += A09 * B03; C01 += A09 * B04; C02 += A09 * B05; C03 += A09 * B06
+	C00 += A10 * B02; C01 += A10 * B03; C02 += A10 * B04; C03 += A10 * B05
+	C00 += A11 * B01; C01 += A11 * B02; C02 += A11 * B03; C03 += A11 * B04
+	C00 = C00 * C19 + A00 * B00; C01 = C01 * C19 + A00 * B01; C02 = C02 * C19 + A00 * B02; C03 = C03 * C19 + A00 * B03
+	C01 += A01 * B00; C02 += A01 * B01; C03 += A01 * B02
+	C02 += A02 * B00; C03 += A02 * B01
+	C03 += A03 * B00
+
+	local C04 = A05 * B11
+	C04 += A06 * B10; local C05 = A06 * B11
+	C04 += A07 * B09; C05 += A07 * B10; local C06 = A07 * B11
+	C04 += A08 * B08; C05 += A08 * B09; C06 += A08 * B10; local C07 = A08 * B11
+	C04 += A09 * B07; C05 += A09 * B08; C06 += A09 * B09; C07 += A09 * B10
+	C04 += A10 * B06; C05 += A10 * B07; C06 += A10 * B08; C07 += A10 * B09
+	C04 += A11 * B05; C05 += A11 * B06; C06 += A11 * B07; C07 += A11 * B08
+	C04 = C04 * C19 + A00 * B04; C05 = C05 * C19 + A00 * B05; C06 = C06 * C19 + A00 * B06; C07 = C07 * C19 + A00 * B07
+	C04 += A01 * B03; C05 += A01 * B04; C06 += A01 * B05; C07 += A01 * B06
+	C04 += A02 * B02; C05 += A02 * B03; C06 += A02 * B04; C07 += A02 * B05
+	C04 += A03 * B01; C05 += A03 * B02; C06 += A03 * B03; C07 += A03 * B04
+	C04 += A04 * B00; C05 += A04 * B01; C06 += A04 * B02; C07 += A04 * B03
+	C05 += A05 * B00; C06 += A05 * B01; C07 += A05 * B02
+	C06 += A06 * B00; C07 += A06 * B01
+	C07 += A07 * B00
+
+	local C08 = A09 * B11
+	C08 += A10 * B10; local C09 = A10 * B11
+	C08 += A11 * B09; C09 += A11 * B10; local C10 = A11 * B11
+	C08 = C08 * C19 + A00 * B08; C09 = C09 * C19 + A00 * B09; C10 = C10 * C19 + A00 * B10; local C11 = A00 * B11
+	C08 += A01 * B07; C09 += A01 * B08; C10 += A01 * B09; C11 += A01 * B10
+	C08 += A02 * B06; C09 += A02 * B07; C10 += A02 * B08; C11 += A02 * B09
+	C08 += A03 * B05; C09 += A03 * B06; C10 += A03 * B07; C11 += A03 * B08
+	C08 += A04 * B04; C09 += A04 * B05; C10 += A04 * B06; C11 += A04 * B07
+	C08 += A05 * B03; C09 += A05 * B04; C10 += A05 * B05; C11 += A05 * B06
+	C08 += A06 * B02; C09 += A06 * B03; C10 += A06 * B04; C11 += A06 * B05
+	C08 += A07 * B01; C09 += A07 * B02; C10 += A07 * B03; C11 += A07 * B04
+	C08 += A08 * B00; C09 += A08 * B01; C10 += A08 * B02; C11 += A08 * B03
+	C09 += A09 * B00; C10 += A09 * B01; C11 += A09 * B02
+	C10 += A10 * B00; C11 += A10 * B01
+	C11 += A11 * B00
+
+	local K: number
+	K = C00 + M00 - M00; C00 -= K; C01 += K
+	K = C06 + M06 - M06; C06 -= K; C07 += K
+	K = C01 + M01 - M01; C01 -= K; C02 += K
+	K = C07 + M07 - M07; C07 -= K; C08 += K
+	K = C02 + M02 - M02; C02 -= K; C03 += K
+	K = C08 + M08 - M08; C08 -= K; C09 += K
+	K = C03 + M03 - M03; C03 -= K; C04 += K
+	K = C09 + M09 - M09; C09 -= K; C10 += K
+	K = C04 + M04 - M04; C04 -= K; C05 += K
+	K = C10 + M10 - M10; C10 -= K; C11 += K
+	K = C05 + M05 - M05; C05 -= K; C06 += K
+	K = C11 + M11 - M11; C11 -= K; C00 += K * C19
+	K = C06 + M06 - M06; C06 -= K; C07 += K
+	K = C00 + M00 - M00; C00 -= K; C01 += K
+	buffer.writef64(Out, 0, C00); buffer.writef64(Out, 8, C01); buffer.writef64(Out, 16, C02); buffer.writef64(Out, 24, C03)
+	buffer.writef64(Out, 32, C04); buffer.writef64(Out, 40, C05); buffer.writef64(Out, 48, C06); buffer.writef64(Out, 56, C07)
+	buffer.writef64(Out, 64, C08); buffer.writef64(Out, 72, C09); buffer.writef64(Out, 80, C10); buffer.writef64(Out, 88, C11)
+end
+
+@native
+local function FieldSquare(A: buffer, Out: buffer): ()
+	local _ = buffer.readf64(Out, 88)
+	local A11, A10, A09, A08, A07, A06 = buffer.readf64(A, 88), buffer.readf64(A, 80), buffer.readf64(A, 72), buffer.readf64(A, 64), buffer.readf64(A, 56), buffer.readf64(A, 48)
+	local A05, A04, A03, A02, A01, A00 = buffer.readf64(A, 40), buffer.readf64(A, 32), buffer.readf64(A, 24), buffer.readf64(A, 16), buffer.readf64(A, 8), buffer.readf64(A, 0)
+	local S07, S08, S09, S10, S11 = A07 * C38, A08 * C38, A09 * C38, A10 * C38, A11 * C38
+	local D00 = A00 * 2
+
+	local C00 = A00 * A00 + A06 * (A06 * C19)
+	local C01 = A01 * D00
+	local C02 = A02 * D00 + A01 * A01 + A07 * (A07 * C19)
+	local C03 = A03 * D00 + A02 * (A01 * 2)
+	C00 += A01 * S11; C01 += A02 * S11; C02 += A03 * S11; C03 += A04 * S11
+	C00 += A02 * S10; C01 += A03 * S10; C02 += A04 * S10; C03 += A05 * S10
+	C00 += A03 * S09; C01 += A04 * S09; C02 += A05 * S09; C03 += A06 * S09
+	C00 += A04 * S08; C01 += A05 * S08; C02 += A06 * S08; C03 += A07 * S08
+	C00 += A05 * S07; C01 += A06 * S07
+
+	local D01, D02, D03 = A01 * 2, A02 * 2, A03 * 2
+	local C04 = A04 * D00 + A02 * A02 + A08 * (A08 * C19) + A03 * D01
+	local C05 = A05 * D00 + A04 * D01 + A03 * D02
+	local C06 = A06 * D00 + A05 * D01 + A04 * D02 + A03 * A03 + A09 * (A09 * C19)
+	local C07 = A07 * D00 + A06 * D01 + A05 * D02 + A04 * D03
+	C04 += A05 * S11; C05 += A06 * S11; C06 += A07 * S11; C07 += A08 * S11
+	C04 += A06 * S10; C05 += A07 * S10; C06 += A08 * S10; C07 += A09 * S10
+	C04 += A07 * S09; C05 += A08 * S09
+
+	local D04, D05 = A04 * 2, A05 * 2
+	local C08 = A08 * D00 + A07 * D01 + A06 * D02 + A05 * D03 + A04 * A04 + A10 * (A10 * C19) + A09 * S11
+	local C09 = A09 * D00 + A08 * D01 + A07 * D02 + A06 * D03 + A05 * D04 + A10 * S11
+	local C10 = A10 * D00 + A09 * D01 + A08 * D02 + A07 * D03 + A06 * D04 + A05 * A05 + A11 * (A11 * C19)
 	local C11 = A11 * D00 + A10 * D01 + A09 * D02 + A08 * D03 + A07 * D04 + A06 * D05
+
 	local K: number
 	K = C00 + M00 - M00; C00 -= K; C01 += K
 	K = C06 + M06 - M06; C06 -= K; C07 += K
@@ -164,269 +301,283 @@ local function FieldSquare(
 	K = C11 + M11 - M11; C11 -= K; C00 += K * C19
 	K = C06 + M06 - M06; C06 -= K; C07 += K
 	K = C00 + M00 - M00; C00 -= K; C01 += K
-	return C00, C01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C11
+	buffer.writef64(Out, 0, C00); buffer.writef64(Out, 8, C01); buffer.writef64(Out, 16, C02); buffer.writef64(Out, 24, C03)
+	buffer.writef64(Out, 32, C04); buffer.writef64(Out, 40, C05); buffer.writef64(Out, 48, C06); buffer.writef64(Out, 56, C07)
+	buffer.writef64(Out, 64, C08); buffer.writef64(Out, 72, C09); buffer.writef64(Out, 80, C10); buffer.writef64(Out, 88, C11)
 end
 
 @native
-function Edwards25519.DoubleInPlace(Point: buffer, WithT: boolean): ()
-	local X00, X01, X02, X03, X04, X05 = buffer.readf64(Point, 0), buffer.readf64(Point, 8), buffer.readf64(Point, 16), buffer.readf64(Point, 24), buffer.readf64(Point, 32), buffer.readf64(Point, 40)
-	local X06, X07, X08, X09, X10, X11 = buffer.readf64(Point, 48), buffer.readf64(Point, 56), buffer.readf64(Point, 64), buffer.readf64(Point, 72), buffer.readf64(Point, 80), buffer.readf64(Point, 88)
-	local Y00, Y01, Y02, Y03, Y04, Y05 = buffer.readf64(Point, 104), buffer.readf64(Point, 112), buffer.readf64(Point, 120), buffer.readf64(Point, 128), buffer.readf64(Point, 136), buffer.readf64(Point, 144)
-	local Y06, Y07, Y08, Y09, Y10, Y11 = buffer.readf64(Point, 152), buffer.readf64(Point, 160), buffer.readf64(Point, 168), buffer.readf64(Point, 176), buffer.readf64(Point, 184), buffer.readf64(Point, 192)
-	local Z00, Z01, Z02, Z03, Z04, Z05 = buffer.readf64(Point, 208), buffer.readf64(Point, 216), buffer.readf64(Point, 224), buffer.readf64(Point, 232), buffer.readf64(Point, 240), buffer.readf64(Point, 248)
-	local Z06, Z07, Z08, Z09, Z10, Z11 = buffer.readf64(Point, 256), buffer.readf64(Point, 264), buffer.readf64(Point, 272), buffer.readf64(Point, 280), buffer.readf64(Point, 288), buffer.readf64(Point, 296)
-
-	local A00, A01, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11 = FieldSquare(X00, X01, X02, X03, X04, X05, X06, X07, X08, X09, X10, X11)
-	if not Point then return end
-	local B00, B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11 = FieldSquare(Y00, Y01, Y02, Y03, Y04, Y05, Y06, Y07, Y08, Y09, Y10, Y11)
-	if not Point then return end
-	Z00, Z01, Z02, Z03, Z04, Z05, Z06, Z07, Z08, Z09, Z10, Z11 = FieldSquare(Z00, Z01, Z02, Z03, Z04, Z05, Z06, Z07, Z08, Z09, Z10, Z11)
-	if not Point then return end
-
-	X00 += Y00; X01 += Y01; X02 += Y02; X03 += Y03; X04 += Y04; X05 += Y05
-	X06 += Y06; X07 += Y07; X08 += Y08; X09 += Y09; X10 += Y10; X11 += Y11
-	Y00 = A00 + B00; Y01 = A01 + B01; Y02 = A02 + B02; Y03 = A03 + B03; Y04 = A04 + B04; Y05 = A05 + B05
-	Y06 = A06 + B06; Y07 = A07 + B07; Y08 = A08 + B08; Y09 = A09 + B09; Y10 = A10 + B10; Y11 = A11 + B11
-
-	X00, X01, X02, X03, X04, X05, X06, X07, X08, X09, X10, X11 = FieldSquare(X00, X01, X02, X03, X04, X05, X06, X07, X08, X09, X10, X11)
-	if not Point then return end
-
-	X00 -= Y00; X01 -= Y01; X02 -= Y02; X03 -= Y03; X04 -= Y04; X05 -= Y05
-	X06 -= Y06; X07 -= Y07; X08 -= Y08; X09 -= Y09; X10 -= Y10; X11 -= Y11
-	B00 -= A00; B01 -= A01; B02 -= A02; B03 -= A03; B04 -= A04; B05 -= A05
-	B06 -= A06; B07 -= A07; B08 -= A08; B09 -= A09; B10 -= A10; B11 -= A11
-	Z00 = Z00 * 2 - B00; Z01 = Z01 * 2 - B01; Z02 = Z02 * 2 - B02; Z03 = Z03 * 2 - B03; Z04 = Z04 * 2 - B04; Z05 = Z05 * 2 - B05
-	Z06 = Z06 * 2 - B06; Z07 = Z07 * 2 - B07; Z08 = Z08 * 2 - B08; Z09 = Z09 * 2 - B09; Z10 = Z10 * 2 - B10; Z11 = Z11 * 2 - B11
-
-	do
-		local O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11 = FieldMul(X00, X01, X02, X03, X04, X05, X06, X07, X08, X09, X10, X11, Z00, Z01, Z02, Z03, Z04, Z05, Z06, Z07, Z08, Z09, Z10, Z11)
-		buffer.writef64(Point, 0, O00); buffer.writef64(Point, 8, O01); buffer.writef64(Point, 16, O02); buffer.writef64(Point, 24, O03)
-		buffer.writef64(Point, 32, O04); buffer.writef64(Point, 40, O05); buffer.writef64(Point, 48, O06); buffer.writef64(Point, 56, O07)
-		buffer.writef64(Point, 64, O08); buffer.writef64(Point, 72, O09); buffer.writef64(Point, 80, O10); buffer.writef64(Point, 88, O11)
+local function LoadAcc(Point: buffer, PointOff: number): ()
+	local X, Y, Z, T = ACC_X, ACC_Y, ACC_Z, ACC_T
+	for Off = 0, 88, 8 do
+		buffer.writef64(X, Off, buffer.readf64(Point, PointOff + Off))
+		buffer.writef64(Y, Off, buffer.readf64(Point, PointOff + 96 + Off))
+		buffer.writef64(Z, Off, buffer.readf64(Point, PointOff + 192 + Off))
+		buffer.writef64(T, Off, buffer.readf64(Point, PointOff + 288 + Off))
 	end
-	if not Point then return end
-	do
-		local O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11 = FieldMul(B00, B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11, Y00, Y01, Y02, Y03, Y04, Y05, Y06, Y07, Y08, Y09, Y10, Y11)
-		buffer.writef64(Point, 104, O00); buffer.writef64(Point, 112, O01); buffer.writef64(Point, 120, O02); buffer.writef64(Point, 128, O03)
-		buffer.writef64(Point, 136, O04); buffer.writef64(Point, 144, O05); buffer.writef64(Point, 152, O06); buffer.writef64(Point, 160, O07)
-		buffer.writef64(Point, 168, O08); buffer.writef64(Point, 176, O09); buffer.writef64(Point, 184, O10); buffer.writef64(Point, 192, O11)
+end
+
+@native
+local function StoreAcc(Point: buffer, PointOff: number, WithT: boolean): ()
+	local X, Y, Z = ACC_X, ACC_Y, ACC_Z
+	for Off = 0, 88, 8 do
+		buffer.writef64(Point, PointOff + Off, buffer.readf64(X, Off))
+		buffer.writef64(Point, PointOff + 96 + Off, buffer.readf64(Y, Off))
+		buffer.writef64(Point, PointOff + 192 + Off, buffer.readf64(Z, Off))
 	end
-	if not Point then return end
-	do
-		local O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11 = FieldMul(Z00, Z01, Z02, Z03, Z04, Z05, Z06, Z07, Z08, Z09, Z10, Z11, B00, B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11)
-		buffer.writef64(Point, 208, O00); buffer.writef64(Point, 216, O01); buffer.writef64(Point, 224, O02); buffer.writef64(Point, 232, O03)
-		buffer.writef64(Point, 240, O04); buffer.writef64(Point, 248, O05); buffer.writef64(Point, 256, O06); buffer.writef64(Point, 264, O07)
-		buffer.writef64(Point, 272, O08); buffer.writef64(Point, 280, O09); buffer.writef64(Point, 288, O10); buffer.writef64(Point, 296, O11)
-	end
-	if not Point then return end
 	if WithT then
-		local O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11 = FieldMul(X00, X01, X02, X03, X04, X05, X06, X07, X08, X09, X10, X11, Y00, Y01, Y02, Y03, Y04, Y05, Y06, Y07, Y08, Y09, Y10, Y11)
-		buffer.writef64(Point, 312, O00); buffer.writef64(Point, 320, O01); buffer.writef64(Point, 328, O02); buffer.writef64(Point, 336, O03)
-		buffer.writef64(Point, 344, O04); buffer.writef64(Point, 352, O05); buffer.writef64(Point, 360, O06); buffer.writef64(Point, 368, O07)
-		buffer.writef64(Point, 376, O08); buffer.writef64(Point, 384, O09); buffer.writef64(Point, 392, O10); buffer.writef64(Point, 400, O11)
+		local T = ACC_T
+		for Off = 0, 88, 8 do
+			buffer.writef64(Point, PointOff + 288 + Off, buffer.readf64(T, Off))
+		end
 	end
 end
 
 @native
-local function AddInPlace(Point: buffer, Table: buffer, PlusOffset: number, MinusOffset: number, TOffset: number, ZOffset: number, Sign: number, WithT: boolean): ()
-	local X00, X01, X02, X03, X04, X05 = buffer.readf64(Point, 0), buffer.readf64(Point, 8), buffer.readf64(Point, 16), buffer.readf64(Point, 24), buffer.readf64(Point, 32), buffer.readf64(Point, 40)
-	local X06, X07, X08, X09, X10, X11 = buffer.readf64(Point, 48), buffer.readf64(Point, 56), buffer.readf64(Point, 64), buffer.readf64(Point, 72), buffer.readf64(Point, 80), buffer.readf64(Point, 88)
-	local Y00, Y01, Y02, Y03, Y04, Y05 = buffer.readf64(Point, 104), buffer.readf64(Point, 112), buffer.readf64(Point, 120), buffer.readf64(Point, 128), buffer.readf64(Point, 136), buffer.readf64(Point, 144)
-	local Y06, Y07, Y08, Y09, Y10, Y11 = buffer.readf64(Point, 152), buffer.readf64(Point, 160), buffer.readf64(Point, 168), buffer.readf64(Point, 176), buffer.readf64(Point, 184), buffer.readf64(Point, 192)
-	local Z00, Z01, Z02, Z03, Z04, Z05 = buffer.readf64(Point, 208), buffer.readf64(Point, 216), buffer.readf64(Point, 224), buffer.readf64(Point, 232), buffer.readf64(Point, 240), buffer.readf64(Point, 248)
-	local Z06, Z07, Z08, Z09, Z10, Z11 = buffer.readf64(Point, 256), buffer.readf64(Point, 264), buffer.readf64(Point, 272), buffer.readf64(Point, 280), buffer.readf64(Point, 288), buffer.readf64(Point, 296)
-	local T00, T01, T02, T03, T04, T05 = buffer.readf64(Point, 312), buffer.readf64(Point, 320), buffer.readf64(Point, 328), buffer.readf64(Point, 336), buffer.readf64(Point, 344), buffer.readf64(Point, 352)
-	local T06, T07, T08, T09, T10, T11 = buffer.readf64(Point, 360), buffer.readf64(Point, 368), buffer.readf64(Point, 376), buffer.readf64(Point, 384), buffer.readf64(Point, 392), buffer.readf64(Point, 400)
+local function SetAccIdentity(): ()
+	local X, Y, Z, T = ACC_X, ACC_Y, ACC_Z, ACC_T
+	buffer.writef64(X, 0, 0)
+	buffer.writef64(Y, 0, 1)
+	buffer.writef64(Z, 0, 1)
+	buffer.writef64(T, 0, 0)
+	for Off = 8, 88, 8 do
+		buffer.writef64(X, Off, 0)
+		buffer.writef64(Y, Off, 0)
+		buffer.writef64(Z, Off, 0)
+		buffer.writef64(T, Off, 0)
+	end
+end
 
-	local A00, A01, A02, A03, A04, A05 = Y00 - X00, Y01 - X01, Y02 - X02, Y03 - X03, Y04 - X04, Y05 - X05
-	local A06, A07, A08, A09, A10, A11 = Y06 - X06, Y07 - X07, Y08 - X08, Y09 - X09, Y10 - X10, Y11 - X11
-	local N00, N01, N02, N03, N04, N05 = buffer.readf64(Table, MinusOffset), buffer.readf64(Table, MinusOffset + 8), buffer.readf64(Table, MinusOffset + 16), buffer.readf64(Table, MinusOffset + 24), buffer.readf64(Table, MinusOffset + 32), buffer.readf64(Table, MinusOffset + 40)
-	local N06, N07, N08, N09, N10, N11 = buffer.readf64(Table, MinusOffset + 48), buffer.readf64(Table, MinusOffset + 56), buffer.readf64(Table, MinusOffset + 64), buffer.readf64(Table, MinusOffset + 72), buffer.readf64(Table, MinusOffset + 80), buffer.readf64(Table, MinusOffset + 88)
-	A00, A01, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11 = FieldMul(A00, A01, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11, N00, N01, N02, N03, N04, N05, N06, N07, N08, N09, N10, N11)
-	if PlusOffset < 0 then return end
+@native
+local function DoubleAcc(WithT: boolean): ()
+	local X, Y, Z, T = ACC_X, ACC_Y, ACC_Z, ACC_T
+	local A, B, C, E = TMP_A, TMP_B, TMP_C, TMP_E
+	FieldSquare(X, A)
+	FieldSquare(Y, B)
+	FieldSquare(Z, C)
 
-	Y00 += X00; Y01 += X01; Y02 += X02; Y03 += X03; Y04 += X04; Y05 += X05
-	Y06 += X06; Y07 += X07; Y08 += X08; Y09 += X09; Y10 += X10; Y11 += X11
-	N00 = buffer.readf64(Table, PlusOffset); N01 = buffer.readf64(Table, PlusOffset + 8); N02 = buffer.readf64(Table, PlusOffset + 16)
-	N03 = buffer.readf64(Table, PlusOffset + 24); N04 = buffer.readf64(Table, PlusOffset + 32); N05 = buffer.readf64(Table, PlusOffset + 40)
-	N06 = buffer.readf64(Table, PlusOffset + 48); N07 = buffer.readf64(Table, PlusOffset + 56); N08 = buffer.readf64(Table, PlusOffset + 64)
-	N09 = buffer.readf64(Table, PlusOffset + 72); N10 = buffer.readf64(Table, PlusOffset + 80); N11 = buffer.readf64(Table, PlusOffset + 88)
-	Y00, Y01, Y02, Y03, Y04, Y05, Y06, Y07, Y08, Y09, Y10, Y11 = FieldMul(Y00, Y01, Y02, Y03, Y04, Y05, Y06, Y07, Y08, Y09, Y10, Y11, N00, N01, N02, N03, N04, N05, N06, N07, N08, N09, N10, N11)
-	if PlusOffset < 0 then return end
+	buffer.writef64(E, 0, buffer.readf64(X, 0) + buffer.readf64(Y, 0)); buffer.writef64(E, 8, buffer.readf64(X, 8) + buffer.readf64(Y, 8)); buffer.writef64(E, 16, buffer.readf64(X, 16) + buffer.readf64(Y, 16)); buffer.writef64(E, 24, buffer.readf64(X, 24) + buffer.readf64(Y, 24))
+	buffer.writef64(E, 32, buffer.readf64(X, 32) + buffer.readf64(Y, 32)); buffer.writef64(E, 40, buffer.readf64(X, 40) + buffer.readf64(Y, 40)); buffer.writef64(E, 48, buffer.readf64(X, 48) + buffer.readf64(Y, 48)); buffer.writef64(E, 56, buffer.readf64(X, 56) + buffer.readf64(Y, 56))
+	buffer.writef64(E, 64, buffer.readf64(X, 64) + buffer.readf64(Y, 64)); buffer.writef64(E, 72, buffer.readf64(X, 72) + buffer.readf64(Y, 72)); buffer.writef64(E, 80, buffer.readf64(X, 80) + buffer.readf64(Y, 80)); buffer.writef64(E, 88, buffer.readf64(X, 88) + buffer.readf64(Y, 88))
 
-	N00 = buffer.readf64(Table, TOffset); N01 = buffer.readf64(Table, TOffset + 8); N02 = buffer.readf64(Table, TOffset + 16)
-	N03 = buffer.readf64(Table, TOffset + 24); N04 = buffer.readf64(Table, TOffset + 32); N05 = buffer.readf64(Table, TOffset + 40)
-	N06 = buffer.readf64(Table, TOffset + 48); N07 = buffer.readf64(Table, TOffset + 56); N08 = buffer.readf64(Table, TOffset + 64)
-	N09 = buffer.readf64(Table, TOffset + 72); N10 = buffer.readf64(Table, TOffset + 80); N11 = buffer.readf64(Table, TOffset + 88)
-	T00, T01, T02, T03, T04, T05, T06, T07, T08, T09, T10, T11 = FieldMul(T00, T01, T02, T03, T04, T05, T06, T07, T08, T09, T10, T11, N00, N01, N02, N03, N04, N05, N06, N07, N08, N09, N10, N11)
-	if PlusOffset < 0 then return end
+	FieldSquare(E, E)
 
-	if ZOffset < 0 then
-		Z00 += Z00; Z01 += Z01; Z02 += Z02; Z03 += Z03; Z04 += Z04; Z05 += Z05
-		Z06 += Z06; Z07 += Z07; Z08 += Z08; Z09 += Z09; Z10 += Z10; Z11 += Z11
+	do local Av = buffer.readf64(A, 0); local Bv = buffer.readf64(B, 0); local G = Av + Bv; local F = Bv - Av; buffer.writef64(A, 0, G); buffer.writef64(B, 0, F); buffer.writef64(E, 0, buffer.readf64(E, 0) - G); buffer.writef64(C, 0, buffer.readf64(C, 0) * 2 - F) end
+	do local Av = buffer.readf64(A, 8); local Bv = buffer.readf64(B, 8); local G = Av + Bv; local F = Bv - Av; buffer.writef64(A, 8, G); buffer.writef64(B, 8, F); buffer.writef64(E, 8, buffer.readf64(E, 8) - G); buffer.writef64(C, 8, buffer.readf64(C, 8) * 2 - F) end
+	do local Av = buffer.readf64(A, 16); local Bv = buffer.readf64(B, 16); local G = Av + Bv; local F = Bv - Av; buffer.writef64(A, 16, G); buffer.writef64(B, 16, F); buffer.writef64(E, 16, buffer.readf64(E, 16) - G); buffer.writef64(C, 16, buffer.readf64(C, 16) * 2 - F) end
+	do local Av = buffer.readf64(A, 24); local Bv = buffer.readf64(B, 24); local G = Av + Bv; local F = Bv - Av; buffer.writef64(A, 24, G); buffer.writef64(B, 24, F); buffer.writef64(E, 24, buffer.readf64(E, 24) - G); buffer.writef64(C, 24, buffer.readf64(C, 24) * 2 - F) end
+	do local Av = buffer.readf64(A, 32); local Bv = buffer.readf64(B, 32); local G = Av + Bv; local F = Bv - Av; buffer.writef64(A, 32, G); buffer.writef64(B, 32, F); buffer.writef64(E, 32, buffer.readf64(E, 32) - G); buffer.writef64(C, 32, buffer.readf64(C, 32) * 2 - F) end
+	do local Av = buffer.readf64(A, 40); local Bv = buffer.readf64(B, 40); local G = Av + Bv; local F = Bv - Av; buffer.writef64(A, 40, G); buffer.writef64(B, 40, F); buffer.writef64(E, 40, buffer.readf64(E, 40) - G); buffer.writef64(C, 40, buffer.readf64(C, 40) * 2 - F) end
+	do local Av = buffer.readf64(A, 48); local Bv = buffer.readf64(B, 48); local G = Av + Bv; local F = Bv - Av; buffer.writef64(A, 48, G); buffer.writef64(B, 48, F); buffer.writef64(E, 48, buffer.readf64(E, 48) - G); buffer.writef64(C, 48, buffer.readf64(C, 48) * 2 - F) end
+	do local Av = buffer.readf64(A, 56); local Bv = buffer.readf64(B, 56); local G = Av + Bv; local F = Bv - Av; buffer.writef64(A, 56, G); buffer.writef64(B, 56, F); buffer.writef64(E, 56, buffer.readf64(E, 56) - G); buffer.writef64(C, 56, buffer.readf64(C, 56) * 2 - F) end
+	do local Av = buffer.readf64(A, 64); local Bv = buffer.readf64(B, 64); local G = Av + Bv; local F = Bv - Av; buffer.writef64(A, 64, G); buffer.writef64(B, 64, F); buffer.writef64(E, 64, buffer.readf64(E, 64) - G); buffer.writef64(C, 64, buffer.readf64(C, 64) * 2 - F) end
+	do local Av = buffer.readf64(A, 72); local Bv = buffer.readf64(B, 72); local G = Av + Bv; local F = Bv - Av; buffer.writef64(A, 72, G); buffer.writef64(B, 72, F); buffer.writef64(E, 72, buffer.readf64(E, 72) - G); buffer.writef64(C, 72, buffer.readf64(C, 72) * 2 - F) end
+	do local Av = buffer.readf64(A, 80); local Bv = buffer.readf64(B, 80); local G = Av + Bv; local F = Bv - Av; buffer.writef64(A, 80, G); buffer.writef64(B, 80, F); buffer.writef64(E, 80, buffer.readf64(E, 80) - G); buffer.writef64(C, 80, buffer.readf64(C, 80) * 2 - F) end
+	do local Av = buffer.readf64(A, 88); local Bv = buffer.readf64(B, 88); local G = Av + Bv; local F = Bv - Av; buffer.writef64(A, 88, G); buffer.writef64(B, 88, F); buffer.writef64(E, 88, buffer.readf64(E, 88) - G); buffer.writef64(C, 88, buffer.readf64(C, 88) * 2 - F) end
+
+	FieldMul(E, C, X)
+	FieldMul(B, A, Y)
+	FieldMul(C, B, Z)
+	if WithT then
+		FieldMul(E, A, T)
+	end
+end
+
+@native
+local function AddAcc(Table: buffer, PlusOff: number, MinusOff: number, TOff: number, ZOff: number, Sign: number, WithT: boolean): ()
+	local X, Y, Z, T = ACC_X, ACC_Y, ACC_Z, ACC_T
+	local A, B, C, D = TMP_A, TMP_B, TMP_C, TMP_D
+	local E, F, G, H = TMP_E, TMP_F, TMP_G, TMP_H
+
+	do local Xv = buffer.readf64(X, 0); local Yv = buffer.readf64(Y, 0); buffer.writef64(A, 0, Yv - Xv); buffer.writef64(B, 0, Yv + Xv) end
+	do local Xv = buffer.readf64(X, 8); local Yv = buffer.readf64(Y, 8); buffer.writef64(A, 8, Yv - Xv); buffer.writef64(B, 8, Yv + Xv) end
+	do local Xv = buffer.readf64(X, 16); local Yv = buffer.readf64(Y, 16); buffer.writef64(A, 16, Yv - Xv); buffer.writef64(B, 16, Yv + Xv) end
+	do local Xv = buffer.readf64(X, 24); local Yv = buffer.readf64(Y, 24); buffer.writef64(A, 24, Yv - Xv); buffer.writef64(B, 24, Yv + Xv) end
+	do local Xv = buffer.readf64(X, 32); local Yv = buffer.readf64(Y, 32); buffer.writef64(A, 32, Yv - Xv); buffer.writef64(B, 32, Yv + Xv) end
+	do local Xv = buffer.readf64(X, 40); local Yv = buffer.readf64(Y, 40); buffer.writef64(A, 40, Yv - Xv); buffer.writef64(B, 40, Yv + Xv) end
+	do local Xv = buffer.readf64(X, 48); local Yv = buffer.readf64(Y, 48); buffer.writef64(A, 48, Yv - Xv); buffer.writef64(B, 48, Yv + Xv) end
+	do local Xv = buffer.readf64(X, 56); local Yv = buffer.readf64(Y, 56); buffer.writef64(A, 56, Yv - Xv); buffer.writef64(B, 56, Yv + Xv) end
+	do local Xv = buffer.readf64(X, 64); local Yv = buffer.readf64(Y, 64); buffer.writef64(A, 64, Yv - Xv); buffer.writef64(B, 64, Yv + Xv) end
+	do local Xv = buffer.readf64(X, 72); local Yv = buffer.readf64(Y, 72); buffer.writef64(A, 72, Yv - Xv); buffer.writef64(B, 72, Yv + Xv) end
+	do local Xv = buffer.readf64(X, 80); local Yv = buffer.readf64(Y, 80); buffer.writef64(A, 80, Yv - Xv); buffer.writef64(B, 80, Yv + Xv) end
+	do local Xv = buffer.readf64(X, 88); local Yv = buffer.readf64(Y, 88); buffer.writef64(A, 88, Yv - Xv); buffer.writef64(B, 88, Yv + Xv) end
+
+	FieldMulAt(A, Table, MinusOff, A)
+	FieldMulAt(B, Table, PlusOff, B)
+	FieldMulAt(T, Table, TOff, C)
+	if ZOff >= 0 then
+		FieldMulAt(Z, Table, ZOff, D)
 	else
-		N00 = buffer.readf64(Table, ZOffset); N01 = buffer.readf64(Table, ZOffset + 8); N02 = buffer.readf64(Table, ZOffset + 16)
-		N03 = buffer.readf64(Table, ZOffset + 24); N04 = buffer.readf64(Table, ZOffset + 32); N05 = buffer.readf64(Table, ZOffset + 40)
-		N06 = buffer.readf64(Table, ZOffset + 48); N07 = buffer.readf64(Table, ZOffset + 56); N08 = buffer.readf64(Table, ZOffset + 64)
-		N09 = buffer.readf64(Table, ZOffset + 72); N10 = buffer.readf64(Table, ZOffset + 80); N11 = buffer.readf64(Table, ZOffset + 88)
-		Z00, Z01, Z02, Z03, Z04, Z05, Z06, Z07, Z08, Z09, Z10, Z11 = FieldMul(Z00, Z01, Z02, Z03, Z04, Z05, Z06, Z07, Z08, Z09, Z10, Z11, N00, N01, N02, N03, N04, N05, N06, N07, N08, N09, N10, N11)
-		if PlusOffset < 0 then return end
+		D = Z
 	end
 
-	X00, X01, X02, X03, X04, X05 = Y00 - A00, Y01 - A01, Y02 - A02, Y03 - A03, Y04 - A04, Y05 - A05
-	X06, X07, X08, X09, X10, X11 = Y06 - A06, Y07 - A07, Y08 - A08, Y09 - A09, Y10 - A10, Y11 - A11
-	T00 *= Sign; T01 *= Sign; T02 *= Sign; T03 *= Sign; T04 *= Sign; T05 *= Sign
-	T06 *= Sign; T07 *= Sign; T08 *= Sign; T09 *= Sign; T10 *= Sign; T11 *= Sign
-	N00, N01, N02, N03, N04, N05 = Z00 - T00, Z01 - T01, Z02 - T02, Z03 - T03, Z04 - T04, Z05 - T05
-	N06, N07, N08, N09, N10, N11 = Z06 - T06, Z07 - T07, Z08 - T08, Z09 - T09, Z10 - T10, Z11 - T11
-	Z00 += T00; Z01 += T01; Z02 += T02; Z03 += T03; Z04 += T04; Z05 += T05
-	Z06 += T06; Z07 += T07; Z08 += T08; Z09 += T09; Z10 += T10; Z11 += T11
-	Y00 += A00; Y01 += A01; Y02 += A02; Y03 += A03; Y04 += A04; Y05 += A05
-	Y06 += A06; Y07 += A07; Y08 += A08; Y09 += A09; Y10 += A10; Y11 += A11
+	do local Av = buffer.readf64(A, 0); local Bv = buffer.readf64(B, 0); local Cv = buffer.readf64(C, 0) * Sign; local Dv = buffer.readf64(D, 0); buffer.writef64(E, 0, Bv - Av); buffer.writef64(H, 0, Bv + Av); buffer.writef64(F, 0, Dv - Cv); buffer.writef64(G, 0, Dv + Cv) end
+	do local Av = buffer.readf64(A, 8); local Bv = buffer.readf64(B, 8); local Cv = buffer.readf64(C, 8) * Sign; local Dv = buffer.readf64(D, 8); buffer.writef64(E, 8, Bv - Av); buffer.writef64(H, 8, Bv + Av); buffer.writef64(F, 8, Dv - Cv); buffer.writef64(G, 8, Dv + Cv) end
+	do local Av = buffer.readf64(A, 16); local Bv = buffer.readf64(B, 16); local Cv = buffer.readf64(C, 16) * Sign; local Dv = buffer.readf64(D, 16); buffer.writef64(E, 16, Bv - Av); buffer.writef64(H, 16, Bv + Av); buffer.writef64(F, 16, Dv - Cv); buffer.writef64(G, 16, Dv + Cv) end
+	do local Av = buffer.readf64(A, 24); local Bv = buffer.readf64(B, 24); local Cv = buffer.readf64(C, 24) * Sign; local Dv = buffer.readf64(D, 24); buffer.writef64(E, 24, Bv - Av); buffer.writef64(H, 24, Bv + Av); buffer.writef64(F, 24, Dv - Cv); buffer.writef64(G, 24, Dv + Cv) end
+	do local Av = buffer.readf64(A, 32); local Bv = buffer.readf64(B, 32); local Cv = buffer.readf64(C, 32) * Sign; local Dv = buffer.readf64(D, 32); buffer.writef64(E, 32, Bv - Av); buffer.writef64(H, 32, Bv + Av); buffer.writef64(F, 32, Dv - Cv); buffer.writef64(G, 32, Dv + Cv) end
+	do local Av = buffer.readf64(A, 40); local Bv = buffer.readf64(B, 40); local Cv = buffer.readf64(C, 40) * Sign; local Dv = buffer.readf64(D, 40); buffer.writef64(E, 40, Bv - Av); buffer.writef64(H, 40, Bv + Av); buffer.writef64(F, 40, Dv - Cv); buffer.writef64(G, 40, Dv + Cv) end
+	do local Av = buffer.readf64(A, 48); local Bv = buffer.readf64(B, 48); local Cv = buffer.readf64(C, 48) * Sign; local Dv = buffer.readf64(D, 48); buffer.writef64(E, 48, Bv - Av); buffer.writef64(H, 48, Bv + Av); buffer.writef64(F, 48, Dv - Cv); buffer.writef64(G, 48, Dv + Cv) end
+	do local Av = buffer.readf64(A, 56); local Bv = buffer.readf64(B, 56); local Cv = buffer.readf64(C, 56) * Sign; local Dv = buffer.readf64(D, 56); buffer.writef64(E, 56, Bv - Av); buffer.writef64(H, 56, Bv + Av); buffer.writef64(F, 56, Dv - Cv); buffer.writef64(G, 56, Dv + Cv) end
+	do local Av = buffer.readf64(A, 64); local Bv = buffer.readf64(B, 64); local Cv = buffer.readf64(C, 64) * Sign; local Dv = buffer.readf64(D, 64); buffer.writef64(E, 64, Bv - Av); buffer.writef64(H, 64, Bv + Av); buffer.writef64(F, 64, Dv - Cv); buffer.writef64(G, 64, Dv + Cv) end
+	do local Av = buffer.readf64(A, 72); local Bv = buffer.readf64(B, 72); local Cv = buffer.readf64(C, 72) * Sign; local Dv = buffer.readf64(D, 72); buffer.writef64(E, 72, Bv - Av); buffer.writef64(H, 72, Bv + Av); buffer.writef64(F, 72, Dv - Cv); buffer.writef64(G, 72, Dv + Cv) end
+	do local Av = buffer.readf64(A, 80); local Bv = buffer.readf64(B, 80); local Cv = buffer.readf64(C, 80) * Sign; local Dv = buffer.readf64(D, 80); buffer.writef64(E, 80, Bv - Av); buffer.writef64(H, 80, Bv + Av); buffer.writef64(F, 80, Dv - Cv); buffer.writef64(G, 80, Dv + Cv) end
+	do local Av = buffer.readf64(A, 88); local Bv = buffer.readf64(B, 88); local Cv = buffer.readf64(C, 88) * Sign; local Dv = buffer.readf64(D, 88); buffer.writef64(E, 88, Bv - Av); buffer.writef64(H, 88, Bv + Av); buffer.writef64(F, 88, Dv - Cv); buffer.writef64(G, 88, Dv + Cv) end
 
-	do
-		local O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11 = FieldMul(X00, X01, X02, X03, X04, X05, X06, X07, X08, X09, X10, X11, N00, N01, N02, N03, N04, N05, N06, N07, N08, N09, N10, N11)
-		buffer.writef64(Point, 0, O00); buffer.writef64(Point, 8, O01); buffer.writef64(Point, 16, O02); buffer.writef64(Point, 24, O03)
-		buffer.writef64(Point, 32, O04); buffer.writef64(Point, 40, O05); buffer.writef64(Point, 48, O06); buffer.writef64(Point, 56, O07)
-		buffer.writef64(Point, 64, O08); buffer.writef64(Point, 72, O09); buffer.writef64(Point, 80, O10); buffer.writef64(Point, 88, O11)
-	end
-	if PlusOffset < 0 then return end
-	do
-		local O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11 = FieldMul(Z00, Z01, Z02, Z03, Z04, Z05, Z06, Z07, Z08, Z09, Z10, Z11, Y00, Y01, Y02, Y03, Y04, Y05, Y06, Y07, Y08, Y09, Y10, Y11)
-		buffer.writef64(Point, 104, O00); buffer.writef64(Point, 112, O01); buffer.writef64(Point, 120, O02); buffer.writef64(Point, 128, O03)
-		buffer.writef64(Point, 136, O04); buffer.writef64(Point, 144, O05); buffer.writef64(Point, 152, O06); buffer.writef64(Point, 160, O07)
-		buffer.writef64(Point, 168, O08); buffer.writef64(Point, 176, O09); buffer.writef64(Point, 184, O10); buffer.writef64(Point, 192, O11)
-	end
-	if PlusOffset < 0 then return end
-	do
-		local O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11 = FieldMul(N00, N01, N02, N03, N04, N05, N06, N07, N08, N09, N10, N11, Z00, Z01, Z02, Z03, Z04, Z05, Z06, Z07, Z08, Z09, Z10, Z11)
-		buffer.writef64(Point, 208, O00); buffer.writef64(Point, 216, O01); buffer.writef64(Point, 224, O02); buffer.writef64(Point, 232, O03)
-		buffer.writef64(Point, 240, O04); buffer.writef64(Point, 248, O05); buffer.writef64(Point, 256, O06); buffer.writef64(Point, 264, O07)
-		buffer.writef64(Point, 272, O08); buffer.writef64(Point, 280, O09); buffer.writef64(Point, 288, O10); buffer.writef64(Point, 296, O11)
-	end
-	if PlusOffset < 0 then return end
+	FieldMul(E, F, X)
+	FieldMul(G, H, Y)
+	FieldMul(F, G, Z)
 	if WithT then
-		local O00, O01, O02, O03, O04, O05, O06, O07, O08, O09, O10, O11 = FieldMul(X00, X01, X02, X03, X04, X05, X06, X07, X08, X09, X10, X11, Y00, Y01, Y02, Y03, Y04, Y05, Y06, Y07, Y08, Y09, Y10, Y11)
-		buffer.writef64(Point, 312, O00); buffer.writef64(Point, 320, O01); buffer.writef64(Point, 328, O02); buffer.writef64(Point, 336, O03)
-		buffer.writef64(Point, 344, O04); buffer.writef64(Point, 352, O05); buffer.writef64(Point, 360, O06); buffer.writef64(Point, 368, O07)
-		buffer.writef64(Point, 376, O08); buffer.writef64(Point, 384, O09); buffer.writef64(Point, 392, O10); buffer.writef64(Point, 400, O11)
+		FieldMul(E, H, T)
 	end
 end
 
-function Edwards25519.NielsInto(Point: buffer, Out: buffer, OutOffset: number): ()
-	buffer.copy(SCRATCH_A, 0, Point, 0, COORD_SIZE)
-	buffer.copy(SCRATCH_B, 0, Point, COORD_SIZE, COORD_SIZE)
-	buffer.copy(SCRATCH_C, 0, Point, 2 * COORD_SIZE, COORD_SIZE)
-	buffer.copy(SCRATCH_D, 0, Point, 3 * COORD_SIZE, COORD_SIZE)
+@native
+local function NielsFromAcc(Out: buffer, OutOffset: number): ()
+	local X, Y, Z, T, S = ACC_X, ACC_Y, ACC_Z, ACC_T, TMP_E
+	FieldMul(T, CURVE_K, S)
+	for Off = 0, 88, 8 do
+		local Xv = buffer.readf64(X, Off)
+		local Yv = buffer.readf64(Y, Off)
+		buffer.writef64(Out, OutOffset + Off, Yv + Xv)
+		buffer.writef64(Out, OutOffset + 96 + Off, Yv - Xv)
+		buffer.writef64(Out, OutOffset + 192 + Off, buffer.readf64(Z, Off) * 2)
+		buffer.writef64(Out, OutOffset + 288 + Off, buffer.readf64(S, Off))
+	end
+end
 
-	FieldPrime.Add(SCRATCH_B, SCRATCH_A, SCRATCH_E)
-	buffer.copy(Out, OutOffset, SCRATCH_E, 0, COORD_SIZE)
-	FieldPrime.Sub(SCRATCH_B, SCRATCH_A, SCRATCH_E)
-	buffer.copy(Out, OutOffset + COORD_SIZE, SCRATCH_E, 0, COORD_SIZE)
-	FieldPrime.Add(SCRATCH_C, SCRATCH_C, SCRATCH_C)
-	buffer.copy(Out, OutOffset + 2 * COORD_SIZE, SCRATCH_C, 0, COORD_SIZE)
-	FieldPrime.Mul(SCRATCH_D, CURVE_K, SCRATCH_D)
-	buffer.copy(Out, OutOffset + 3 * COORD_SIZE, SCRATCH_D, 0, COORD_SIZE)
+@native
+local function NielsFromPoint(Point: buffer, PointOff: number, Out: buffer, OutOffset: number): ()
+	local S = TMP_E
+	FieldMulAt(CURVE_K, Point, PointOff + 288, S)
+	for Off = 0, 88, 8 do
+		local Xv = buffer.readf64(Point, PointOff + Off)
+		local Yv = buffer.readf64(Point, PointOff + 96 + Off)
+		buffer.writef64(Out, OutOffset + Off, Yv + Xv)
+		buffer.writef64(Out, OutOffset + 96 + Off, Yv - Xv)
+		buffer.writef64(Out, OutOffset + 192 + Off, buffer.readf64(Point, PointOff + 192 + Off) * 2)
+		buffer.writef64(Out, OutOffset + 288 + Off, buffer.readf64(S, Off))
+	end
+end
+
+function Edwards25519.DoubleInPlace(Point: buffer, WithT: boolean): ()
+	LoadAcc(Point, 0)
+	DoubleAcc(WithT)
+	StoreAcc(Point, 0, WithT)
 end
 
 function Edwards25519.EncodeInto(Point: buffer, Out32: buffer): ()
-	buffer.copy(SCRATCH_A, 0, Point, 0, COORD_SIZE)
-	buffer.copy(SCRATCH_B, 0, Point, COORD_SIZE, COORD_SIZE)
-	buffer.copy(SCRATCH_C, 0, Point, 2 * COORD_SIZE, COORD_SIZE)
+	local X, Y, Z = TMP_A, TMP_B, TMP_C
+	buffer.copy(X, 0, Point, 0, COORD_SIZE)
+	buffer.copy(Y, 0, Point, 96, COORD_SIZE)
+	buffer.copy(Z, 0, Point, 192, COORD_SIZE)
 
-	FieldPrime.Invert(SCRATCH_C, SCRATCH_C)
-	FieldPrime.Mul(SCRATCH_A, SCRATCH_C, SCRATCH_A)
-	FieldPrime.Mul(SCRATCH_B, SCRATCH_C, SCRATCH_B)
+	FieldPrime.Invert(Z, Z)
+	FieldMul(X, Z, X)
+	FieldMul(Y, Z, Y)
 
-	FieldPrime.EncodeInto(SCRATCH_B, Out32)
-	FieldPrime.Canonicalize(SCRATCH_A, SCRATCH_A)
-	local XSignBit = buffer.readf64(SCRATCH_A, 0) % 2
-	buffer.writeu8(Out32, 31, buffer.readu8(Out32, 31) + XSignBit * 128)
+	FieldPrime.EncodeInto(Y, Out32)
+	FieldPrime.Canonicalize(X, X)
+	local XSignBit = bit32.band(bit32.bor(buffer.readf64(X, 0), 0), 1)
+	buffer.writeu8(Out32, 31, bit32.bor(buffer.readu8(Out32, 31), bit32.lshift(XSignBit, 7)))
 end
 
 function Edwards25519.DecodeInto(EncodedBuffer: buffer, OutPoint: buffer): boolean
-	buffer.copy(DECODE_WORK, 0, EncodedBuffer, 0, 32)
-	local LastByte = buffer.readu8(DECODE_WORK, 31)
+	local Work = DECODE_WORK
+	buffer.copy(Work, 0, EncodedBuffer, 0, 32)
+	local LastByte = buffer.readu8(Work, 31)
 	local SignBit = bit32.rshift(LastByte, 7)
-	buffer.writeu8(DECODE_WORK, 31, bit32.band(LastByte, 0x7F))
+	buffer.writeu8(Work, 31, bit32.band(LastByte, 0x7F))
 
-	if buffer.readu32(DECODE_WORK, 28) == 0x7FFFFFFF
-		and buffer.readu32(DECODE_WORK, 0) >= 0xFFFFFFED
+	if buffer.readu32(Work, 28) == 0x7FFFFFFF
+		and buffer.readu32(Work, 0) >= 0xFFFFFFED
 		and bit32.band(
-			buffer.readu32(DECODE_WORK, 4), buffer.readu32(DECODE_WORK, 8),
-			buffer.readu32(DECODE_WORK, 12), buffer.readu32(DECODE_WORK, 16),
-			buffer.readu32(DECODE_WORK, 20), buffer.readu32(DECODE_WORK, 24)
+			buffer.readu32(Work, 4), buffer.readu32(Work, 8),
+			buffer.readu32(Work, 12), buffer.readu32(Work, 16),
+			buffer.readu32(Work, 20), buffer.readu32(Work, 24)
 		) == 0xFFFFFFFF
 	then
 		return false
 	end
 
-	FieldPrime.DecodeInto(DECODE_WORK, SCRATCH_B)
-	FieldPrime.Square(SCRATCH_B, SCRATCH_C)
-	FieldPrime.Sub(SCRATCH_C, ONE, SCRATCH_D)
-	FieldPrime.Mul(SCRATCH_C, CURVE_D, SCRATCH_E)
-	FieldPrime.Add(SCRATCH_E, ONE, SCRATCH_E)
+	local A, B, C, D, E = TMP_A, TMP_B, TMP_C, TMP_D, TMP_E
+	FieldPrime.DecodeInto(Work, B)
+	FieldSquare(B, C)
+	buffer.copy(D, 0, C, 0, COORD_SIZE)
+	buffer.writef64(D, 0, buffer.readf64(D, 0) - 1)
+	FieldMul(C, CURVE_D, E)
+	buffer.writef64(E, 0, buffer.readf64(E, 0) + 1)
 
-	if not FieldPrime.SqrtDiv(SCRATCH_D, SCRATCH_E, SCRATCH_A) then
+	if not FieldPrime.SqrtDiv(D, E, A) then
 		return false
 	end
 
-	FieldPrime.Canonicalize(SCRATCH_A, SCRATCH_C)
-	local XSignBit = buffer.readf64(SCRATCH_C, 0) % 2
+	FieldPrime.Canonicalize(A, C)
+	local XSignBit = bit32.band(bit32.bor(buffer.readf64(C, 0), 0), 1)
 	if XSignBit ~= SignBit then
-		if FieldPrime.Eqz(SCRATCH_C) then
+		local Sum = 0
+		for Off = 0, 88, 8 do
+			Sum += buffer.readf64(C, Off)
+		end
+		if Sum == 0 then
 			return false
 		end
-		FieldPrime.Neg(SCRATCH_A, SCRATCH_A)
-		FieldPrime.Carry(SCRATCH_A, SCRATCH_A)
+		FieldPrime.Neg(A, A)
 	end
 
-	FieldPrime.Mul(SCRATCH_A, SCRATCH_B, SCRATCH_D)
-	buffer.copy(OutPoint, 0, SCRATCH_A, 0, COORD_SIZE)
-	buffer.copy(OutPoint, COORD_SIZE, SCRATCH_B, 0, COORD_SIZE)
-	buffer.copy(OutPoint, 2 * COORD_SIZE, ONE, 0, COORD_SIZE)
-	buffer.copy(OutPoint, 3 * COORD_SIZE, SCRATCH_D, 0, COORD_SIZE)
+	FieldMul(A, B, D)
+	buffer.copy(OutPoint, 0, A, 0, COORD_SIZE)
+	buffer.copy(OutPoint, 96, B, 0, COORD_SIZE)
+	buffer.copy(OutPoint, 192, ONE, 0, COORD_SIZE)
+	buffer.copy(OutPoint, 288, D, 0, COORD_SIZE)
 	return true
 end
 
+@native
 local function BatchAffineNiels(Points: buffer, Count: number, TableData: buffer): ()
-	local Mul = FieldPrime.Mul
 	local Prefix = buffer.create(Count * COORD_SIZE)
-	buffer.copy(Prefix, 0, Points, 2 * COORD_SIZE, COORD_SIZE)
+	local A, B, C, D, Inv = TMP_A, TMP_B, TMP_C, TMP_D, TMP_E
+
+	for Off = 0, 88, 8 do
+		local Z = buffer.readf64(Points, 192 + Off)
+		buffer.writef64(Prefix, Off, Z)
+		buffer.writef64(A, Off, Z)
+	end
 	for Index = 1, Count - 1 do
-		buffer.copy(SCRATCH_A, 0, Prefix, (Index - 1) * COORD_SIZE, COORD_SIZE)
-		buffer.copy(SCRATCH_B, 0, Points, Index * POINT_SIZE + 2 * COORD_SIZE, COORD_SIZE)
-		Mul(SCRATCH_A, SCRATCH_B, SCRATCH_C)
-		buffer.copy(Prefix, Index * COORD_SIZE, SCRATCH_C, 0, COORD_SIZE)
+		FieldMulAt(A, Points, Index * POINT_SIZE + 192, A)
+		local POff = Index * COORD_SIZE
+		for Off = 0, 88, 8 do
+			buffer.writef64(Prefix, POff + Off, buffer.readf64(A, Off))
+		end
 	end
 
-	buffer.copy(SCRATCH_A, 0, Prefix, (Count - 1) * COORD_SIZE, COORD_SIZE)
-	local Inverse = FieldPrime.Invert(SCRATCH_A)
+	FieldPrime.Invert(A, Inv)
+	FieldMul(Inv, INV2, Inv)
 
 	for Index = Count - 1, 0, -1 do
 		local PointOffset = Index * POINT_SIZE
 		if Index > 0 then
-			buffer.copy(SCRATCH_A, 0, Prefix, (Index - 1) * COORD_SIZE, COORD_SIZE)
-			Mul(Inverse, SCRATCH_A, SCRATCH_C)
-			buffer.copy(SCRATCH_B, 0, Points, PointOffset + 2 * COORD_SIZE, COORD_SIZE)
-			Mul(Inverse, SCRATCH_B, Inverse)
+			FieldMulAt(Inv, Prefix, (Index - 1) * COORD_SIZE, C)
+			FieldMulAt(Inv, Points, PointOffset + 192, Inv)
 		else
-			buffer.copy(SCRATCH_C, 0, Inverse, 0, COORD_SIZE)
+			for Off = 0, 88, 8 do
+				buffer.writef64(C, Off, buffer.readf64(Inv, Off))
+			end
 		end
 
-		buffer.copy(SCRATCH_A, 0, Points, PointOffset, COORD_SIZE)
-		buffer.copy(SCRATCH_B, 0, Points, PointOffset + COORD_SIZE, COORD_SIZE)
-		Mul(SCRATCH_A, SCRATCH_C, SCRATCH_A)
-		Mul(SCRATCH_B, SCRATCH_C, SCRATCH_B)
-		Mul(SCRATCH_A, SCRATCH_B, SCRATCH_D)
-		Mul(SCRATCH_D, CURVE_K, SCRATCH_D)
+		FieldMulAt(C, Points, PointOffset, A)
+		FieldMulAt(C, Points, PointOffset + 96, B)
+		FieldMul(A, B, D)
+		FieldMul(D, CURVE_4D, D)
 
 		local Offset = Index * AFFINE_NIELS_SIZE
-		FieldPrime.Add(SCRATCH_B, SCRATCH_A, SCRATCH_E)
-		buffer.copy(TableData, Offset, SCRATCH_E, 0, COORD_SIZE)
-		FieldPrime.Sub(SCRATCH_B, SCRATCH_A, SCRATCH_E)
-		buffer.copy(TableData, Offset + COORD_SIZE, SCRATCH_E, 0, COORD_SIZE)
-		buffer.copy(TableData, Offset + 2 * COORD_SIZE, SCRATCH_D, 0, COORD_SIZE)
+		for Off = 0, 88, 8 do
+			local Xv = buffer.readf64(A, Off)
+			local Yv = buffer.readf64(B, Off)
+			buffer.writef64(TableData, Offset + Off, Yv + Xv)
+			buffer.writef64(TableData, Offset + 96 + Off, Yv - Xv)
+			buffer.writef64(TableData, Offset + 192 + Off, buffer.readf64(D, Off))
+		end
 	end
 end
 
@@ -440,46 +591,47 @@ local function GetBaseTable(): buffer
 	local Points = buffer.create(Count * POINT_SIZE)
 	local Teeth = buffer.create(8 * POINT_SIZE)
 	local Step = buffer.create(POINT_SIZE)
-	local Working = buffer.create(POINT_SIZE)
 
-	buffer.copy(Working, 0, BASEPOINT_G, 0, POINT_SIZE)
-	buffer.copy(Teeth, 0, Working, 0, POINT_SIZE)
+	LoadAcc(BASEPOINT_G, 0)
+	StoreAcc(Teeth, 0, true)
 	for Tooth = 1, 7 do
-		for _ = 1, 32 do
-			Edwards25519.DoubleInPlace(Working, true)
+		for _ = 1, 31 do
+			DoubleAcc(false)
 		end
-		buffer.copy(Teeth, Tooth * POINT_SIZE, Working, 0, POINT_SIZE)
+		DoubleAcc(true)
+		StoreAcc(Teeth, Tooth * POINT_SIZE, true)
 	end
 
 	for Comb = 0, 7 do
 		local BaseSlot = Comb * COMB_TABLE_SIZE
-		buffer.copy(Working, 0, Teeth, 7 * POINT_SIZE, POINT_SIZE)
+		LoadAcc(Teeth, 7 * POINT_SIZE)
 		for Tooth = 0, 6 do
-			buffer.copy(Step, 0, Teeth, Tooth * POINT_SIZE, POINT_SIZE)
-			Edwards25519.NielsInto(Step, Step, 0)
-			AddInPlace(Working, Step, 104, 0, 312, 208, -1, true)
+			NielsFromPoint(Teeth, Tooth * POINT_SIZE, Step, 0)
+			AddAcc(Step, 96, 0, 288, 192, -1, true)
 		end
-		buffer.copy(Points, BaseSlot * POINT_SIZE, Working, 0, POINT_SIZE)
+		StoreAcc(Points, BaseSlot * POINT_SIZE, true)
 
 		for Tooth = 0, 6 do
 			local Span = bit32.lshift(1, Tooth)
-			buffer.copy(Step, 0, Teeth, Tooth * POINT_SIZE, POINT_SIZE)
-			Edwards25519.DoubleInPlace(Step, true)
-			Edwards25519.NielsInto(Step, Step, 0)
+			local NeedT = Tooth < 6
+			LoadAcc(Teeth, Tooth * POINT_SIZE)
+			DoubleAcc(true)
+			NielsFromAcc(Step, 0)
 			for U = 0, Span - 1 do
-				buffer.copy(Working, 0, Points, (BaseSlot + U) * POINT_SIZE, POINT_SIZE)
-				AddInPlace(Working, Step, 0, 104, 312, 208, 1, true)
-				buffer.copy(Points, (BaseSlot + U + Span) * POINT_SIZE, Working, 0, POINT_SIZE)
+				LoadAcc(Points, (BaseSlot + U) * POINT_SIZE)
+				AddAcc(Step, 0, 96, 288, 192, 1, NeedT)
+				StoreAcc(Points, (BaseSlot + U + Span) * POINT_SIZE, NeedT)
 			end
 		end
 
 		if Comb < 7 then
 			for Tooth = 0, 7 do
-				buffer.copy(Working, 0, Teeth, Tooth * POINT_SIZE, POINT_SIZE)
-				for _ = 1, 4 do
-					Edwards25519.DoubleInPlace(Working, true)
-				end
-				buffer.copy(Teeth, Tooth * POINT_SIZE, Working, 0, POINT_SIZE)
+				LoadAcc(Teeth, Tooth * POINT_SIZE)
+				DoubleAcc(false)
+				DoubleAcc(false)
+				DoubleAcc(false)
+				DoubleAcc(true)
+				StoreAcc(Teeth, Tooth * POINT_SIZE, true)
 			end
 		end
 	end
@@ -498,27 +650,31 @@ local function GetVerifyBaseTable(): buffer
 
 	local Points = buffer.create(128 * POINT_SIZE)
 	local Current = buffer.create(POINT_SIZE)
-	local Working = buffer.create(POINT_SIZE)
 	local Step = buffer.create(POINT_SIZE)
 
-	buffer.copy(Current, 0, BASEPOINT_G, 0, POINT_SIZE)
+	LoadAcc(BASEPOINT_G, 0)
+	StoreAcc(Current, 0, true)
 	for Half = 0, 1 do
 		local BaseIdx = Half * 64
-		buffer.copy(Working, 0, Current, 0, POINT_SIZE)
-		Edwards25519.DoubleInPlace(Working, true)
-		Edwards25519.NielsInto(Working, Step, 0)
+		LoadAcc(Current, 0)
+		DoubleAcc(true)
+		NielsFromAcc(Step, 0)
 
-		buffer.copy(Working, 0, Current, 0, POINT_SIZE)
-		buffer.copy(Points, BaseIdx * POINT_SIZE, Working, 0, POINT_SIZE)
+		LoadAcc(Current, 0)
+		StoreAcc(Points, BaseIdx * POINT_SIZE, true)
 		for Slot = 1, 63 do
-			AddInPlace(Working, Step, 0, 104, 312, 208, 1, true)
-			buffer.copy(Points, (BaseIdx + Slot) * POINT_SIZE, Working, 0, POINT_SIZE)
+			local NeedT = Slot < 63
+			AddAcc(Step, 0, 96, 288, 192, 1, NeedT)
+			StoreAcc(Points, (BaseIdx + Slot) * POINT_SIZE, false)
 		end
 
 		if Half == 0 then
-			for _ = 1, 128 do
-				Edwards25519.DoubleInPlace(Current, true)
+			LoadAcc(Current, 0)
+			for _ = 1, 127 do
+				DoubleAcc(false)
 			end
+			DoubleAcc(true)
+			StoreAcc(Current, 0, true)
 		end
 	end
 
@@ -529,9 +685,7 @@ local function GetVerifyBaseTable(): buffer
 end
 
 @native
-function Edwards25519.MulGBytes(Scalar32: buffer, OutPoint: buffer, Public: boolean): ()
-	local CombTable = GetBaseTable()
-
+local function MulGAccCore(Scalar32: buffer, CombTable: buffer, KeepT: boolean): ()
 	local W0 = buffer.readu32(Scalar32, 0)
 	local W1 = buffer.readu32(Scalar32, 4)
 	local W2 = buffer.readu32(Scalar32, 8)
@@ -542,14 +696,14 @@ function Edwards25519.MulGBytes(Scalar32: buffer, OutPoint: buffer, Public: bool
 	local W7 = buffer.readu32(Scalar32, 28)
 
 	local K = (1 - bit32.band(W0, 1)) * (1 - 2 * bit32.rshift(W7, 31))
-	local S = W0 + K * 0x5CF5D3ED; local C = math.floor(S * INV_2_32); W0 = S - C * TWO_POW_32
-	S = W1 + K * 0x5812631A + C; C = math.floor(S * INV_2_32); W1 = S - C * TWO_POW_32
-	S = W2 + K * 0xA2F79CD6 + C; C = math.floor(S * INV_2_32); W2 = S - C * TWO_POW_32
-	S = W3 + K * 0x14DEF9DE + C; C = math.floor(S * INV_2_32); W3 = S - C * TWO_POW_32
-	S = W4 + C; C = math.floor(S * INV_2_32); W4 = S - C * TWO_POW_32
-	S = W5 + C; C = math.floor(S * INV_2_32); W5 = S - C * TWO_POW_32
-	S = W6 + C; C = math.floor(S * INV_2_32); W6 = S - C * TWO_POW_32
-	W7 = W7 + K * 0x10000000 + C
+	local S = W0 + K * 0x5CF5D3ED; local Cry = math.floor(S * INV_2_32); W0 = S - Cry * TWO_POW_32
+	S = W1 + K * 0x5812631A + Cry; Cry = math.floor(S * INV_2_32); W1 = S - Cry * TWO_POW_32
+	S = W2 + K * 0xA2F79CD6 + Cry; Cry = math.floor(S * INV_2_32); W2 = S - Cry * TWO_POW_32
+	S = W3 + K * 0x14DEF9DE + Cry; Cry = math.floor(S * INV_2_32); W3 = S - Cry * TWO_POW_32
+	S = W4 + Cry; Cry = math.floor(S * INV_2_32); W4 = S - Cry * TWO_POW_32
+	S = W5 + Cry; Cry = math.floor(S * INV_2_32); W5 = S - Cry * TWO_POW_32
+	S = W6 + Cry; Cry = math.floor(S * INV_2_32); W6 = S - Cry * TWO_POW_32
+	W7 = W7 + K * 0x10000000 + Cry
 
 	local M0 = bit32.bor(bit32.rshift(W0, 1), bit32.lshift(W1, 31))
 	local M1 = bit32.bor(bit32.rshift(W1, 1), bit32.lshift(W2, 31))
@@ -560,47 +714,82 @@ function Edwards25519.MulGBytes(Scalar32: buffer, OutPoint: buffer, Public: bool
 	local M6 = bit32.bor(bit32.rshift(W6, 1), bit32.lshift(W7, 31))
 	local M7 = bit32.bor(bit32.rshift(W7, 1), 0x80000000)
 
-	buffer.copy(OutPoint, 0, IDENTITY_O, 0, POINT_SIZE)
+	SetAccIdentity()
 
 	for Round = 3, 0, -1 do
 		if Round < 3 then
-			Edwards25519.DoubleInPlace(OutPoint, true)
+			DoubleAcc(true)
 		end
 		for Comb = 0, 7 do
 			local Pos = Round + Comb * 4
 			local SignBit = bit32.band(bit32.rshift(M7, Pos), 1)
-			local Idx = bit32.bxor(
-				bit32.band(bit32.rshift(M0, Pos), 1)
-					+ bit32.lshift(bit32.band(bit32.rshift(M1, Pos), 1), 1)
-					+ bit32.lshift(bit32.band(bit32.rshift(M2, Pos), 1), 2)
-					+ bit32.lshift(bit32.band(bit32.rshift(M3, Pos), 1), 3)
-					+ bit32.lshift(bit32.band(bit32.rshift(M4, Pos), 1), 4)
-					+ bit32.lshift(bit32.band(bit32.rshift(M5, Pos), 1), 5)
-					+ bit32.lshift(bit32.band(bit32.rshift(M6, Pos), 1), 6),
-				(1 - SignBit) * 127
-			)
+			local Lo = bit32.bor(bit32.band(bit32.rshift(M0, Pos), 1), bit32.lshift(bit32.band(bit32.rshift(M1, Pos), 1), 1), bit32.lshift(bit32.band(bit32.rshift(M2, Pos), 1), 2), bit32.lshift(bit32.band(bit32.rshift(M3, Pos), 1), 3))
+			local Hi = bit32.bor(bit32.lshift(bit32.band(bit32.rshift(M4, Pos), 1), 4), bit32.lshift(bit32.band(bit32.rshift(M5, Pos), 1), 5), bit32.lshift(bit32.band(bit32.rshift(M6, Pos), 1), 6))
+			local Idx = bit32.bxor(bit32.bor(Lo, Hi), (1 - SignBit) * 127)
 			local Off = (Comb * COMB_TABLE_SIZE + Idx) * AFFINE_NIELS_SIZE
-			local Swap = (1 - SignBit) * 104
-			local NeedT = Round > 0 or Comb < 7 or Public
-			AddInPlace(OutPoint, CombTable, Off + Swap, Off + 104 - Swap, Off + 208, -1, 2 * SignBit - 1, NeedT)
+			local Swap = (1 - SignBit) * 96
+			local NeedT = Round > 0 or Comb < 7 or KeepT
+			AddAcc(CombTable, Off + Swap, Off + 96 - Swap, Off + 192, -1, 2 * SignBit - 1, NeedT)
 		end
 	end
 end
 
+function Edwards25519.MulGBytes(Scalar32: buffer, OutPoint: buffer, Public: boolean): ()
+	MulGAccCore(Scalar32, GetBaseTable(), Public)
+	StoreAcc(OutPoint, 0, Public)
+end
+
+@native
+local function MulGBytesEncodeCore(Scalar32: buffer, CombTable: buffer, Out32: buffer): ()
+	MulGAccCore(Scalar32, CombTable, false)
+	local A, B, C = TMP_A, TMP_B, TMP_C
+	FieldPrime.Invert(ACC_Z, C)
+	FieldMul(ACC_X, C, A)
+	FieldMul(ACC_Y, C, B)
+	FieldPrime.EncodeInto(B, Out32)
+	FieldPrime.Canonicalize(A, A)
+	local XSignBit = bit32.band(bit32.bor(buffer.readf64(A, 0), 0), 1)
+	buffer.writeu8(Out32, 31, bit32.bor(buffer.readu8(Out32, 31), bit32.lshift(XSignBit, 7)))
+end
+
+function Edwards25519.MulGBytesEncodeInto(Scalar32: buffer, Out32: buffer): ()
+	MulGBytesEncodeCore(Scalar32, GetBaseTable(), Out32)
+end
+
+@native
+local function MulGBytesMontgomeryCore(Scalar32: buffer, CombTable: buffer, Out32: buffer): ()
+	MulGAccCore(Scalar32, CombTable, false)
+	local Y, Z, Num, Den = ACC_Y, ACC_Z, TMP_A, TMP_B
+	for Off = 0, 88, 8 do
+		local Yv = buffer.readf64(Y, Off)
+		local Zv = buffer.readf64(Z, Off)
+		buffer.writef64(Num, Off, Zv + Yv)
+		buffer.writef64(Den, Off, Zv - Yv)
+	end
+	FieldPrime.Invert(Den, Den)
+	FieldMul(Num, Den, Num)
+	FieldPrime.EncodeInto(Num, Out32)
+end
+
+function Edwards25519.MulGBytesMontgomeryInto(Scalar32: buffer, Out32: buffer): ()
+	MulGBytesMontgomeryCore(Scalar32, GetBaseTable(), Out32)
+end
+
 function Edwards25519.WindowedNAFTable(BasePoint: buffer, WindowWidth: number, Storage: buffer?): buffer
-	local MaxOddMultiples = bit32.lshift(1, WindowWidth - 1)
-	local TableData = Storage or buffer.create(MaxOddMultiples * POINT_SIZE)
+	local OddCount = bit32.lshift(1, WindowWidth - 2)
+	local TableData = Storage or buffer.create(OddCount * POINT_SIZE)
+	local Step = NAF_STEP
 
-	buffer.copy(NAF_WORK, 0, BasePoint, 0, POINT_SIZE)
-	Edwards25519.DoubleInPlace(NAF_WORK, true)
-	Edwards25519.NielsInto(NAF_WORK, NAF_STEP, 0)
+	LoadAcc(BasePoint, 0)
+	DoubleAcc(true)
+	NielsFromAcc(Step, 0)
 
-	buffer.copy(NAF_WORK, 0, BasePoint, 0, POINT_SIZE)
-	Edwards25519.NielsInto(NAF_WORK, TableData, 0)
+	LoadAcc(BasePoint, 0)
+	NielsFromAcc(TableData, 0)
 
-	for OddMultiple = 3, MaxOddMultiples, 2 do
-		AddInPlace(NAF_WORK, NAF_STEP, 0, 104, 312, 208, 1, true)
-		Edwards25519.NielsInto(NAF_WORK, TableData, (OddMultiple - 1) * POINT_SIZE)
+	for Slot = 1, OddCount - 1 do
+		AddAcc(Step, 0, 96, 288, 192, 1, true)
+		NielsFromAcc(TableData, Slot * POINT_SIZE)
 	end
 
 	return TableData
@@ -609,16 +798,17 @@ end
 function Edwards25519.WindowedNAFAffineTable(BasePoint: buffer, WindowWidth: number, Storage: buffer?): buffer
 	local OddCount = bit32.lshift(1, WindowWidth - 2)
 	local Points = buffer.create(OddCount * POINT_SIZE)
+	local Step = NAF_STEP
 
-	buffer.copy(NAF_WORK, 0, BasePoint, 0, POINT_SIZE)
-	Edwards25519.DoubleInPlace(NAF_WORK, true)
-	Edwards25519.NielsInto(NAF_WORK, NAF_STEP, 0)
+	LoadAcc(BasePoint, 0)
+	DoubleAcc(true)
+	NielsFromAcc(Step, 0)
 
-	buffer.copy(NAF_WORK, 0, BasePoint, 0, POINT_SIZE)
-	buffer.copy(Points, 0, NAF_WORK, 0, POINT_SIZE)
+	LoadAcc(BasePoint, 0)
+	StoreAcc(Points, 0, true)
 	for Slot = 1, OddCount - 1 do
-		AddInPlace(NAF_WORK, NAF_STEP, 0, 104, 312, 208, 1, true)
-		buffer.copy(Points, Slot * POINT_SIZE, NAF_WORK, 0, POINT_SIZE)
+		AddAcc(Step, 0, 96, 288, 192, 1, true)
+		StoreAcc(Points, Slot * POINT_SIZE, true)
 	end
 
 	local TableData = Storage or buffer.create(OddCount * AFFINE_NIELS_SIZE)
@@ -628,7 +818,9 @@ end
 
 @native
 local function PackedNaf(Packed: buffer, Base: number, WindowWidth: number, BitCount: number, Digits: buffer): number
-	buffer.fill(Digits, 0, 0)
+	for Off = 0, 128, 8 do
+		buffer.writef64(Digits, Off, 0)
+	end
 	local Mask = bit32.lshift(1, WindowWidth) - 1
 	local WindowVal = bit32.lshift(1, WindowWidth)
 	local Carry = 0
@@ -657,7 +849,7 @@ local function PackedNaf(Packed: buffer, Base: number, WindowWidth: number, BitC
 end
 
 @native
-function Edwards25519.MulVerifyWithTables(
+local function MulVerifyCore(
 	TableR: buffer,
 	WidthR: number,
 	BaseR: number,
@@ -668,9 +860,8 @@ function Edwards25519.MulVerifyWithTables(
 	PackedRA: buffer,
 	NegateA: boolean,
 	PackedB: buffer,
-	OutPoint: buffer
+	BaseTable: buffer
 ): ()
-	local BaseTable = GetVerifyBaseTable()
 	local DigitsR = JOINT_DIGITS_P
 	local DigitsA = JOINT_DIGITS_Q
 	local DigitsB0 = JOINT_DIGITS_B0
@@ -682,8 +873,10 @@ function Edwards25519.MulVerifyWithTables(
 		PackedNaf(PackedB, 20, 8, 128, DigitsB1)
 	)
 	local SignA = if NegateA then -1 else 1
+	local StrideA = if AffineA then AFFINE_NIELS_SIZE else POINT_SIZE
+	local TOffA = if AffineA then 192 else 288
 
-	buffer.copy(OutPoint, 0, IDENTITY_O, 0, POINT_SIZE)
+	SetAccIdentity()
 
 	for Position = Top - 1, 0, -1 do
 		local DigitR = buffer.readi8(DigitsR, Position)
@@ -692,77 +885,118 @@ function Edwards25519.MulVerifyWithTables(
 		local DigitB1 = buffer.readi8(DigitsB1, Position)
 
 		if Position < Top - 1 then
-			Edwards25519.DoubleInPlace(OutPoint, DigitR ~= 0 or DigitA ~= 0 or DigitB0 ~= 0 or DigitB1 ~= 0)
+			DoubleAcc(DigitR ~= 0 or DigitA ~= 0 or DigitB0 ~= 0 or DigitB1 ~= 0)
 		end
 
 		if DigitR ~= 0 then
 			local NeedT = DigitA ~= 0 or DigitB0 ~= 0 or DigitB1 ~= 0
+			local Off: number
+			local Swap: number
+			local Sgn: number
 			if DigitR > 0 then
-				local Off = (DigitR - 1) * POINT_SIZE
-				AddInPlace(OutPoint, TableR, Off, Off + 104, Off + 312, Off + 208, 1, NeedT)
+				Off = bit32.rshift(DigitR, 1) * POINT_SIZE
+				Swap = 0
+				Sgn = 1
 			else
-				local Off = (-DigitR - 1) * POINT_SIZE
-				AddInPlace(OutPoint, TableR, Off + 104, Off, Off + 312, Off + 208, -1, NeedT)
+				Off = bit32.rshift(-DigitR, 1) * POINT_SIZE
+				Swap = 96
+				Sgn = -1
 			end
+			AddAcc(TableR, Off + Swap, Off + 96 - Swap, Off + 288, Off + 192, Sgn, NeedT)
 		end
 
 		if DigitA ~= 0 then
 			local NeedT = DigitB0 ~= 0 or DigitB1 ~= 0
-			if AffineA then
-				if DigitA > 0 then
-					local Off = bit32.rshift(DigitA, 1) * AFFINE_NIELS_SIZE
-					AddInPlace(OutPoint, TableA, Off, Off + 104, Off + 208, -1, 1, NeedT)
-				else
-					local Off = bit32.rshift(-DigitA, 1) * AFFINE_NIELS_SIZE
-					AddInPlace(OutPoint, TableA, Off + 104, Off, Off + 208, -1, -1, NeedT)
-				end
+			local Off: number
+			local Swap: number
+			local Sgn: number
+			if DigitA > 0 then
+				Off = bit32.rshift(DigitA, 1) * StrideA
+				Swap = 0
+				Sgn = 1
 			else
-				if DigitA > 0 then
-					local Off = (DigitA - 1) * POINT_SIZE
-					AddInPlace(OutPoint, TableA, Off, Off + 104, Off + 312, Off + 208, 1, NeedT)
-				else
-					local Off = (-DigitA - 1) * POINT_SIZE
-					AddInPlace(OutPoint, TableA, Off + 104, Off, Off + 312, Off + 208, -1, NeedT)
-				end
+				Off = bit32.rshift(-DigitA, 1) * StrideA
+				Swap = 96
+				Sgn = -1
 			end
+			AddAcc(TableA, Off + Swap, Off + 96 - Swap, Off + TOffA, if AffineA then -1 else Off + 192, Sgn, NeedT)
 		end
 
 		if DigitB0 ~= 0 then
 			local NeedT = DigitB1 ~= 0
+			local Off: number
+			local Swap: number
+			local Sgn: number
 			if DigitB0 > 0 then
-				local Off = bit32.rshift(DigitB0, 1) * AFFINE_NIELS_SIZE
-				AddInPlace(OutPoint, BaseTable, Off + 104, Off, Off + 208, -1, -1, NeedT)
+				Off = bit32.rshift(DigitB0, 1) * AFFINE_NIELS_SIZE
+				Swap = 96
+				Sgn = -1
 			else
-				local Off = bit32.rshift(-DigitB0, 1) * AFFINE_NIELS_SIZE
-				AddInPlace(OutPoint, BaseTable, Off, Off + 104, Off + 208, -1, 1, NeedT)
+				Off = bit32.rshift(-DigitB0, 1) * AFFINE_NIELS_SIZE
+				Swap = 0
+				Sgn = 1
 			end
+			AddAcc(BaseTable, Off + Swap, Off + 96 - Swap, Off + 192, -1, Sgn, NeedT)
 		end
 
 		if DigitB1 ~= 0 then
+			local Off: number
+			local Swap: number
+			local Sgn: number
 			if DigitB1 > 0 then
-				local Off = (64 + bit32.rshift(DigitB1, 1)) * AFFINE_NIELS_SIZE
-				AddInPlace(OutPoint, BaseTable, Off + 104, Off, Off + 208, -1, -1, false)
+				Off = (64 + bit32.rshift(DigitB1, 1)) * AFFINE_NIELS_SIZE
+				Swap = 96
+				Sgn = -1
 			else
-				local Off = (64 + bit32.rshift(-DigitB1, 1)) * AFFINE_NIELS_SIZE
-				AddInPlace(OutPoint, BaseTable, Off, Off + 104, Off + 208, -1, 1, false)
+				Off = (64 + bit32.rshift(-DigitB1, 1)) * AFFINE_NIELS_SIZE
+				Swap = 0
+				Sgn = 1
 			end
+			AddAcc(BaseTable, Off + Swap, Off + 96 - Swap, Off + 192, -1, Sgn, false)
 		end
 	end
+
+	DoubleAcc(false)
+	DoubleAcc(false)
+	DoubleAcc(false)
+end
+
+function Edwards25519.VerifyCheckWithTables(
+	TableR: buffer,
+	WidthR: number,
+	BaseR: number,
+	TableA: buffer,
+	WidthA: number,
+	BaseA: number,
+	AffineA: boolean,
+	PackedRA: buffer,
+	NegateA: boolean,
+	PackedB: buffer
+): boolean
+	MulVerifyCore(TableR, WidthR, BaseR, TableA, WidthA, BaseA, AffineA, PackedRA, NegateA, PackedB, GetVerifyBaseTable())
+	return FieldPrime.Eqz(ACC_X)
 end
 
 function Edwards25519.ClearCaches(): ()
-	buffer.fill(NAF_WORK, 0, 0)
+	buffer.fill(ACC_X, 0, 0)
+	buffer.fill(ACC_Y, 0, 0)
+	buffer.fill(ACC_Z, 0, 0)
+	buffer.fill(ACC_T, 0, 0)
+	buffer.fill(TMP_A, 0, 0)
+	buffer.fill(TMP_B, 0, 0)
+	buffer.fill(TMP_C, 0, 0)
+	buffer.fill(TMP_D, 0, 0)
+	buffer.fill(TMP_E, 0, 0)
+	buffer.fill(TMP_F, 0, 0)
+	buffer.fill(TMP_G, 0, 0)
+	buffer.fill(TMP_H, 0, 0)
 	buffer.fill(NAF_STEP, 0, 0)
 	buffer.fill(JOINT_DIGITS_P, 0, 0)
 	buffer.fill(JOINT_DIGITS_Q, 0, 0)
 	buffer.fill(JOINT_DIGITS_B0, 0, 0)
 	buffer.fill(JOINT_DIGITS_B1, 0, 0)
-	buffer.fill(SCRATCH_A, 0, 0)
-	buffer.fill(SCRATCH_B, 0, 0)
-	buffer.fill(SCRATCH_C, 0, 0)
-	buffer.fill(SCRATCH_D, 0, 0)
-	buffer.fill(SCRATCH_E, 0, 0)
 	buffer.fill(DECODE_WORK, 0, 0)
+	FieldPrime.ClearCaches()
 end
 
 return table.freeze(Edwards25519)

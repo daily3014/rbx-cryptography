@@ -20,19 +20,23 @@ local Edwards25519 = require("./Edwards25519")
 local CtIsAllZero = require("../../Utilities/Functions").CtIsAllZero
 
 local Caches = require("../../Caches")
-local COORD_SIZE = 104
-local POINT_SIZE = 416
+local COORD_SIZE = 96
 local X25519_SECRET_KEY_SIZE = 32
 local X25519_PUBLIC_KEY_SIZE = 32
 
 local CLAMPED_KEY: buffer = buffer.create(32)
-local WORK_POINT: buffer = buffer.create(POINT_SIZE)
 local WORK_X: buffer = buffer.create(COORD_SIZE)
 local WORK_Z: buffer = buffer.create(COORD_SIZE)
 local WORK_NUM: buffer = buffer.create(COORD_SIZE)
-local WORK_DEN: buffer = buffer.create(COORD_SIZE)
 
 local X25519 = {}
+
+@native
+local function ClampKey(SecretKey: buffer, Out: buffer): ()
+	buffer.copy(Out, 0, SecretKey, 0, 32)
+	buffer.writeu8(Out, 0, bit32.band(buffer.readu8(Out, 0), 0xF8))
+	buffer.writeu8(Out, 31, bit32.bor(bit32.band(buffer.readu8(Out, 31), 0x7F), 0x40))
+end
 
 function X25519.PublicKey(SecretKey: buffer): buffer
 	if SecretKey == nil then
@@ -48,21 +52,10 @@ function X25519.PublicKey(SecretKey: buffer): buffer
 		error(`SecretKey must be exactly {X25519_SECRET_KEY_SIZE} bytes long, got {SecretKeyLength} bytes`, 2)
 	end
 
-	buffer.copy(CLAMPED_KEY, 0, SecretKey, 0, 32)
-	buffer.writeu8(CLAMPED_KEY, 0, bit32.band(buffer.readu8(CLAMPED_KEY, 0), 0xF8))
-	buffer.writeu8(CLAMPED_KEY, 31, bit32.bor(bit32.band(buffer.readu8(CLAMPED_KEY, 31), 0x7F), 0x40))
-
-	Edwards25519.MulGBytes(CLAMPED_KEY, WORK_POINT, false)
-	buffer.copy(WORK_X, 0, WORK_POINT, COORD_SIZE, COORD_SIZE)
-	buffer.copy(WORK_Z, 0, WORK_POINT, 2 * COORD_SIZE, COORD_SIZE)
-
-	FieldPrime.Add(WORK_Z, WORK_X, WORK_NUM)
-	FieldPrime.Sub(WORK_Z, WORK_X, WORK_DEN)
-	FieldPrime.Invert(WORK_DEN, WORK_DEN)
-	FieldPrime.Mul(WORK_NUM, WORK_DEN, WORK_NUM)
+	ClampKey(SecretKey, CLAMPED_KEY)
 
 	local Out = buffer.create(32)
-	FieldPrime.EncodeInto(WORK_NUM, Out)
+	Edwards25519.MulGBytesMontgomeryInto(CLAMPED_KEY, Out)
 	return Out
 end
 
@@ -87,10 +80,6 @@ function X25519.Exchange(SecretKey: buffer, TheirPublicKey: buffer): buffer?
 	FieldPrime.DecodeInto(TheirPublicKey, WORK_NUM)
 	Curve25519.LadderUnitZ(WORK_NUM, SecretKey, WORK_X, WORK_Z)
 
-	if FieldPrime.Eqz(WORK_Z) then
-		return nil
-	end
-
 	FieldPrime.Invert(WORK_Z, WORK_Z)
 	FieldPrime.Mul(WORK_X, WORK_Z, WORK_X)
 
@@ -105,11 +94,9 @@ end
 
 function X25519.ClearCaches(): ()
 	buffer.fill(CLAMPED_KEY, 0, 0)
-	buffer.fill(WORK_POINT, 0, 0)
 	buffer.fill(WORK_X, 0, 0)
 	buffer.fill(WORK_Z, 0, 0)
 	buffer.fill(WORK_NUM, 0, 0)
-	buffer.fill(WORK_DEN, 0, 0)
 	Curve25519.ClearCaches()
 	Edwards25519.ClearCaches()
 	FieldPrime.ClearCaches()
