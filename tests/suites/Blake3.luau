@@ -41,6 +41,20 @@ type Blake3Data = {
 
 local BLAKE3_VECTORS = require("../tadashi/blake3_test") :: any
 
+local function VectorDigest(Test: Blake3Test): string
+	local Msg = if Test.msgPattern
+		then Testing.ExpandPattern(Test.msgPattern.pattern, Test.msgPattern.length)
+		else FromHex(Test.msg :: string)
+
+	if Test.context and #Test.context > 0 then
+		local Fn = Blake3.DeriveKey(FromHex(Test.context))
+		return buffer.tostring(Fn(Msg, Test.outputLen, true))
+	elseif Test.key and #Test.key > 0 then
+		return buffer.tostring(Blake3.DigestKeyed(Msg, FromHex(Test.key), Test.outputLen, true))
+	end
+	return buffer.tostring(Blake3.Digest(Msg, Test.outputLen, true))
+end
+
 Testing.Describe("BLAKE3 Tadashi Tests", function()
 	local Data: Blake3Data = BLAKE3_VECTORS
 
@@ -54,24 +68,25 @@ Testing.Describe("BLAKE3 Tadashi Tests", function()
 				end
 
 				Testing.Test(TestName, function()
-					local Msg = if Test.msgPattern
-						then Testing.ExpandPattern(Test.msgPattern.pattern, Test.msgPattern.length)
-						else FromHex(Test.msg :: string)
-					local Digest: buffer
-
-					if Test.context and #Test.context > 0 then
-						local Fn = Blake3.DeriveKey(FromHex(Test.context))
-						Digest = Fn(Msg, Test.outputLen, true)
-					elseif Test.key and #Test.key > 0 then
-						Digest = Blake3.DigestKeyed(Msg, FromHex(Test.key), Test.outputLen, true)
-					else
-						Digest = Blake3.Digest(Msg, Test.outputLen, true)
-					end
-
-					Testing.Expect(buffer.tostring(Digest)).ToBe(Test.digest)
+					Testing.Expect(VectorDigest(Test)).ToBe(Test.digest)
 				end)
 			end
 		end)
+	end
+end)
+
+Testing.Describe("BLAKE3 after a call that fills the block scratch", function()
+	local Data: Blake3Data = BLAKE3_VECTORS
+	local Filler = buffer.create(63)
+	buffer.fill(Filler, 0, 0xFF)
+
+	for GroupIndex, Group in ipairs(Data.testGroups) do
+		for _, Test in ipairs(Group.tests) do
+			Testing.Test(`Group_{GroupIndex}_Test_{Test.tcId}`, function()
+				Blake3.Digest(Filler)
+				Testing.Expect(VectorDigest(Test)).ToBe(Test.digest)
+			end)
+		end
 	end
 end)
 

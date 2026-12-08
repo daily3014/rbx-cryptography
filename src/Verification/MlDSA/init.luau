@@ -3,6 +3,7 @@
 
 	Post quantum digital signature scheme based on lattice cryptography.
 	Has three security levels: ML-DSA-44, ML-DSA-65, ML-DSA-87.
+	Signing exits early per polynomial on rejection and is not constant-time.
 
 	Example usage:
 		local PubKey, SecKey = MLDSA.ML_DSA_44.GenerateKeys()
@@ -41,10 +42,11 @@ type VerifyKey = {
 }
 
 type Scratch = {
+	MaxK: number,
+	MaxL: number,
 	Y: buffer,
 	YHat: buffer,
 	W: buffer,
-	Z: buffer,
 	R: buffer,
 	Product: buffer,
 	C: buffer,
@@ -59,6 +61,7 @@ local Q_BIT_WIDTH = 23
 local N = 256
 local Q = 8380417
 local POLY_SIZE = N * 4
+local POLY_F64_SIZE = N * 8
 
 local SEED_HASH_INPUT: buffer = buffer.create(34)
 local SEED_HASH: buffer = buffer.create(128)
@@ -69,7 +72,7 @@ local MU_OUT: buffer = buffer.create(64)
 local MU_INPUT: buffer? = nil
 local SIGN_KEY: SignKey? = nil
 local VERIFY_KEY: VerifyKey? = nil
-local SCRATCH: { [number]: Scratch } = {}
+local SCRATCH: Scratch? = nil
 
 local function BitWidth(Value: number): number
 	return 32 - bit32.countlz(Value)
@@ -94,9 +97,13 @@ local function BuffersEqual(A: buffer, B: buffer): boolean
 		return false
 	end
 
-	local WordBytes = Length - Length % 8
-	for Offset = 0, WordBytes - 8, 8 do
-		if buffer.readu32(A, Offset) ~= buffer.readu32(B, Offset) or buffer.readu32(A, Offset + 4) ~= buffer.readu32(B, Offset + 4) then
+	local WordBytes = Length - Length % 16
+	for Offset = 0, WordBytes - 16, 16 do
+		local D0 = bit32.bxor(buffer.readu32(A, Offset), buffer.readu32(B, Offset))
+		local D1 = bit32.bxor(buffer.readu32(A, Offset + 4), buffer.readu32(B, Offset + 4))
+		local D2 = bit32.bxor(buffer.readu32(A, Offset + 8), buffer.readu32(B, Offset + 8))
+		local D3 = bit32.bxor(buffer.readu32(A, Offset + 12), buffer.readu32(B, Offset + 12))
+		if bit32.bor(bit32.bor(D0, D1), bit32.bor(D2, D3)) ~= 0 then
 			return false
 		end
 	end
@@ -121,31 +128,70 @@ local function EnsureMuInput(Needed: number): buffer
 	return NewBuf
 end
 
+local function ZeroSignKey(Key: SignKey): ()
+	buffer.fill(Key.SecretKey, 0, 0)
+	buffer.fill(Key.S1, 0, 0)
+	buffer.fill(Key.S2, 0, 0)
+	buffer.fill(Key.T0, 0, 0)
+end
+
+local function ZeroScratch(Work: Scratch): ()
+	buffer.fill(Work.Y, 0, 0)
+	buffer.fill(Work.YHat, 0, 0)
+	buffer.fill(Work.W, 0, 0)
+	buffer.fill(Work.R, 0, 0)
+	buffer.fill(Work.Product, 0, 0)
+	buffer.fill(Work.C, 0, 0)
+	buffer.fill(Work.Hints, 0, 0)
+	buffer.fill(Work.CTilda, 0, 0)
+	buffer.fill(Work.ChallengeInput, 0, 0)
+end
+
 local function ScratchFor(K: number, L: number, W1Bw: number, CTildaSize: number): Scratch
-	local Existing = SCRATCH[K]
-	if Existing then
+	local Existing = SCRATCH
+	local ChallengeLen = 64 + K * W1Bw * 32
+	if
+		Existing
+		and Existing.MaxK >= K
+		and Existing.MaxL >= L
+		and buffer.len(Existing.CTilda) >= CTildaSize
+		and buffer.len(Existing.ChallengeInput) >= ChallengeLen
+	then
 		return Existing
+	end
+	if Existing then
+		ZeroScratch(Existing)
 	end
 
 	local VectorL = L * POLY_SIZE
 	local VectorK = K * POLY_SIZE
+	local VectorLF64 = L * POLY_F64_SIZE
+	local VectorKF64 = K * POLY_F64_SIZE
 	local Created: Scratch = {
-		Y = buffer.create(VectorL),
-		YHat = buffer.create(VectorL),
-		W = buffer.create(VectorK),
-		Z = buffer.create(VectorL),
+		MaxK = K,
+		MaxL = L,
+		Y = buffer.create(VectorL + 32),
+		YHat = buffer.create(VectorLF64),
+		W = buffer.create(VectorKF64),
 		R = buffer.create(VectorK),
-		Product = buffer.create(VectorK),
-		C = buffer.create(POLY_SIZE),
-		Hints = buffer.create(VectorK),
+		Product = buffer.create(VectorK + 32),
+		C = buffer.create(POLY_F64_SIZE),
+		Hints = buffer.create(K * N),
 		CTilda = buffer.create(CTildaSize),
-		ChallengeInput = buffer.create(64 + K * W1Bw * 32),
+		ChallengeInput = buffer.create(ChallengeLen),
 	}
-	SCRATCH[K] = Created
+	SCRATCH = Created
 	return Created
 end
 
-local function HashMessageInto(Tr: buffer, TrOffset: number, Ctx: buffer, Msg: buffer, Output: buffer, OutputOffset: number): ()
+local function HashMessageInto(
+	Tr: buffer,
+	TrOffset: number,
+	Ctx: buffer,
+	Msg: buffer,
+	Output: buffer,
+	OutputOffset: number
+): ()
 	local ContextLength: number = buffer.len(Ctx)
 	local MsgLength: number = buffer.len(Msg)
 	local TotalLength = 66 + ContextLength + MsgLength
@@ -181,11 +227,14 @@ local function SignKeySetup(SecKey: buffer, K: number, L: number, D: number, Eta
 	if Cached and buffer.len(Cached.SecretKey) == SecLen then
 		Key = Cached
 	else
+		if Cached then
+			ZeroSignKey(Cached)
+		end
 		Key = {
 			SecretKey = buffer.create(SecLen),
-			S1 = buffer.create(L * POLY_SIZE),
-			S2 = buffer.create(K * POLY_SIZE),
-			T0 = buffer.create(K * POLY_SIZE),
+			S1 = buffer.create(L * POLY_F64_SIZE),
+			S2 = buffer.create(K * POLY_F64_SIZE),
+			T0 = buffer.create(K * POLY_F64_SIZE),
 		}
 		SIGN_KEY = Key
 	end
@@ -217,7 +266,7 @@ local function VerifyKeySetup(PubKey: buffer, K: number): (buffer, buffer)
 		Tr = Cached.Tr
 	else
 		PublicKey = buffer.create(PubLen)
-		T1 = buffer.create(K * POLY_SIZE)
+		T1 = buffer.create(K * POLY_F64_SIZE)
 		Tr = buffer.create(64)
 		VERIFY_KEY = {
 			PublicKey = PublicKey,
@@ -247,7 +296,6 @@ local function Keygen(
 	PubKeyByteLen: number,
 	SecKeyByteLen: number
 ): ()
-
 	local EtaBw = BitWidth(2 * Eta)
 	local S1Offset = 128
 	local S2Offset = S1Offset + L * EtaBw * 32
@@ -262,16 +310,14 @@ local function Keygen(
 	local Work = ScratchFor(K, L, W1Bw, CTildaSize)
 	local S1 = Work.Y
 	local S1Hat = Work.YHat
-	local S2 = Work.W
-	local T = Work.R
-	local T1 = Work.Product
-	local T0 = Work.Hints
+	local S2 = Work.Product
+	local T = Work.W
+	local T1 = Work.R
+	local T0 = T
 
-	Sampling.ExpandS(SEED_HASH, 32, S1, Eta, L, 0)
-	Sampling.ExpandS(SEED_HASH, 32, S2, Eta, K, L)
+	Sampling.ExpandSPair(SEED_HASH, 32, S1, S2, Eta, L, K)
 
-	buffer.copy(S1Hat, 0, S1, 0, L * POLY_SIZE)
-	PolyVec.ForwardNTT(S1Hat, L)
+	PolyVec.ForwardNTTInto(S1, S1Hat, L)
 	PolyVec.MatrixMultiply(A, S1Hat, T, L)
 	PolyVec.InverseNTT(T, K)
 	PolyVec.Power2RoundSum(T, S2, T1, T0, K)
@@ -326,27 +372,27 @@ local function SignMuCore(
 	local Y = Work.Y
 	local YHat = Work.YHat
 	local W = Work.W
-	local Z = Work.Z
+	local Z = YHat
 	local R = Work.R
 	local Product = Work.Product
 	local C = Work.C
 	local Hints = Work.Hints
 	local CTilda = Work.CTilda
 	local ChallengeInput = Work.ChallengeInput
-	local ChallengeLen: number = buffer.len(ChallengeInput)
+	local ChallengeLen = 64 + K * W1Bw * 32
 	buffer.copy(ChallengeInput, 0, Mu, 0, 64)
 
 	local HasSigned = false
 	local Kappa = 0
+	Sampling.PrepareMaskSeed(RHO_PRIME)
 
 	while not HasSigned do
 		if Kappa + L > 65536 then
 			return false
 		end
 
-		Sampling.ExpandMask(RHO_PRIME, Kappa, Y, Gamma1, L)
-		buffer.copy(YHat, 0, Y, 0, L * POLY_SIZE)
-		PolyVec.ForwardNTT(YHat, L)
+		Sampling.ExpandMaskPrepared(Kappa, Y, Gamma1, L)
+		PolyVec.ForwardNTTInto(Y, YHat, L)
 		PolyVec.MatrixMultiply(A, YHat, W, L)
 		PolyVec.InverseNTT(W, K)
 
@@ -354,14 +400,12 @@ local function SignMuCore(
 		SHA3.SHAKE256_Into(ChallengeInput, 0, ChallengeLen, CTilda, 0, CTildaSize)
 
 		Sampling.SampleInBall(CTilda, 0, CTildaSize, C, Tau)
-		NTT.ForwardNTTWithOffset(C, 0)
+		NTT.ForwardNTTVec(C, C, 1)
 
-		PolyVec.InverseNTTProduct(C, S2, R, K)
-		local Rejected = PolyVec.SubtractLowBitsExceeds(W, R, K, Gamma2, Gamma2 - Beta)
+		local Rejected = PolyVec.InverseNTTProductSubtractLowBitsExceeds(C, S2, W, R, K, Gamma2, Gamma2 - Beta)
 
 		if not Rejected then
-			PolyVec.InverseNTTProduct(C, S1, Z, L)
-			Rejected = PolyVec.AddExceeds(Y, Z, Z, L, Gamma1 - Beta)
+			Rejected = PolyVec.InverseNTTProductAddExceeds(C, S1, Y, Z, L, Gamma1 - Beta)
 		end
 
 		if not Rejected then
@@ -417,14 +461,13 @@ local function VerifyCore(
 	local HintOffset = ZOffset + 32 * L * Gamma1Bw
 
 	local Work = ScratchFor(K, L, W1Bw, CTildaSize)
-	local Hints = Work.Hints
-	if BitPack.DecodeHintBits(Sig, HintOffset, Hints, K, Omega) then
+	if BitPack.ValidateHintBits(Sig, HintOffset, K, Omega) then
 		return false
 	end
 
-	local Z = Work.Z
+	local Z = Work.YHat
 	BitPack.DecodeCentered(Sig, ZOffset, L * N, Gamma1, Gamma1Bw, Z, 0)
-	if PolyVec.InfinityNorm(Z, L) >= Gamma1 - Beta then
+	if PolyVec.InfinityNormExceeds(Z, L, Gamma1 - Beta) then
 		return false
 	end
 
@@ -436,16 +479,17 @@ local function VerifyCore(
 
 	local C = Work.C
 	Sampling.SampleInBall(Sig, 0, CTildaSize, C, Tau)
-	NTT.ForwardNTTWithOffset(C, 0)
+	NTT.ForwardNTTVec(C, C, 1)
 
 	local W = Work.W
 	PolyVec.ForwardNTT(Z, L)
 	PolyVec.MatrixMultiplySubtract(A, Z, C, T1, W, L)
 	PolyVec.InverseNTT(W, K)
 
-	PolyVec.UseHintEncode(Hints, W, K, Gamma2, ChallengeInput, 64)
+	PolyVec.HighBitsEncode(W, K, Gamma2, ChallengeInput, 64)
+	PolyVec.ApplyHintsEncode(Sig, HintOffset, W, K, Gamma2, Omega, ChallengeInput, 64)
 	local CTilda = Work.CTilda
-	SHA3.SHAKE256_Into(ChallengeInput, 0, buffer.len(ChallengeInput), CTilda, 0, CTildaSize)
+	SHA3.SHAKE256_Into(ChallengeInput, 0, 64 + K * W1Bw * 32, CTilda, 0, CTildaSize)
 
 	return CtCompareMask(Sig, CTilda, CTildaSize) ~= 0
 end
@@ -518,7 +562,26 @@ local function MakeScheme(
 			if buffer.len(Signature) ~= SigByteLen then error(`Signature must be exactly {SigByteLen} bytes long, got {buffer.len(Signature)} bytes`, 2) end
 
 			HashMessageInto(SecretKey, 64, Context, Message, MU_OUT, 0)
-			return SignMuCore(MU_OUT, Rnd, SecretKey, Signature, K, L, D, Eta, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw, SecKeyByteLen, SigByteLen)
+			return SignMuCore(
+				MU_OUT,
+				Rnd,
+				SecretKey,
+				Signature,
+				K,
+				L,
+				D,
+				Eta,
+				Gamma1,
+				Gamma2,
+				Tau,
+				Beta,
+				Omega,
+				W1Bw,
+				CTildaSize,
+				Gamma1Bw,
+				SecKeyByteLen,
+				SigByteLen
+			)
 		end,
 
 		SignInternal = function(MPrime: buffer, Rnd: buffer, SecretKey: buffer, Signature: buffer): boolean
@@ -536,7 +599,26 @@ local function MakeScheme(
 			buffer.copy(MuInput, 0, SecretKey, 64, 64)
 			buffer.copy(MuInput, 64, MPrime, 0, MPrimeLength)
 			SHA3.SHAKE256_Into(MuInput, 0, TotalLength, MU_OUT, 0, 64)
-			return SignMuCore(MU_OUT, Rnd, SecretKey, Signature, K, L, D, Eta, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw, SecKeyByteLen, SigByteLen)
+			return SignMuCore(
+				MU_OUT,
+				Rnd,
+				SecretKey,
+				Signature,
+				K,
+				L,
+				D,
+				Eta,
+				Gamma1,
+				Gamma2,
+				Tau,
+				Beta,
+				Omega,
+				W1Bw,
+				CTildaSize,
+				Gamma1Bw,
+				SecKeyByteLen,
+				SigByteLen
+			)
 		end,
 
 		SignMu = function(Mu: buffer, Rnd: buffer, SecretKey: buffer, Signature: buffer): boolean
@@ -549,11 +631,47 @@ local function MakeScheme(
 			if buffer.len(SecretKey) ~= SecKeyByteLen then error(`SecretKey must be exactly {SecKeyByteLen} bytes long, got {buffer.len(SecretKey)} bytes`, 2) end
 			if buffer.len(Signature) ~= SigByteLen then error(`Signature must be exactly {SigByteLen} bytes long, got {buffer.len(Signature)} bytes`, 2) end
 
-			return SignMuCore(Mu, Rnd, SecretKey, Signature, K, L, D, Eta, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw, SecKeyByteLen, SigByteLen)
+			return SignMuCore(
+				Mu,
+				Rnd,
+				SecretKey,
+				Signature,
+				K,
+				L,
+				D,
+				Eta,
+				Gamma1,
+				Gamma2,
+				Tau,
+				Beta,
+				Omega,
+				W1Bw,
+				CTildaSize,
+				Gamma1Bw,
+				SecKeyByteLen,
+				SigByteLen
+			)
 		end,
 
 		Verify = function(Message: buffer, PublicKey: buffer, Context: buffer, Signature: buffer): boolean
-			return VerifyCore(Message, PublicKey, Context, Signature, K, L, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw, PubKeyByteLen, SigByteLen)
+			return VerifyCore(
+				Message,
+				PublicKey,
+				Context,
+				Signature,
+				K,
+				L,
+				Gamma1,
+				Gamma2,
+				Tau,
+				Beta,
+				Omega,
+				W1Bw,
+				CTildaSize,
+				Gamma1Bw,
+				PubKeyByteLen,
+				SigByteLen
+			)
 		end,
 
 		GenerateKeys = function(): (buffer, buffer)
@@ -571,10 +689,7 @@ end
 local function ClearCaches(): ()
 	local Cached = SIGN_KEY
 	if Cached then
-		buffer.fill(Cached.SecretKey, 0, 0)
-		buffer.fill(Cached.S1, 0, 0)
-		buffer.fill(Cached.S2, 0, 0)
-		buffer.fill(Cached.T0, 0, 0)
+		ZeroSignKey(Cached)
 		SIGN_KEY = nil
 	end
 
@@ -591,19 +706,13 @@ local function ClearCaches(): ()
 		MU_INPUT = nil
 	end
 
-	for _, Work in SCRATCH do
-		buffer.fill(Work.Y, 0, 0)
-		buffer.fill(Work.YHat, 0, 0)
-		buffer.fill(Work.W, 0, 0)
-		buffer.fill(Work.Z, 0, 0)
-		buffer.fill(Work.R, 0, 0)
-		buffer.fill(Work.Product, 0, 0)
-		buffer.fill(Work.C, 0, 0)
-		buffer.fill(Work.Hints, 0, 0)
-		buffer.fill(Work.CTilda, 0, 0)
-		buffer.fill(Work.ChallengeInput, 0, 0)
+	local Work = SCRATCH
+	if Work then
+		ZeroScratch(Work)
+		SCRATCH = nil
 	end
 
+	NTT.ClearCaches()
 	Sampling.ClearCaches()
 	SHA3.ClearCaches()
 end

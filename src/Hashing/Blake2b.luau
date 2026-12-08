@@ -42,6 +42,7 @@ local Core = Lazy.Private(Blake2b, {
 	end,
 })
 
+@native
 function Blake2b.Digest(Message: buffer, OutputLength: number?, Key: buffer?, AsHex: boolean?): buffer
 	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
 	if OutputLength ~= nil and (type(OutputLength) ~= "number" or OutputLength ~= math.floor(OutputLength) or OutputLength < BLAKE2B_MIN_OUTPUT_BYTES or OutputLength > BLAKE2B_MAX_OUTPUT_BYTES) then error(`OutputLength must be a whole number from {BLAKE2B_MIN_OUTPUT_BYTES} to {BLAKE2B_MAX_OUTPUT_BYTES}, got {OutputLength}`, 2) end

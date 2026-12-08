@@ -78,10 +78,11 @@ local function CompressBlocks(
 		buffer.writef64(Blk, 40, buffer.readf64(Message, Offset + 40))
 		buffer.writef64(Blk, 48, buffer.readf64(Message, Offset + 48))
 		buffer.writef64(Blk, 56, buffer.readf64(Message, Offset + 56))
-		local V00, V01, V02, V03 = buffer.readu32(Out, 0), buffer.readu32(Out, 4), buffer.readu32(Out, 8), buffer.readu32(Out, 12)
-		local V04, V05, V06, V07 = buffer.readu32(Out, 16), buffer.readu32(Out, 20), buffer.readu32(Out, 24), buffer.readu32(Out, 28)
+		buffer.writeu8(Blk, BarrierOffset, 0) -- checks the offset before any state is live
 		local V08, V09, V10, V11 = 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a
 		local V12, V13, V14, V15 = bit32.bor(CounterLow, 0), bit32.bor(CounterHigh, 0), bit32.bor(BlockLength, 0), BlockFlags
+		local V00, V01, V02, V03 = buffer.readu32(Out, 0), buffer.readu32(Out, 4), buffer.readu32(Out, 8), buffer.readu32(Out, 12)
+		local V04, V05, V06, V07 = buffer.readu32(Out, 16), buffer.readu32(Out, 20), buffer.readu32(Out, 24), buffer.readu32(Out, 28)
 		V00 = bit32.bor(bit32.bor(V00 + V04, 0) + buffer.readu32(Blk, 0), 0); V12 = bit32.lrotate(bit32.bxor(V12, V00), 16); V08 = bit32.bor(V08 + V12, 0); V04 = bit32.lrotate(bit32.bxor(V04, V08), 20); V00 = bit32.bor(bit32.bor(V00 + V04, 0) + buffer.readu32(Blk, 4), 0); V12 = bit32.lrotate(bit32.bxor(V12, V00), 24); V08 = bit32.bor(V08 + V12, 0); V04 = bit32.lrotate(bit32.bxor(V04, V08), 25)
 		V01 = bit32.bor(bit32.bor(V01 + V05, 0) + buffer.readu32(Blk, 8), 0); V13 = bit32.lrotate(bit32.bxor(V13, V01), 16); V09 = bit32.bor(V09 + V13, 0); V05 = bit32.lrotate(bit32.bxor(V05, V09), 20); V01 = bit32.bor(bit32.bor(V01 + V05, 0) + buffer.readu32(Blk, 12), 0); V13 = bit32.lrotate(bit32.bxor(V13, V01), 24); V09 = bit32.bor(V09 + V13, 0); V05 = bit32.lrotate(bit32.bxor(V05, V09), 25)
 		V02 = bit32.bor(bit32.bor(V02 + V06, 0) + buffer.readu32(Blk, 16), 0); V14 = bit32.lrotate(bit32.bxor(V14, V02), 16); V10 = bit32.bor(V10 + V14, 0); V06 = bit32.lrotate(bit32.bxor(V06, V10), 20); V02 = bit32.bor(bit32.bor(V02 + V06, 0) + buffer.readu32(Blk, 20), 0); V14 = bit32.lrotate(bit32.bxor(V14, V02), 24); V10 = bit32.bor(V10 + V14, 0); V06 = bit32.lrotate(bit32.bxor(V06, V10), 25)
@@ -190,14 +191,16 @@ local function CompressLanes(
 		buffer.writef64(Pair, 40, buffer.readf64(Message, Offset + 40)); buffer.writef64(Pair, 104, buffer.readf64(Message, Offset + 1064))
 		buffer.writef64(Pair, 48, buffer.readf64(Message, Offset + 48)); buffer.writef64(Pair, 112, buffer.readf64(Message, Offset + 1072))
 		buffer.writef64(Pair, 56, buffer.readf64(Message, Offset + 56)); buffer.writef64(Pair, 120, buffer.readf64(Message, Offset + 1080))
-		local V00A, V01A, V02A, V03A = buffer.readu32(OutA, 0), buffer.readu32(OutA, 4), buffer.readu32(OutA, 8), buffer.readu32(OutA, 12)
-		local V04A, V05A, V06A, V07A = buffer.readu32(OutA, 16), buffer.readu32(OutA, 20), buffer.readu32(OutA, 24), buffer.readu32(OutA, 28)
-		local V00B, V01B, V02B, V03B = buffer.readu32(OutB, 0), buffer.readu32(OutB, 4), buffer.readu32(OutB, 8), buffer.readu32(OutB, 12)
-		local V04B, V05B, V06B, V07B = buffer.readu32(OutB, 16), buffer.readu32(OutB, 20), buffer.readu32(OutB, 24), buffer.readu32(OutB, 28)
+		buffer.writeu8(Pair, BarrierOffset, 0) -- checks the offset before any state is live
 		local V08A, V09A, V10A, V11A = 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a
 		local V12A, V13A, V14A, V15A = bit32.bor(CounterLowA, 0), bit32.bor(CounterHighA, 0), BLOCK_SIZE, BlockFlags
 		local V08B, V09B, V10B, V11B = 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a
 		local V12B, V13B, V14B, V15B = bit32.bor(CounterLowB, 0), bit32.bor(CounterHighB, 0), BLOCK_SIZE, BlockFlags
+		local _ = buffer.readu32(OutB, 28) -- places OutB's bounds check before lane A is live
+		local V00A, V01A, V02A, V03A = buffer.readu32(OutA, 0), buffer.readu32(OutA, 4), buffer.readu32(OutA, 8), buffer.readu32(OutA, 12)
+		local V04A, V05A, V06A, V07A = buffer.readu32(OutA, 16), buffer.readu32(OutA, 20), buffer.readu32(OutA, 24), buffer.readu32(OutA, 28)
+		local V00B, V01B, V02B, V03B = buffer.readu32(OutB, 0), buffer.readu32(OutB, 4), buffer.readu32(OutB, 8), buffer.readu32(OutB, 12)
+		local V04B, V05B, V06B, V07B = buffer.readu32(OutB, 16), buffer.readu32(OutB, 20), buffer.readu32(OutB, 24), buffer.readu32(OutB, 28)
 		do
 			V00A = bit32.bor(bit32.bor(V00A + V04A, 0) + buffer.readu32(Pair, 0), 0); V12A = bit32.lrotate(bit32.bxor(V12A, V00A), 16); V08A = bit32.bor(V08A + V12A, 0); V04A = bit32.lrotate(bit32.bxor(V04A, V08A), 20); V00A = bit32.bor(bit32.bor(V00A + V04A, 0) + buffer.readu32(Pair, 4), 0); V12A = bit32.lrotate(bit32.bxor(V12A, V00A), 24); V08A = bit32.bor(V08A + V12A, 0); V04A = bit32.lrotate(bit32.bxor(V04A, V08A), 25)
 			V00B = bit32.bor(bit32.bor(V00B + V04B, 0) + buffer.readu32(Pair, 64), 0); V12B = bit32.lrotate(bit32.bxor(V12B, V00B), 16); V08B = bit32.bor(V08B + V12B, 0); V04B = bit32.lrotate(bit32.bxor(V04B, V08B), 20); V00B = bit32.bor(bit32.bor(V00B + V04B, 0) + buffer.readu32(Pair, 68), 0); V12B = bit32.lrotate(bit32.bxor(V12B, V00B), 24); V08B = bit32.bor(V08B + V12B, 0); V04B = bit32.lrotate(bit32.bxor(V04B, V08B), 25)
@@ -363,10 +366,11 @@ local function OutputBlocks(
 	for Counter = StartCounter, EndCounter do
 		local CounterLow = Counter % 0x100000000
 		local CounterHigh = (Counter - CounterLow) * (2 ^ -32)
-		local V00, V01, V02, V03 = buffer.readu32(Cv, 0), buffer.readu32(Cv, 4), buffer.readu32(Cv, 8), buffer.readu32(Cv, 12)
-		local V04, V05, V06, V07 = buffer.readu32(Cv, 16), buffer.readu32(Cv, 20), buffer.readu32(Cv, 24), buffer.readu32(Cv, 28)
+		buffer.writeu8(Blk, BarrierOffset, 0) -- checks the offset before any state is live
 		local V08, V09, V10, V11 = 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a
 		local V12, V13, V14, V15 = bit32.bor(CounterLow, 0), bit32.bor(CounterHigh, 0), bit32.bor(BlockLength, 0), bit32.bor(Flags, 0)
+		local V00, V01, V02, V03 = buffer.readu32(Cv, 0), buffer.readu32(Cv, 4), buffer.readu32(Cv, 8), buffer.readu32(Cv, 12)
+		local V04, V05, V06, V07 = buffer.readu32(Cv, 16), buffer.readu32(Cv, 20), buffer.readu32(Cv, 24), buffer.readu32(Cv, 28)
 		V00 = bit32.bor(bit32.bor(V00 + V04, 0) + buffer.readu32(Blk, 0), 0); V12 = bit32.lrotate(bit32.bxor(V12, V00), 16); V08 = bit32.bor(V08 + V12, 0); V04 = bit32.lrotate(bit32.bxor(V04, V08), 20); V00 = bit32.bor(bit32.bor(V00 + V04, 0) + buffer.readu32(Blk, 4), 0); V12 = bit32.lrotate(bit32.bxor(V12, V00), 24); V08 = bit32.bor(V08 + V12, 0); V04 = bit32.lrotate(bit32.bxor(V04, V08), 25)
 		V01 = bit32.bor(bit32.bor(V01 + V05, 0) + buffer.readu32(Blk, 8), 0); V13 = bit32.lrotate(bit32.bxor(V13, V01), 16); V09 = bit32.bor(V09 + V13, 0); V05 = bit32.lrotate(bit32.bxor(V05, V09), 20); V01 = bit32.bor(bit32.bor(V01 + V05, 0) + buffer.readu32(Blk, 12), 0); V13 = bit32.lrotate(bit32.bxor(V13, V01), 24); V09 = bit32.bor(V09 + V13, 0); V05 = bit32.lrotate(bit32.bxor(V05, V09), 25)
 		V02 = bit32.bor(bit32.bor(V02 + V06, 0) + buffer.readu32(Blk, 16), 0); V14 = bit32.lrotate(bit32.bxor(V14, V02), 16); V10 = bit32.bor(V10 + V14, 0); V06 = bit32.lrotate(bit32.bxor(V06, V10), 20); V02 = bit32.bor(bit32.bor(V02 + V06, 0) + buffer.readu32(Blk, 20), 0); V14 = bit32.lrotate(bit32.bxor(V14, V02), 24); V10 = bit32.bor(V10 + V14, 0); V06 = bit32.lrotate(bit32.bxor(V06, V10), 25)
@@ -516,6 +520,7 @@ local function ProcessChunks(
 	return BlockOffset, StateCounter, StackSize
 end
 
+@native
 local function EmitOutput(Cv: buffer, Block: buffer, BlockOffset: number, BlockLength: number, Flags: number, Length: number): buffer
 	local Output = buffer.create(Length)
 	if Length == CV_SIZE then
@@ -554,23 +559,34 @@ local function EmitOutput(Cv: buffer, Block: buffer, BlockOffset: number, BlockL
 	return Output
 end
 
+@native
 local function ProcessMessage(InitialHashVector: buffer, Flags: number, Message: buffer, Length: number): buffer
 	local MessageLength: number = buffer.len(Message)
 	if MessageLength <= BLOCK_SIZE then
 		local RootFlags = Flags + SINGLE_ROOT_FLAGS
-		if MessageLength == BLOCK_SIZE then
-			return EmitOutput(InitialHashVector, Message, 0, BLOCK_SIZE, RootFlags, Length)
-		end
-
-		local Block: buffer
+		local Block = Message
 		if MessageLength == 0 then
 			Block = ZERO_BLOCK
-		else
+		elseif MessageLength < BLOCK_SIZE then
 			Block = PADDED_SCRATCH
+			buffer.writef64(Block, 0, 0)
+			buffer.writef64(Block, 8, 0)
+			buffer.writef64(Block, 16, 0)
+			buffer.writef64(Block, 24, 0)
+			buffer.writef64(Block, 32, 0)
+			buffer.writef64(Block, 40, 0)
+			buffer.writef64(Block, 48, 0)
+			buffer.writef64(Block, 56, 0)
 			buffer.copy(Block, 0, Message, 0, MessageLength)
-			buffer.fill(Block, MessageLength, 0, BLOCK_SIZE - MessageLength)
 		end
-		return EmitOutput(InitialHashVector, Block, 0, MessageLength, RootFlags, Length)
+
+		if Length ~= CV_SIZE then
+			return EmitOutput(InitialHashVector, Block, 0, MessageLength, RootFlags, Length)
+		end
+
+		local Output = buffer.create(CV_SIZE)
+		CompressBlocks(InitialHashVector, Block, 0, 0, MessageLength, RootFlags, 1, Output)
+		return Output
 	end
 
 	local BlockOffset, StateCounter, StackSize = 0, 0, 0
@@ -597,8 +613,15 @@ local function ProcessMessage(InitialHashVector: buffer, Flags: number, Message:
 	else
 		LastBlock = PADDED_SCRATCH
 		LastOffset = 0
+		buffer.writef64(LastBlock, 0, 0)
+		buffer.writef64(LastBlock, 8, 0)
+		buffer.writef64(LastBlock, 16, 0)
+		buffer.writef64(LastBlock, 24, 0)
+		buffer.writef64(LastBlock, 32, 0)
+		buffer.writef64(LastBlock, 40, 0)
+		buffer.writef64(LastBlock, 48, 0)
+		buffer.writef64(LastBlock, 56, 0)
 		buffer.copy(LastBlock, 0, Message, BlockOffset, LastLength)
-		buffer.fill(LastBlock, LastLength, 0, BLOCK_SIZE - LastLength)
 	end
 
 	if StateCounter > 0 then

@@ -52,42 +52,49 @@ local HMAC = {}
 
 @native
 local function WritePaddedKey(Target: buffer, Key: buffer, KeyLength: number, BlockBytes: number, Pad: number)
-	if KeyLength > 0 then
-		buffer.copy(Target, 0, Key, 0, KeyLength)
-	end
-
-	local WordBytes = BlockBytes - BlockBytes % 4
-	for Offset = 0, WordBytes - 4, 4 do
-		buffer.writeu32(Target, Offset, bit32.bxor(buffer.readu32(Target, Offset), Pad))
-	end
-
 	local BytePad = bit32.band(Pad, 0xff)
-	for Offset = WordBytes, BlockBytes - 1 do
-		buffer.writeu8(Target, Offset, bit32.bxor(buffer.readu8(Target, Offset), BytePad))
+	buffer.fill(Target, 0, BytePad, BlockBytes)
+
+	if KeyLength >= 16 then
+		for Offset = 0, KeyLength - 16, 16 do
+			buffer.writeu32(Target, Offset, bit32.bxor(buffer.readu32(Key, Offset), Pad))
+			buffer.writeu32(Target, Offset + 4, bit32.bxor(buffer.readu32(Key, Offset + 4), Pad))
+			buffer.writeu32(Target, Offset + 8, bit32.bxor(buffer.readu32(Key, Offset + 8), Pad))
+			buffer.writeu32(Target, Offset + 12, bit32.bxor(buffer.readu32(Key, Offset + 12), Pad))
+		end
+
+		local Last = KeyLength - 16
+		buffer.writeu32(Target, Last, bit32.bxor(buffer.readu32(Key, Last), Pad))
+		buffer.writeu32(Target, Last + 4, bit32.bxor(buffer.readu32(Key, Last + 4), Pad))
+		buffer.writeu32(Target, Last + 8, bit32.bxor(buffer.readu32(Key, Last + 8), Pad))
+		buffer.writeu32(Target, Last + 12, bit32.bxor(buffer.readu32(Key, Last + 12), Pad))
+	else
+		for Offset = 0, KeyLength - 1 do
+			buffer.writeu8(Target, Offset, bit32.bxor(buffer.readu8(Key, Offset), BytePad))
+		end
 	end
-end
-
-@native
-local function KeyState(Parts: StateParts, BlockBytes: number, BlockKey: buffer, KeyLength: number, Pad: number, State: buffer): buffer
-	local Block = KEY_BLOCK
-	buffer.fill(Block, 0, 0, BlockBytes)
-	WritePaddedKey(Block, BlockKey, KeyLength, BlockBytes, Pad)
-
-	buffer.copy(State, 0, Parts.IV, 0, Parts.StateBytes)
-	Parts.Compress(Block, 0, BlockBytes, State)
-	return State
 end
 
 @native
 local function LoadKeyStates(Parts: StateParts, BlockBytes: number, OutputBytes: number, Key: buffer, KeyLength: number, InnerState: buffer, OuterState: buffer): ()
+	local InitialState = Parts.IV
 	local BlockKey = Key
 	local BlockKeyLength = KeyLength
 	if BlockKeyLength > BlockBytes then
-		BlockKey = Parts.Digest(Key, Parts.IV, OutputBytes, nil, INNER_DIGEST_SCRATCH, KeyLength)
+		BlockKey = Parts.Digest(Key, InitialState, OutputBytes, nil, INNER_DIGEST_SCRATCH, KeyLength)
 		BlockKeyLength = OutputBytes
 	end
-	KeyState(Parts, BlockBytes, BlockKey, BlockKeyLength, INNER_PAD, InnerState)
-	KeyState(Parts, BlockBytes, BlockKey, BlockKeyLength, OUTER_PAD, OuterState)
+
+	local Block = KEY_BLOCK
+	local Compress = Parts.Compress
+	local StateBytes = Parts.StateBytes
+	WritePaddedKey(Block, BlockKey, BlockKeyLength, BlockBytes, INNER_PAD)
+	buffer.copy(InnerState, 0, InitialState, 0, StateBytes)
+	Compress(Block, 0, BlockBytes, InnerState)
+
+	WritePaddedKey(Block, BlockKey, BlockKeyLength, BlockBytes, OUTER_PAD)
+	buffer.copy(OuterState, 0, InitialState, 0, StateBytes)
+	Compress(Block, 0, BlockBytes, OuterState)
 end
 
 @native

@@ -43,6 +43,7 @@ local Dependencies = Lazy.Private(Blake3, {
 	end,
 })
 
+@native
 function Blake3.Digest(Message: buffer, Length: number?, AsHex: boolean?): buffer
 	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
 	if Length ~= nil and (type(Length) ~= "number" or Length ~= math.floor(Length) or Length < BLAKE3_MIN_OUTPUT_BYTES or Length > BLAKE3_MAX_OUTPUT_BYTES) then error(`Length must be a whole number from {BLAKE3_MIN_OUTPUT_BYTES} to {BLAKE3_MAX_OUTPUT_BYTES}, got {Length}`, 2) end
@@ -64,6 +65,7 @@ function Blake3.Digest(Message: buffer, Length: number?, AsHex: boolean?): buffe
 	return Result
 end
 
+@native
 function Blake3.DigestKeyed(Message: buffer, Key: buffer, Length: number?, AsHex: boolean?): buffer
 	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
 	if typeof(Key) ~= "buffer" then error(`Key must be a buffer, got {typeof(Key)}`, 2) end
@@ -87,7 +89,7 @@ function Blake3.DeriveKey(Context: buffer): (Material: buffer, Length: number?, 
 	local DeriveMaterialFlag = Loaded.DERIVE_MATERIAL_FLAG
 	local ContextHash = ProcessMessage(Loaded.INITIAL_VECTORS, Loaded.DERIVE_CONTEXT_FLAG, Context, 32)
 
-	return function(Material: buffer, Length: number?, AsHex: boolean?): buffer
+	return @native function(Material: buffer, Length: number?, AsHex: boolean?): buffer
 		if typeof(Material) ~= "buffer" then error(`Material must be a buffer, got {typeof(Material)}`, 2) end
 		if Length ~= nil and (type(Length) ~= "number" or Length ~= math.floor(Length) or Length < BLAKE3_MIN_OUTPUT_BYTES or Length > BLAKE3_MAX_OUTPUT_BYTES) then error(`Length must be a whole number from {BLAKE3_MIN_OUTPUT_BYTES} to {BLAKE3_MAX_OUTPUT_BYTES}, got {Length}`, 2) end
 

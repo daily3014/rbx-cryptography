@@ -5,9 +5,9 @@
 	q = 8380417 using precomputed signed root tables.
 
 	Example usage:
-		local Poly = buffer.create(256 * 4)
-		NTT.ForwardNTTWithOffset(Poly, 0)
-		NTT.InverseNTTWithOffset(Poly, 0)
+		local Poly = buffer.create(256 * 8)
+		NTT.ForwardNTTVec(Poly, Poly, 1)
+		NTT.InverseNTTVec(Poly, 1)
 --]=]
 
 --!strict
@@ -18,8 +18,10 @@ local INV_N = -32736
 local INV_Q = 1 / Q
 local BIAS = 2 ^ -24
 local IZ01_SCALED = 46690
-local IZ03_INVN = 3422587
-local IZ02_INVN = 3357099
+local IZ_SUM = 3389843 -- (3422587 + 3357099) / 2
+local IZ_DIFF = 32744 -- (3422587 - 3357099) / 2
+local INV_N_INVQ = INV_N * INV_Q
+local IZ01_SCALED_INVQ = IZ01_SCALED * INV_Q
 
 local NZ01 = -3572223
 local NZ02 = 3765607
@@ -36,10 +38,15 @@ local NZ12 = 3764867
 local NZ13 = -1005239
 local NZ14 = 557458
 local NZ15 = -1221177
+local NZ01_I = NZ01 * INV_Q
 local IZ04 = 3201494
 local IZ05 = 2883726
 local IZ06 = 3145678
 local IZ07 = 3201430
+local IZ04_I = IZ04 * INV_Q
+local IZ05_I = IZ05 * INV_Q
+local IZ06_I = IZ06 * INV_Q
+local IZ07_I = IZ07 * INV_Q
 local IZ08 = 601683
 local IZ09 = -3542485
 local IZ10 = -2682288
@@ -243,179 +250,318 @@ local ZETA_INV_PACKED: buffer = buffer.fromstring("\042\041\011\000\242\232\239\
 	\113\247\224\255\198\031\032\000\198\058\231\255\226\110\207\255\z
 	\214\008\201\255\109\109\051\000\115\216\026\000\029\028\052\000")
 
-local function ModQ(Value: number): number
-	return Value - math.floor(Value * INV_Q + BIAS) * Q
+local ZETA_FWD: buffer = buffer.create(16 * 44 * 8)
+local ZETA_INV: buffer = buffer.create(16 * 30 * 8)
+local NTT_TMP: buffer = buffer.create(256 * 8)
+
+local function CenterModQ(X: number): number
+	local R = X % Q
+	return if R > 4190208 then R - Q else R
+end
+
+local function WriteRadix8Half(Dst: buffer, Base: number, Y: number, Z7A: number, Z7B: number, Z8A: number, Z8B: number, Z8C: number, Z8D: number): ()
+	local YZ7A = CenterModQ(Y * Z7A)
+	local YZ7B = CenterModQ(Y * Z7B)
+	buffer.writef64(Dst, Base + 0, Y)
+	buffer.writef64(Dst, Base + 8, Z7A)
+	buffer.writef64(Dst, Base + 16, YZ7A)
+	buffer.writef64(Dst, Base + 24, Z7B)
+	buffer.writef64(Dst, Base + 32, -YZ7B)
+	buffer.writef64(Dst, Base + 40, Z8A)
+	buffer.writef64(Dst, Base + 48, CenterModQ(Y * Z8A))
+	buffer.writef64(Dst, Base + 56, CenterModQ(Z7A * Z8A))
+	buffer.writef64(Dst, Base + 64, CenterModQ(YZ7A * Z8A))
+	buffer.writef64(Dst, Base + 72, Z8B)
+	buffer.writef64(Dst, Base + 80, CenterModQ(Y * Z8B))
+	buffer.writef64(Dst, Base + 88, CenterModQ(-Z7A * Z8B))
+	buffer.writef64(Dst, Base + 96, CenterModQ(-YZ7A * Z8B))
+	buffer.writef64(Dst, Base + 104, Z8C)
+	buffer.writef64(Dst, Base + 112, CenterModQ(-Y * Z8C))
+	buffer.writef64(Dst, Base + 120, CenterModQ(Z7B * Z8C))
+	buffer.writef64(Dst, Base + 128, CenterModQ(-YZ7B * Z8C))
+	buffer.writef64(Dst, Base + 136, Z8D)
+	buffer.writef64(Dst, Base + 144, CenterModQ(-Y * Z8D))
+	buffer.writef64(Dst, Base + 152, CenterModQ(-Z7B * Z8D))
+	buffer.writef64(Dst, Base + 160, CenterModQ(YZ7B * Z8D))
+end
+
+for Block = 0, 15 do
+	local SrcF = Block * 92
+	local DstF = Block * 352
+	local Y0 = buffer.readi32(ZETA_FWD_PACKED, SrcF + 0)
+	local Y1 = buffer.readi32(ZETA_FWD_PACKED, SrcF + 4)
+	local Y2 = buffer.readi32(ZETA_FWD_PACKED, SrcF + 8)
+	buffer.writef64(ZETA_FWD, DstF + 0, Y0)
+	buffer.writef64(ZETA_FWD, DstF + 8, Y0 * INV_Q)
+	WriteRadix8Half(
+		ZETA_FWD,
+		DstF + 16,
+		Y1,
+		buffer.readi32(ZETA_FWD_PACKED, SrcF + 12),
+		buffer.readi32(ZETA_FWD_PACKED, SrcF + 16),
+		buffer.readi32(ZETA_FWD_PACKED, SrcF + 28),
+		buffer.readi32(ZETA_FWD_PACKED, SrcF + 32),
+		buffer.readi32(ZETA_FWD_PACKED, SrcF + 36),
+		buffer.readi32(ZETA_FWD_PACKED, SrcF + 40)
+	)
+	WriteRadix8Half(
+		ZETA_FWD,
+		DstF + 184,
+		Y2,
+		buffer.readi32(ZETA_FWD_PACKED, SrcF + 20),
+		buffer.readi32(ZETA_FWD_PACKED, SrcF + 24),
+		buffer.readi32(ZETA_FWD_PACKED, SrcF + 44),
+		buffer.readi32(ZETA_FWD_PACKED, SrcF + 48),
+		buffer.readi32(ZETA_FWD_PACKED, SrcF + 52),
+		buffer.readi32(ZETA_FWD_PACKED, SrcF + 56)
+	)
+
+	local SrcI = Block * 100
+	local DstI = Block * 240
+	for J = 0, 24 do
+		local V = buffer.readi32(ZETA_INV_PACKED, SrcI + J * 4)
+		buffer.writef64(ZETA_INV, DstI + J * 8, V)
+	end
+	buffer.writef64(ZETA_INV, DstI + 200, buffer.readi32(ZETA_INV_PACKED, SrcI + 32) * INV_Q)
+	buffer.writef64(ZETA_INV, DstI + 208, buffer.readi32(ZETA_INV_PACKED, SrcI + 36) * INV_Q)
+	buffer.writef64(ZETA_INV, DstI + 216, buffer.readi32(ZETA_INV_PACKED, SrcI + 40) * INV_Q)
+	buffer.writef64(ZETA_INV, DstI + 224, buffer.readi32(ZETA_INV_PACKED, SrcI + 44) * INV_Q)
+	buffer.writef64(ZETA_INV, DstI + 232, buffer.readi32(ZETA_INV_PACKED, SrcI + 88) * INV_Q)
+end
+
+local function ModQParam(Value: number, ModQVal: number, InvQVal: number, BiasVal: number): number
+	return Value - math.floor(Value * InvQVal + BiasVal) * ModQVal
+end
+
+local function ModQLazyParam(Value: number, ModQVal: number, InvQVal: number): number
+	return Value - math.floor(Value * InvQVal) * ModQVal
+end
+
+local function MulModQLazyParam(A: number, Z: number, ZInvQ: number, ModQVal: number): number
+	return A * Z - math.floor(A * ZInvQ) * ModQVal
+end
+
+local function MulModQParam(A: number, Z: number, ZInvQ: number, ModQVal: number, BiasVal: number): number
+	return A * Z - math.floor(A * ZInvQ + BiasVal) * ModQVal
 end
 
 local Ntt = {}
 
 @native
-function Ntt.ForwardNTTWithOffset(Poly: buffer, BaseOffset: number): ()
-	local Zeta = ZETA_FWD_PACKED
-	for Group = 0, 60, 4 do
-		local Base = BaseOffset + Group
-		local C00 = buffer.readu32(Poly, Base + 0); local C01 = buffer.readu32(Poly, Base + 64); local C02 = buffer.readu32(Poly, Base + 128); local C03 = buffer.readu32(Poly, Base + 192)
-		local C04 = buffer.readu32(Poly, Base + 256); local C05 = buffer.readu32(Poly, Base + 320); local C06 = buffer.readu32(Poly, Base + 384); local C07 = buffer.readu32(Poly, Base + 448)
-		local C08 = buffer.readu32(Poly, Base + 512); local C09 = buffer.readu32(Poly, Base + 576); local C10 = buffer.readu32(Poly, Base + 640); local C11 = buffer.readu32(Poly, Base + 704)
-		local C12 = buffer.readu32(Poly, Base + 768); local C13 = buffer.readu32(Poly, Base + 832); local C14 = buffer.readu32(Poly, Base + 896); local C15 = buffer.readu32(Poly, Base + 960)
-		do local Tmp = ModQ(C08 * NZ01); C08 = C00 - Tmp; C00 += Tmp end
-		do local Tmp = ModQ(C09 * NZ01); C09 = C01 - Tmp; C01 += Tmp end
-		do local Tmp = ModQ(C10 * NZ01); C10 = C02 - Tmp; C02 += Tmp end
-		do local Tmp = ModQ(C11 * NZ01); C11 = C03 - Tmp; C03 += Tmp end
-		do local Tmp = ModQ(C12 * NZ01); C12 = C04 - Tmp; C04 += Tmp end
-		do local Tmp = ModQ(C13 * NZ01); C13 = C05 - Tmp; C05 += Tmp end
-		do local Tmp = ModQ(C14 * NZ01); C14 = C06 - Tmp; C06 += Tmp end
-		do local Tmp = ModQ(C15 * NZ01); C15 = C07 - Tmp; C07 += Tmp end
-		do local Tmp = ModQ(C04 * NZ02); C04 = C00 - Tmp; C00 += Tmp end
-		do local Tmp = ModQ(C05 * NZ02); C05 = C01 - Tmp; C01 += Tmp end
-		do local Tmp = ModQ(C06 * NZ02); C06 = C02 - Tmp; C02 += Tmp end
-		do local Tmp = ModQ(C07 * NZ02); C07 = C03 - Tmp; C03 += Tmp end
-		do local Tmp = ModQ(C12 * NZ03); C12 = C08 - Tmp; C08 += Tmp end
-		do local Tmp = ModQ(C13 * NZ03); C13 = C09 - Tmp; C09 += Tmp end
-		do local Tmp = ModQ(C14 * NZ03); C14 = C10 - Tmp; C10 += Tmp end
-		do local Tmp = ModQ(C15 * NZ03); C15 = C11 - Tmp; C11 += Tmp end
-		do local Tmp = ModQ(C02 * NZ04); C02 = C00 - Tmp; C00 += Tmp end
-		do local Tmp = ModQ(C03 * NZ04); C03 = C01 - Tmp; C01 += Tmp end
-		do local Tmp = ModQ(C06 * NZ05); C06 = C04 - Tmp; C04 += Tmp end
-		do local Tmp = ModQ(C07 * NZ05); C07 = C05 - Tmp; C05 += Tmp end
-		do local Tmp = ModQ(C10 * NZ06); C10 = C08 - Tmp; C08 += Tmp end
-		do local Tmp = ModQ(C11 * NZ06); C11 = C09 - Tmp; C09 += Tmp end
-		do local Tmp = ModQ(C14 * NZ07); C14 = C12 - Tmp; C12 += Tmp end
-		do local Tmp = ModQ(C15 * NZ07); C15 = C13 - Tmp; C13 += Tmp end
-		do local Tmp = ModQ(C01 * NZ08); C01 = C00 - Tmp; C00 += Tmp end
-		do local Tmp = ModQ(C03 * NZ09); C03 = C02 - Tmp; C02 += Tmp end
-		do local Tmp = ModQ(C05 * NZ10); C05 = C04 - Tmp; C04 += Tmp end
-		do local Tmp = ModQ(C07 * NZ11); C07 = C06 - Tmp; C06 += Tmp end
-		do local Tmp = ModQ(C09 * NZ12); C09 = C08 - Tmp; C08 += Tmp end
-		do local Tmp = ModQ(C11 * NZ13); C11 = C10 - Tmp; C10 += Tmp end
-		do local Tmp = ModQ(C13 * NZ14); C13 = C12 - Tmp; C12 += Tmp end
-		do local Tmp = ModQ(C15 * NZ15); C15 = C14 - Tmp; C14 += Tmp end
-		buffer.writei32(Poly, Base + 0, C00); buffer.writei32(Poly, Base + 64, C01); buffer.writei32(Poly, Base + 128, C02); buffer.writei32(Poly, Base + 192, C03)
-		buffer.writei32(Poly, Base + 256, C04); buffer.writei32(Poly, Base + 320, C05); buffer.writei32(Poly, Base + 384, C06); buffer.writei32(Poly, Base + 448, C07)
-		buffer.writei32(Poly, Base + 512, C08); buffer.writei32(Poly, Base + 576, C09); buffer.writei32(Poly, Base + 640, C10); buffer.writei32(Poly, Base + 704, C11)
-		buffer.writei32(Poly, Base + 768, C12); buffer.writei32(Poly, Base + 832, C13); buffer.writei32(Poly, Base + 896, C14); buffer.writei32(Poly, Base + 960, C15)
-	end
-	for Block = 0, 15 do
-		local Base = BaseOffset + Block * 64
-		local ZBase = Block * 92
-		local Y0 = buffer.readi32(Zeta, ZBase + 0); local Y1 = buffer.readi32(Zeta, ZBase + 4); local Y2 = buffer.readi32(Zeta, ZBase + 8)
-		local C00 = buffer.readi32(Poly, Base + 0); local C01 = buffer.readi32(Poly, Base + 4); local C02 = buffer.readi32(Poly, Base + 8); local C03 = buffer.readi32(Poly, Base + 12)
-		local C04 = buffer.readi32(Poly, Base + 16); local C05 = buffer.readi32(Poly, Base + 20); local C06 = buffer.readi32(Poly, Base + 24); local C07 = buffer.readi32(Poly, Base + 28)
-		local C08 = buffer.readi32(Poly, Base + 32); local C09 = buffer.readi32(Poly, Base + 36); local C10 = buffer.readi32(Poly, Base + 40); local C11 = buffer.readi32(Poly, Base + 44)
-		local C12 = buffer.readi32(Poly, Base + 48); local C13 = buffer.readi32(Poly, Base + 52); local C14 = buffer.readi32(Poly, Base + 56); local C15 = buffer.readi32(Poly, Base + 60)
-		do local Tmp = ModQ(C08 * Y0); C08 = C00 - Tmp; C00 += Tmp end
-		do local Tmp = ModQ(C09 * Y0); C09 = C01 - Tmp; C01 += Tmp end
-		do local Tmp = ModQ(C10 * Y0); C10 = C02 - Tmp; C02 += Tmp end
-		do local Tmp = ModQ(C11 * Y0); C11 = C03 - Tmp; C03 += Tmp end
-		do local Tmp = ModQ(C12 * Y0); C12 = C04 - Tmp; C04 += Tmp end
-		do local Tmp = ModQ(C13 * Y0); C13 = C05 - Tmp; C05 += Tmp end
-		do local Tmp = ModQ(C14 * Y0); C14 = C06 - Tmp; C06 += Tmp end
-		do local Tmp = ModQ(C15 * Y0); C15 = C07 - Tmp; C07 += Tmp end
-		do local Tmp = ModQ(C04 * Y1); C04 = C00 - Tmp; C00 += Tmp end
-		do local Tmp = ModQ(C05 * Y1); C05 = C01 - Tmp; C01 += Tmp end
-		do local Tmp = ModQ(C06 * Y1); C06 = C02 - Tmp; C02 += Tmp end
-		do local Tmp = ModQ(C07 * Y1); C07 = C03 - Tmp; C03 += Tmp end
-		do local Tmp = ModQ(C12 * Y2); C12 = C08 - Tmp; C08 += Tmp end
-		do local Tmp = ModQ(C13 * Y2); C13 = C09 - Tmp; C09 += Tmp end
-		do local Tmp = ModQ(C14 * Y2); C14 = C10 - Tmp; C10 += Tmp end
-		do local Tmp = ModQ(C15 * Y2); C15 = C11 - Tmp; C11 += Tmp end
-		do local U = C02 * buffer.readi32(Zeta, ZBase + 12); local P0, P2 = C00 + U, C00 - U; local V1 = C01 * buffer.readi32(Zeta, ZBase + 28) + C03 * buffer.readi32(Zeta, ZBase + 60); local V3 = C01 * buffer.readi32(Zeta, ZBase + 32) - C03 * buffer.readi32(Zeta, ZBase + 64); buffer.writeu32(Poly, Base + 0, ModQ(P0 + V1)); buffer.writeu32(Poly, Base + 4, ModQ(P0 - V1)); buffer.writeu32(Poly, Base + 8, ModQ(P2 + V3)); buffer.writeu32(Poly, Base + 12, ModQ(P2 - V3)) end
-		do local U = C06 * buffer.readi32(Zeta, ZBase + 16); local P0, P2 = C04 + U, C04 - U; local V1 = C05 * buffer.readi32(Zeta, ZBase + 36) + C07 * buffer.readi32(Zeta, ZBase + 68); local V3 = C05 * buffer.readi32(Zeta, ZBase + 40) - C07 * buffer.readi32(Zeta, ZBase + 72); buffer.writeu32(Poly, Base + 16, ModQ(P0 + V1)); buffer.writeu32(Poly, Base + 20, ModQ(P0 - V1)); buffer.writeu32(Poly, Base + 24, ModQ(P2 + V3)); buffer.writeu32(Poly, Base + 28, ModQ(P2 - V3)) end
-		do local U = C10 * buffer.readi32(Zeta, ZBase + 20); local P0, P2 = C08 + U, C08 - U; local V1 = C09 * buffer.readi32(Zeta, ZBase + 44) + C11 * buffer.readi32(Zeta, ZBase + 76); local V3 = C09 * buffer.readi32(Zeta, ZBase + 48) - C11 * buffer.readi32(Zeta, ZBase + 80); buffer.writeu32(Poly, Base + 32, ModQ(P0 + V1)); buffer.writeu32(Poly, Base + 36, ModQ(P0 - V1)); buffer.writeu32(Poly, Base + 40, ModQ(P2 + V3)); buffer.writeu32(Poly, Base + 44, ModQ(P2 - V3)) end
-		do local U = C14 * buffer.readi32(Zeta, ZBase + 24); local P0, P2 = C12 + U, C12 - U; local V1 = C13 * buffer.readi32(Zeta, ZBase + 52) + C15 * buffer.readi32(Zeta, ZBase + 84); local V3 = C13 * buffer.readi32(Zeta, ZBase + 56) - C15 * buffer.readi32(Zeta, ZBase + 88); buffer.writeu32(Poly, Base + 48, ModQ(P0 + V1)); buffer.writeu32(Poly, Base + 52, ModQ(P0 - V1)); buffer.writeu32(Poly, Base + 56, ModQ(P2 + V3)); buffer.writeu32(Poly, Base + 60, ModQ(P2 - V3)) end
-	end
-end
-
-@native
-function Ntt.InverseNTTWithOffset(Poly: buffer, BaseOffset: number): ()
-	local Zeta = ZETA_INV_PACKED
-	for Block = 0, 15 do
-		local Base = BaseOffset + Block * 64
-		local ZBase = Block * 100
-		local C00 = buffer.readu32(Poly, Base + 0); local C01 = buffer.readu32(Poly, Base + 4); local C02 = buffer.readu32(Poly, Base + 8); local C03 = buffer.readu32(Poly, Base + 12)
-		local C04 = buffer.readu32(Poly, Base + 16); local C05 = buffer.readu32(Poly, Base + 20); local C06 = buffer.readu32(Poly, Base + 24); local C07 = buffer.readu32(Poly, Base + 28)
-		local C08 = buffer.readu32(Poly, Base + 32); local C09 = buffer.readu32(Poly, Base + 36); local C10 = buffer.readu32(Poly, Base + 40); local C11 = buffer.readu32(Poly, Base + 44)
-		local C12 = buffer.readu32(Poly, Base + 48); local C13 = buffer.readu32(Poly, Base + 52); local C14 = buffer.readu32(Poly, Base + 56); local C15 = buffer.readu32(Poly, Base + 60)
-		do local S0, D0 = C00 + C01, C00 - C01; local S1, D1 = C02 + C03, C02 - C03; C00 = S0 + S1; C01 = ModQ(D0 * buffer.readi32(Zeta, ZBase + 0) + D1 * buffer.readi32(Zeta, ZBase + 4)); C02 = ModQ((S0 - S1) * buffer.readi32(Zeta, ZBase + 32)); C03 = ModQ(D0 * buffer.readi32(Zeta, ZBase + 48) - D1 * buffer.readi32(Zeta, ZBase + 52)) end
-		do local S0, D0 = C04 + C05, C04 - C05; local S1, D1 = C06 + C07, C06 - C07; C04 = S0 + S1; C05 = ModQ(D0 * buffer.readi32(Zeta, ZBase + 8) + D1 * buffer.readi32(Zeta, ZBase + 12)); C06 = ModQ((S0 - S1) * buffer.readi32(Zeta, ZBase + 36)); C07 = ModQ(D0 * buffer.readi32(Zeta, ZBase + 56) - D1 * buffer.readi32(Zeta, ZBase + 60)) end
-		do local S0, D0 = C08 + C09, C08 - C09; local S1, D1 = C10 + C11, C10 - C11; C08 = S0 + S1; C09 = ModQ(D0 * buffer.readi32(Zeta, ZBase + 16) + D1 * buffer.readi32(Zeta, ZBase + 20)); C10 = ModQ((S0 - S1) * buffer.readi32(Zeta, ZBase + 40)); C11 = ModQ(D0 * buffer.readi32(Zeta, ZBase + 64) - D1 * buffer.readi32(Zeta, ZBase + 68)) end
-		do local S0, D0 = C12 + C13, C12 - C13; local S1, D1 = C14 + C15, C14 - C15; C12 = S0 + S1; C13 = ModQ(D0 * buffer.readi32(Zeta, ZBase + 24) + D1 * buffer.readi32(Zeta, ZBase + 28)); C14 = ModQ((S0 - S1) * buffer.readi32(Zeta, ZBase + 44)); C15 = ModQ(D0 * buffer.readi32(Zeta, ZBase + 72) - D1 * buffer.readi32(Zeta, ZBase + 76)) end
-		local Y1 = buffer.readi32(Zeta, ZBase + 80); local Y2 = buffer.readi32(Zeta, ZBase + 84); local Y0 = buffer.readi32(Zeta, ZBase + 88); local Y1Y0 = buffer.readi32(Zeta, ZBase + 92); local Y2Y0 = buffer.readi32(Zeta, ZBase + 96)
-		do local S0, D0 = C00 + C04, C00 - C04; local S1, D1 = C08 + C12, C08 - C12; C00 = S0 + S1; C04 = ModQ(D0 * Y1 + D1 * Y2); C08 = ModQ((S0 - S1) * Y0); C12 = ModQ(D0 * Y1Y0 - D1 * Y2Y0) end
-		do local S0, D0 = C01 + C05, C01 - C05; local S1, D1 = C09 + C13, C09 - C13; C01 = S0 + S1; C05 = ModQ(D0 * Y1 + D1 * Y2); C09 = ModQ((S0 - S1) * Y0); C13 = ModQ(D0 * Y1Y0 - D1 * Y2Y0) end
-		do local S0, D0 = C02 + C06, C02 - C06; local S1, D1 = C10 + C14, C10 - C14; C02 = S0 + S1; C06 = ModQ(D0 * Y1 + D1 * Y2); C10 = ModQ((S0 - S1) * Y0); C14 = ModQ(D0 * Y1Y0 - D1 * Y2Y0) end
-		do local S0, D0 = C03 + C07, C03 - C07; local S1, D1 = C11 + C15, C11 - C15; C03 = S0 + S1; C07 = ModQ(D0 * Y1 + D1 * Y2); C11 = ModQ((S0 - S1) * Y0); C15 = ModQ(D0 * Y1Y0 - D1 * Y2Y0) end
-		buffer.writeu32(Poly, Base + 0, ModQ(C00)); buffer.writeu32(Poly, Base + 4, C01); buffer.writeu32(Poly, Base + 8, C02); buffer.writeu32(Poly, Base + 12, C03)
-		buffer.writeu32(Poly, Base + 16, C04); buffer.writeu32(Poly, Base + 20, C05); buffer.writeu32(Poly, Base + 24, C06); buffer.writeu32(Poly, Base + 28, C07)
-		buffer.writeu32(Poly, Base + 32, C08); buffer.writeu32(Poly, Base + 36, C09); buffer.writeu32(Poly, Base + 40, C10); buffer.writeu32(Poly, Base + 44, C11)
-		buffer.writeu32(Poly, Base + 48, C12); buffer.writeu32(Poly, Base + 52, C13); buffer.writeu32(Poly, Base + 56, C14); buffer.writeu32(Poly, Base + 60, C15)
-	end
-	for Group = 0, 60, 4 do
-		local Base = BaseOffset + Group
-		local C00 = buffer.readu32(Poly, Base + 0); local C01 = buffer.readu32(Poly, Base + 64); local C02 = buffer.readu32(Poly, Base + 128); local C03 = buffer.readu32(Poly, Base + 192)
-		local C04 = buffer.readu32(Poly, Base + 256); local C05 = buffer.readu32(Poly, Base + 320); local C06 = buffer.readu32(Poly, Base + 384); local C07 = buffer.readu32(Poly, Base + 448)
-		local C08 = buffer.readu32(Poly, Base + 512); local C09 = buffer.readu32(Poly, Base + 576); local C10 = buffer.readu32(Poly, Base + 640); local C11 = buffer.readu32(Poly, Base + 704)
-		local C12 = buffer.readu32(Poly, Base + 768); local C13 = buffer.readu32(Poly, Base + 832); local C14 = buffer.readu32(Poly, Base + 896); local C15 = buffer.readu32(Poly, Base + 960)
-		do local S0, D0 = C00 + C01, C00 - C01; local S1, D1 = C02 + C03, C02 - C03; C00 = S0 + S1; C01 = ModQ(D0 * IZ15 + D1 * IZ14); C02 = ModQ((S0 - S1) * IZ07); C03 = ModQ(D0 * IZ11 - D1 * IZ10) end
-		do local S0, D0 = C04 + C05, C04 - C05; local S1, D1 = C06 + C07, C06 - C07; C04 = S0 + S1; C05 = ModQ(D0 * IZ13 + D1 * IZ12); C06 = ModQ((S0 - S1) * IZ06); C07 = ModQ(D0 * IZ08 + D1 * IZ09) end
-		do local S0, D0 = C08 + C09, C08 - C09; local S1, D1 = C10 + C11, C10 - C11; C08 = S0 + S1; C09 = ModQ(D0 * IZ11 + D1 * IZ10); C10 = ModQ((S0 - S1) * IZ05); C11 = ModQ(D0 * IZ14 + D1 * IZ15) end
-		do local S0, D0 = C12 + C13, C12 - C13; local S1, D1 = C14 + C15, C14 - C15; C12 = S0 + S1; C13 = ModQ(D0 * IZ09 + D1 * IZ08); C14 = ModQ((S0 - S1) * IZ04); C15 = ModQ(-D0 * IZ13 + D1 * IZ12) end
-		do local S0, D0 = C00 + C04, C00 - C04; local S1, D1 = C08 + C12, C08 - C12; C00 = ModQ((S0 + S1) * INV_N); C08 = ModQ((S0 - S1) * IZ01_SCALED); C04 = ModQ(D0 * IZ03_INVN + D1 * IZ02_INVN); C12 = ModQ(D0 * IZ02_INVN + D1 * IZ03_INVN) end
-		do local S0, D0 = C01 + C05, C01 - C05; local S1, D1 = C09 + C13, C09 - C13; C01 = ModQ((S0 + S1) * INV_N); C09 = ModQ((S0 - S1) * IZ01_SCALED); C05 = ModQ(D0 * IZ03_INVN + D1 * IZ02_INVN); C13 = ModQ(D0 * IZ02_INVN + D1 * IZ03_INVN) end
-		do local S0, D0 = C02 + C06, C02 - C06; local S1, D1 = C10 + C14, C10 - C14; C02 = ModQ((S0 + S1) * INV_N); C10 = ModQ((S0 - S1) * IZ01_SCALED); C06 = ModQ(D0 * IZ03_INVN + D1 * IZ02_INVN); C14 = ModQ(D0 * IZ02_INVN + D1 * IZ03_INVN) end
-		do local S0, D0 = C03 + C07, C03 - C07; local S1, D1 = C11 + C15, C11 - C15; C03 = ModQ((S0 + S1) * INV_N); C11 = ModQ((S0 - S1) * IZ01_SCALED); C07 = ModQ(D0 * IZ03_INVN + D1 * IZ02_INVN); C15 = ModQ(D0 * IZ02_INVN + D1 * IZ03_INVN) end
-		buffer.writeu32(Poly, Base + 0, C00); buffer.writeu32(Poly, Base + 64, C01); buffer.writeu32(Poly, Base + 128, C02); buffer.writeu32(Poly, Base + 192, C03)
-		buffer.writeu32(Poly, Base + 256, C04); buffer.writeu32(Poly, Base + 320, C05); buffer.writeu32(Poly, Base + 384, C06); buffer.writeu32(Poly, Base + 448, C07)
-		buffer.writeu32(Poly, Base + 512, C08); buffer.writeu32(Poly, Base + 576, C09); buffer.writeu32(Poly, Base + 640, C10); buffer.writeu32(Poly, Base + 704, C11)
-		buffer.writeu32(Poly, Base + 768, C12); buffer.writeu32(Poly, Base + 832, C13); buffer.writeu32(Poly, Base + 896, C14); buffer.writeu32(Poly, Base + 960, C15)
+local function ForwardNTTCore(Src: buffer, SrcOffset: number, Dst: buffer, DstOffset: number, Count: number, ModQVal: number, InvQVal: number): ()
+	local Zeta = ZETA_FWD
+	local TmpBuf = NTT_TMP
+	for PolyIdx = Count - 1, 0, -1 do
+		local PolySrc = SrcOffset + PolyIdx * 1024
+		local PolyDst = DstOffset + PolyIdx * 2048
+		for Group = 0, 15 do
+			local Base = PolySrc + Group * 4
+			local TBase = Group * 8
+			local _ = buffer.readf64(TmpBuf, TBase) -- every "local _" read in this file places a bounds check up front
+			local _ = buffer.readf64(TmpBuf, TBase + 1920)
+			local A0, T0 = buffer.readu32(Src, Base + 0), MulModQLazyParam(buffer.readu32(Src, Base + 512), NZ01, NZ01_I, ModQVal); local C00, C08 = A0 + T0, A0 - T0
+			local A1, T1 = buffer.readu32(Src, Base + 64), MulModQLazyParam(buffer.readu32(Src, Base + 576), NZ01, NZ01_I, ModQVal); local C01, C09 = A1 + T1, A1 - T1
+			local A2, T2 = buffer.readu32(Src, Base + 128), MulModQLazyParam(buffer.readu32(Src, Base + 640), NZ01, NZ01_I, ModQVal); local C02, C10 = A2 + T2, A2 - T2
+			local A3, T3 = buffer.readu32(Src, Base + 192), MulModQLazyParam(buffer.readu32(Src, Base + 704), NZ01, NZ01_I, ModQVal); local C03, C11 = A3 + T3, A3 - T3
+			local A4, T4 = buffer.readu32(Src, Base + 256), MulModQLazyParam(buffer.readu32(Src, Base + 768), NZ01, NZ01_I, ModQVal); local C04, C12 = A4 + T4, A4 - T4
+			local A5, T5 = buffer.readu32(Src, Base + 320), MulModQLazyParam(buffer.readu32(Src, Base + 832), NZ01, NZ01_I, ModQVal); local C05, C13 = A5 + T5, A5 - T5
+			local A6, T6 = buffer.readu32(Src, Base + 384), MulModQLazyParam(buffer.readu32(Src, Base + 896), NZ01, NZ01_I, ModQVal); local C06, C14 = A6 + T6, A6 - T6
+			local A7, T7 = buffer.readu32(Src, Base + 448), MulModQLazyParam(buffer.readu32(Src, Base + 960), NZ01, NZ01_I, ModQVal); local C07, C15 = A7 + T7, A7 - T7
+			do
+				local U = C04 * NZ02
+				local E0, E4 = C00 + U, C00 - U
+				local B2 = C02 * NZ04 + C06 * NZ06
+				local B6 = C02 * NZ05 - C06 * NZ07
+				local P0, P2, P4, P6 = E0 + B2, E0 - B2, E4 + B6, E4 - B6
+				do local V = (C01 * NZ08 + C05 * NZ10) + (C03 * NZ12 + C07 * NZ14); buffer.writef64(TmpBuf, TBase + 0, ModQLazyParam(P0 + V, ModQVal, InvQVal)); buffer.writef64(TmpBuf, TBase + 128, ModQLazyParam(P0 - V, ModQVal, InvQVal)) end
+				do local V = (C01 * NZ09 + C05 * NZ11) - (C03 * NZ13 + C07 * NZ15); buffer.writef64(TmpBuf, TBase + 256, ModQLazyParam(P2 + V, ModQVal, InvQVal)); buffer.writef64(TmpBuf, TBase + 384, ModQLazyParam(P2 - V, ModQVal, InvQVal)) end
+				do local V = (C01 * NZ10 - C05 * NZ09) + (C03 * NZ15 + C07 * NZ12); buffer.writef64(TmpBuf, TBase + 512, ModQLazyParam(P4 + V, ModQVal, InvQVal)); buffer.writef64(TmpBuf, TBase + 640, ModQLazyParam(P4 - V, ModQVal, InvQVal)) end
+				do local V = (C01 * NZ11 + C05 * NZ08) + (C03 * NZ14 - C07 * NZ13); buffer.writef64(TmpBuf, TBase + 768, ModQLazyParam(P6 + V, ModQVal, InvQVal)); buffer.writef64(TmpBuf, TBase + 896, ModQLazyParam(P6 - V, ModQVal, InvQVal)) end
+			end
+			do
+				local U = C12 * NZ03
+				local E0, E4 = C08 + U, C08 - U
+				local B2 = C10 * NZ06 - C14 * NZ04
+				local B6 = C10 * NZ07 + C14 * NZ05
+				local P0, P2, P4, P6 = E0 + B2, E0 - B2, E4 + B6, E4 - B6
+				do local V = (C09 * NZ12 + C13 * NZ15) + (C11 * NZ09 - C15 * NZ10); buffer.writef64(TmpBuf, TBase + 1024, ModQLazyParam(P0 + V, ModQVal, InvQVal)); buffer.writef64(TmpBuf, TBase + 1152, ModQLazyParam(P0 - V, ModQVal, InvQVal)) end
+				do local V = (C09 * NZ13 - C13 * NZ14) + (C11 * NZ08 + C15 * NZ11); buffer.writef64(TmpBuf, TBase + 1280, ModQLazyParam(P2 + V, ModQVal, InvQVal)); buffer.writef64(TmpBuf, TBase + 1408, ModQLazyParam(P2 - V, ModQVal, InvQVal)) end
+				do local V = (C09 * NZ14 + C13 * NZ12) - (C11 * NZ10 + C15 * NZ08); buffer.writef64(TmpBuf, TBase + 1536, ModQLazyParam(P4 + V, ModQVal, InvQVal)); buffer.writef64(TmpBuf, TBase + 1664, ModQLazyParam(P4 - V, ModQVal, InvQVal)) end
+				do local V = (C09 * NZ15 + C13 * NZ13) + (C11 * NZ11 + C15 * NZ09); buffer.writef64(TmpBuf, TBase + 1792, ModQLazyParam(P6 + V, ModQVal, InvQVal)); buffer.writef64(TmpBuf, TBase + 1920, ModQLazyParam(P6 - V, ModQVal, InvQVal)) end
+			end
+		end
+		for Block = 0, 15 do
+			local Base = PolyDst + Block * 128
+			local TBase = Block * 128
+			local ZBase = Block * 352
+			local _ = buffer.readf64(Dst, Base)
+			local _ = buffer.readf64(Dst, Base + 120)
+			local Y0, Y0I = buffer.readf64(Zeta, ZBase + 0), buffer.readf64(Zeta, ZBase + 8)
+			local A0, T0 = buffer.readf64(TmpBuf, TBase + 0), MulModQLazyParam(buffer.readf64(TmpBuf, TBase + 64), Y0, Y0I, ModQVal); local C00, C08 = A0 + T0, A0 - T0
+			local A1, T1 = buffer.readf64(TmpBuf, TBase + 8), MulModQLazyParam(buffer.readf64(TmpBuf, TBase + 72), Y0, Y0I, ModQVal); local C01, C09 = A1 + T1, A1 - T1
+			local A2, T2 = buffer.readf64(TmpBuf, TBase + 16), MulModQLazyParam(buffer.readf64(TmpBuf, TBase + 80), Y0, Y0I, ModQVal); local C02, C10 = A2 + T2, A2 - T2
+			local A3, T3 = buffer.readf64(TmpBuf, TBase + 24), MulModQLazyParam(buffer.readf64(TmpBuf, TBase + 88), Y0, Y0I, ModQVal); local C03, C11 = A3 + T3, A3 - T3
+			local A4, T4 = buffer.readf64(TmpBuf, TBase + 32), MulModQLazyParam(buffer.readf64(TmpBuf, TBase + 96), Y0, Y0I, ModQVal); local C04, C12 = A4 + T4, A4 - T4
+			local A5, T5 = buffer.readf64(TmpBuf, TBase + 40), MulModQLazyParam(buffer.readf64(TmpBuf, TBase + 104), Y0, Y0I, ModQVal); local C05, C13 = A5 + T5, A5 - T5
+			local A6, T6 = buffer.readf64(TmpBuf, TBase + 48), MulModQLazyParam(buffer.readf64(TmpBuf, TBase + 112), Y0, Y0I, ModQVal); local C06, C14 = A6 + T6, A6 - T6
+			local A7, T7 = buffer.readf64(TmpBuf, TBase + 56), MulModQLazyParam(buffer.readf64(TmpBuf, TBase + 120), Y0, Y0I, ModQVal); local C07, C15 = A7 + T7, A7 - T7
+			do
+				local U = C04 * buffer.readf64(Zeta, ZBase + 16)
+				local E0, E4 = C00 + U, C00 - U
+				local B2 = C02 * buffer.readf64(Zeta, ZBase + 24) + C06 * buffer.readf64(Zeta, ZBase + 32)
+				local B6 = C02 * buffer.readf64(Zeta, ZBase + 40) + C06 * buffer.readf64(Zeta, ZBase + 48)
+				local P0, P2, P4, P6 = E0 + B2, E0 - B2, E4 + B6, E4 - B6
+				do local V = (C01 * buffer.readf64(Zeta, ZBase + 56) + C05 * buffer.readf64(Zeta, ZBase + 64)) + (C03 * buffer.readf64(Zeta, ZBase + 72) + C07 * buffer.readf64(Zeta, ZBase + 80)); buffer.writef64(Dst, Base + 0, ModQLazyParam(P0 + V, ModQVal, InvQVal)); buffer.writef64(Dst, Base + 8, ModQLazyParam(P0 - V, ModQVal, InvQVal)) end
+				do local V = (C01 * buffer.readf64(Zeta, ZBase + 88) + C05 * buffer.readf64(Zeta, ZBase + 96)) + (C03 * buffer.readf64(Zeta, ZBase + 104) + C07 * buffer.readf64(Zeta, ZBase + 112)); buffer.writef64(Dst, Base + 16, ModQLazyParam(P2 + V, ModQVal, InvQVal)); buffer.writef64(Dst, Base + 24, ModQLazyParam(P2 - V, ModQVal, InvQVal)) end
+				do local V = (C01 * buffer.readf64(Zeta, ZBase + 120) + C05 * buffer.readf64(Zeta, ZBase + 128)) + (C03 * buffer.readf64(Zeta, ZBase + 136) + C07 * buffer.readf64(Zeta, ZBase + 144)); buffer.writef64(Dst, Base + 32, ModQLazyParam(P4 + V, ModQVal, InvQVal)); buffer.writef64(Dst, Base + 40, ModQLazyParam(P4 - V, ModQVal, InvQVal)) end
+				do local V = (C01 * buffer.readf64(Zeta, ZBase + 152) + C05 * buffer.readf64(Zeta, ZBase + 160)) + (C03 * buffer.readf64(Zeta, ZBase + 168) + C07 * buffer.readf64(Zeta, ZBase + 176)); buffer.writef64(Dst, Base + 48, ModQLazyParam(P6 + V, ModQVal, InvQVal)); buffer.writef64(Dst, Base + 56, ModQLazyParam(P6 - V, ModQVal, InvQVal)) end
+			end
+			do
+				local U = C12 * buffer.readf64(Zeta, ZBase + 184)
+				local E0, E4 = C08 + U, C08 - U
+				local B2 = C10 * buffer.readf64(Zeta, ZBase + 192) + C14 * buffer.readf64(Zeta, ZBase + 200)
+				local B6 = C10 * buffer.readf64(Zeta, ZBase + 208) + C14 * buffer.readf64(Zeta, ZBase + 216)
+				local P0, P2, P4, P6 = E0 + B2, E0 - B2, E4 + B6, E4 - B6
+				do local V = (C09 * buffer.readf64(Zeta, ZBase + 224) + C13 * buffer.readf64(Zeta, ZBase + 232)) + (C11 * buffer.readf64(Zeta, ZBase + 240) + C15 * buffer.readf64(Zeta, ZBase + 248)); buffer.writef64(Dst, Base + 64, ModQLazyParam(P0 + V, ModQVal, InvQVal)); buffer.writef64(Dst, Base + 72, ModQLazyParam(P0 - V, ModQVal, InvQVal)) end
+				do local V = (C09 * buffer.readf64(Zeta, ZBase + 256) + C13 * buffer.readf64(Zeta, ZBase + 264)) + (C11 * buffer.readf64(Zeta, ZBase + 272) + C15 * buffer.readf64(Zeta, ZBase + 280)); buffer.writef64(Dst, Base + 80, ModQLazyParam(P2 + V, ModQVal, InvQVal)); buffer.writef64(Dst, Base + 88, ModQLazyParam(P2 - V, ModQVal, InvQVal)) end
+				do local V = (C09 * buffer.readf64(Zeta, ZBase + 288) + C13 * buffer.readf64(Zeta, ZBase + 296)) + (C11 * buffer.readf64(Zeta, ZBase + 304) + C15 * buffer.readf64(Zeta, ZBase + 312)); buffer.writef64(Dst, Base + 96, ModQLazyParam(P4 + V, ModQVal, InvQVal)); buffer.writef64(Dst, Base + 104, ModQLazyParam(P4 - V, ModQVal, InvQVal)) end
+				do local V = (C09 * buffer.readf64(Zeta, ZBase + 320) + C13 * buffer.readf64(Zeta, ZBase + 328)) + (C11 * buffer.readf64(Zeta, ZBase + 336) + C15 * buffer.readf64(Zeta, ZBase + 344)); buffer.writef64(Dst, Base + 112, ModQLazyParam(P6 + V, ModQVal, InvQVal)); buffer.writef64(Dst, Base + 120, ModQLazyParam(P6 - V, ModQVal, InvQVal)) end
+			end
+		end
 	end
 end
 
 @native
+local function InverseNTTCore(Poly: buffer, BaseOffset: number, Count: number, ModQVal: number, InvQVal: number, BiasVal: number): ()
+	local Zeta = ZETA_INV
+	local TmpBuf = NTT_TMP
+	for PolyIdx = 0, Count - 1 do
+		local PolySrc = BaseOffset + PolyIdx * 2048
+		local PolyBase = BaseOffset + PolyIdx * 1024
+		for Block = 0, 15 do
+			local Base = PolySrc + Block * 128
+			local TBase = Block * 128
+			local ZBase = Block * 240
+			local _ = buffer.readf64(TmpBuf, TBase)
+			local _ = buffer.readf64(TmpBuf, TBase + 120)
+			local A00, A01, A02, A03 = buffer.readf64(Poly, Base + 0), buffer.readf64(Poly, Base + 8), buffer.readf64(Poly, Base + 16), buffer.readf64(Poly, Base + 24)
+			local S00, D00, S01, D01 = A00 + A01, A00 - A01, A02 + A03, A02 - A03
+			local C00 = S00 + S01; local C01 = ModQLazyParam(D00 * buffer.readf64(Zeta, ZBase + 0) + D01 * buffer.readf64(Zeta, ZBase + 8), ModQVal, InvQVal); local C02 = MulModQLazyParam(S00 - S01, buffer.readf64(Zeta, ZBase + 64), buffer.readf64(Zeta, ZBase + 200), ModQVal); local C03 = ModQLazyParam(D00 * buffer.readf64(Zeta, ZBase + 96) - D01 * buffer.readf64(Zeta, ZBase + 104), ModQVal, InvQVal)
+			local A04, A05, A06, A07 = buffer.readf64(Poly, Base + 32), buffer.readf64(Poly, Base + 40), buffer.readf64(Poly, Base + 48), buffer.readf64(Poly, Base + 56)
+			local S02, D02, S03, D03 = A04 + A05, A04 - A05, A06 + A07, A06 - A07
+			local C04 = S02 + S03; local C05 = ModQLazyParam(D02 * buffer.readf64(Zeta, ZBase + 16) + D03 * buffer.readf64(Zeta, ZBase + 24), ModQVal, InvQVal); local C06 = MulModQLazyParam(S02 - S03, buffer.readf64(Zeta, ZBase + 72), buffer.readf64(Zeta, ZBase + 208), ModQVal); local C07 = ModQLazyParam(D02 * buffer.readf64(Zeta, ZBase + 112) - D03 * buffer.readf64(Zeta, ZBase + 120), ModQVal, InvQVal)
+			local A08, A09, A10, A11 = buffer.readf64(Poly, Base + 64), buffer.readf64(Poly, Base + 72), buffer.readf64(Poly, Base + 80), buffer.readf64(Poly, Base + 88)
+			local S04, D04, S05, D05 = A08 + A09, A08 - A09, A10 + A11, A10 - A11
+			local C08 = S04 + S05; local C09 = ModQLazyParam(D04 * buffer.readf64(Zeta, ZBase + 32) + D05 * buffer.readf64(Zeta, ZBase + 40), ModQVal, InvQVal); local C10 = MulModQLazyParam(S04 - S05, buffer.readf64(Zeta, ZBase + 80), buffer.readf64(Zeta, ZBase + 216), ModQVal); local C11 = ModQLazyParam(D04 * buffer.readf64(Zeta, ZBase + 128) - D05 * buffer.readf64(Zeta, ZBase + 136), ModQVal, InvQVal)
+			local A12, A13, A14, A15 = buffer.readf64(Poly, Base + 96), buffer.readf64(Poly, Base + 104), buffer.readf64(Poly, Base + 112), buffer.readf64(Poly, Base + 120)
+			local S06, D06, S07, D07 = A12 + A13, A12 - A13, A14 + A15, A14 - A15
+			local C12 = S06 + S07; local C13 = ModQLazyParam(D06 * buffer.readf64(Zeta, ZBase + 48) + D07 * buffer.readf64(Zeta, ZBase + 56), ModQVal, InvQVal); local C14 = MulModQLazyParam(S06 - S07, buffer.readf64(Zeta, ZBase + 88), buffer.readf64(Zeta, ZBase + 224), ModQVal); local C15 = ModQLazyParam(D06 * buffer.readf64(Zeta, ZBase + 144) - D07 * buffer.readf64(Zeta, ZBase + 152), ModQVal, InvQVal)
+			local Y1 = buffer.readf64(Zeta, ZBase + 160); local Y2 = buffer.readf64(Zeta, ZBase + 168); local Y0 = buffer.readf64(Zeta, ZBase + 176); local Y1Y0 = buffer.readf64(Zeta, ZBase + 184); local Y2Y0 = buffer.readf64(Zeta, ZBase + 192); local Y0I = buffer.readf64(Zeta, ZBase + 232)
+			do local S0, D0 = C00 + C04, C00 - C04; local S1, D1 = C08 + C12, C08 - C12; buffer.writef64(TmpBuf, TBase + 0, ModQLazyParam(S0 + S1, ModQVal, InvQVal)); buffer.writef64(TmpBuf, TBase + 32, ModQLazyParam(D0 * Y1 + D1 * Y2, ModQVal, InvQVal)); buffer.writef64(TmpBuf, TBase + 64, MulModQLazyParam(S0 - S1, Y0, Y0I, ModQVal)); buffer.writef64(TmpBuf, TBase + 96, ModQLazyParam(D0 * Y1Y0 - D1 * Y2Y0, ModQVal, InvQVal)) end
+			do local S0, D0 = C01 + C05, C01 - C05; local S1, D1 = C09 + C13, C09 - C13; buffer.writef64(TmpBuf, TBase + 8, S0 + S1); buffer.writef64(TmpBuf, TBase + 40, ModQLazyParam(D0 * Y1 + D1 * Y2, ModQVal, InvQVal)); buffer.writef64(TmpBuf, TBase + 72, MulModQLazyParam(S0 - S1, Y0, Y0I, ModQVal)); buffer.writef64(TmpBuf, TBase + 104, ModQLazyParam(D0 * Y1Y0 - D1 * Y2Y0, ModQVal, InvQVal)) end
+			do local S0, D0 = C02 + C06, C02 - C06; local S1, D1 = C10 + C14, C10 - C14; buffer.writef64(TmpBuf, TBase + 16, S0 + S1); buffer.writef64(TmpBuf, TBase + 48, ModQLazyParam(D0 * Y1 + D1 * Y2, ModQVal, InvQVal)); buffer.writef64(TmpBuf, TBase + 80, MulModQLazyParam(S0 - S1, Y0, Y0I, ModQVal)); buffer.writef64(TmpBuf, TBase + 112, ModQLazyParam(D0 * Y1Y0 - D1 * Y2Y0, ModQVal, InvQVal)) end
+			do local S0, D0 = C03 + C07, C03 - C07; local S1, D1 = C11 + C15, C11 - C15; buffer.writef64(TmpBuf, TBase + 24, S0 + S1); buffer.writef64(TmpBuf, TBase + 56, ModQLazyParam(D0 * Y1 + D1 * Y2, ModQVal, InvQVal)); buffer.writef64(TmpBuf, TBase + 88, MulModQLazyParam(S0 - S1, Y0, Y0I, ModQVal)); buffer.writef64(TmpBuf, TBase + 120, ModQLazyParam(D0 * Y1Y0 - D1 * Y2Y0, ModQVal, InvQVal)) end
+		end
+		for Group = 0, 15 do
+			local TBase = Group * 8
+			local Base = PolyBase + Group * 4
+			local _ = buffer.readu32(Poly, Base)
+			local _ = buffer.readu32(Poly, Base + 960)
+			local A00, A01, A02, A03 = buffer.readf64(TmpBuf, TBase + 0), buffer.readf64(TmpBuf, TBase + 128), buffer.readf64(TmpBuf, TBase + 256), buffer.readf64(TmpBuf, TBase + 384)
+			local S00, D00, S01, D01 = A00 + A01, A00 - A01, A02 + A03, A02 - A03
+			local C00 = S00 + S01; local C01 = ModQLazyParam(D00 * IZ15 + D01 * IZ14, ModQVal, InvQVal); local C02 = MulModQLazyParam(S00 - S01, IZ07, IZ07_I, ModQVal); local C03 = ModQLazyParam(D00 * IZ11 - D01 * IZ10, ModQVal, InvQVal)
+			local A04, A05, A06, A07 = buffer.readf64(TmpBuf, TBase + 512), buffer.readf64(TmpBuf, TBase + 640), buffer.readf64(TmpBuf, TBase + 768), buffer.readf64(TmpBuf, TBase + 896)
+			local S02, D02, S03, D03 = A04 + A05, A04 - A05, A06 + A07, A06 - A07
+			local C04 = S02 + S03; local C05 = ModQLazyParam(D02 * IZ13 + D03 * IZ12, ModQVal, InvQVal); local C06 = MulModQLazyParam(S02 - S03, IZ06, IZ06_I, ModQVal); local C07 = ModQLazyParam(D02 * IZ08 + D03 * IZ09, ModQVal, InvQVal)
+			local A08, A09, A10, A11 = buffer.readf64(TmpBuf, TBase + 1024), buffer.readf64(TmpBuf, TBase + 1152), buffer.readf64(TmpBuf, TBase + 1280), buffer.readf64(TmpBuf, TBase + 1408)
+			local S04, D04, S05, D05 = A08 + A09, A08 - A09, A10 + A11, A10 - A11
+			local C08 = S04 + S05; local C09 = ModQLazyParam(D04 * IZ11 + D05 * IZ10, ModQVal, InvQVal); local C10 = MulModQLazyParam(S04 - S05, IZ05, IZ05_I, ModQVal); local C11 = ModQLazyParam(D04 * IZ14 + D05 * IZ15, ModQVal, InvQVal)
+			local A12, A13, A14, A15 = buffer.readf64(TmpBuf, TBase + 1536), buffer.readf64(TmpBuf, TBase + 1664), buffer.readf64(TmpBuf, TBase + 1792), buffer.readf64(TmpBuf, TBase + 1920)
+			local S06, D06, S07, D07 = A12 + A13, A12 - A13, A14 + A15, A14 - A15
+			local C12 = S06 + S07; local C13 = ModQLazyParam(D06 * IZ09 + D07 * IZ08, ModQVal, InvQVal); local C14 = MulModQLazyParam(S06 - S07, IZ04, IZ04_I, ModQVal); local C15 = ModQLazyParam(-D06 * IZ13 + D07 * IZ12, ModQVal, InvQVal)
+			do local S0, D0 = C00 + C04, C00 - C04; local S1, D1 = C08 + C12, C08 - C12; local K1, K2 = (D0 + D1) * IZ_SUM, (D0 - D1) * IZ_DIFF; buffer.writeu32(Poly, Base + 0, MulModQParam(S0 + S1, INV_N, INV_N_INVQ, ModQVal, BiasVal)); buffer.writeu32(Poly, Base + 512, MulModQParam(S0 - S1, IZ01_SCALED, IZ01_SCALED_INVQ, ModQVal, BiasVal)); buffer.writeu32(Poly, Base + 256, ModQParam(K1 + K2, ModQVal, InvQVal, BiasVal)); buffer.writeu32(Poly, Base + 768, ModQParam(K1 - K2, ModQVal, InvQVal, BiasVal)) end
+			do local S0, D0 = C01 + C05, C01 - C05; local S1, D1 = C09 + C13, C09 - C13; local K1, K2 = (D0 + D1) * IZ_SUM, (D0 - D1) * IZ_DIFF; buffer.writeu32(Poly, Base + 64, MulModQParam(S0 + S1, INV_N, INV_N_INVQ, ModQVal, BiasVal)); buffer.writeu32(Poly, Base + 576, MulModQParam(S0 - S1, IZ01_SCALED, IZ01_SCALED_INVQ, ModQVal, BiasVal)); buffer.writeu32(Poly, Base + 320, ModQParam(K1 + K2, ModQVal, InvQVal, BiasVal)); buffer.writeu32(Poly, Base + 832, ModQParam(K1 - K2, ModQVal, InvQVal, BiasVal)) end
+			do local S0, D0 = C02 + C06, C02 - C06; local S1, D1 = C10 + C14, C10 - C14; local K1, K2 = (D0 + D1) * IZ_SUM, (D0 - D1) * IZ_DIFF; buffer.writeu32(Poly, Base + 128, MulModQParam(S0 + S1, INV_N, INV_N_INVQ, ModQVal, BiasVal)); buffer.writeu32(Poly, Base + 640, MulModQParam(S0 - S1, IZ01_SCALED, IZ01_SCALED_INVQ, ModQVal, BiasVal)); buffer.writeu32(Poly, Base + 384, ModQParam(K1 + K2, ModQVal, InvQVal, BiasVal)); buffer.writeu32(Poly, Base + 896, ModQParam(K1 - K2, ModQVal, InvQVal, BiasVal)) end
+			do local S0, D0 = C03 + C07, C03 - C07; local S1, D1 = C11 + C15, C11 - C15; local K1, K2 = (D0 + D1) * IZ_SUM, (D0 - D1) * IZ_DIFF; buffer.writeu32(Poly, Base + 192, MulModQParam(S0 + S1, INV_N, INV_N_INVQ, ModQVal, BiasVal)); buffer.writeu32(Poly, Base + 704, MulModQParam(S0 - S1, IZ01_SCALED, IZ01_SCALED_INVQ, ModQVal, BiasVal)); buffer.writeu32(Poly, Base + 448, ModQParam(K1 + K2, ModQVal, InvQVal, BiasVal)); buffer.writeu32(Poly, Base + 960, ModQParam(K1 - K2, ModQVal, InvQVal, BiasVal)) end
+		end
+	end
+end
+
+@native
+local function InverseNTTProductCore(Factor: buffer, FactorOffset: number, Source: buffer, SourceOffset: number, Poly: buffer, BaseOffset: number, Count: number, ModQVal: number, InvQVal: number, BiasVal: number): ()
+	local Zeta = ZETA_INV
+	local TmpBuf = NTT_TMP
+	for PolyIdx = 0, Count - 1 do
+		local PolySrc = SourceOffset + PolyIdx * 2048
+		local PolyBase = BaseOffset + PolyIdx * 1024
+		for Block = 0, 15 do
+			local FactorBase = FactorOffset + Block * 128
+			local SourceBase = PolySrc + Block * 128
+			local TBase = Block * 128
+			local ZBase = Block * 240
+			local _ = buffer.readf64(TmpBuf, TBase)
+			local _ = buffer.readf64(TmpBuf, TBase + 120)
+			local A00 = ModQLazyParam(buffer.readf64(Factor, FactorBase + 0) * buffer.readf64(Source, SourceBase + 0), ModQVal, InvQVal); local A01 = ModQLazyParam(buffer.readf64(Factor, FactorBase + 8) * buffer.readf64(Source, SourceBase + 8), ModQVal, InvQVal); local A02 = ModQLazyParam(buffer.readf64(Factor, FactorBase + 16) * buffer.readf64(Source, SourceBase + 16), ModQVal, InvQVal); local A03 = ModQLazyParam(buffer.readf64(Factor, FactorBase + 24) * buffer.readf64(Source, SourceBase + 24), ModQVal, InvQVal)
+			local S00, D00, S01, D01 = A00 + A01, A00 - A01, A02 + A03, A02 - A03
+			local C00 = S00 + S01; local C01 = ModQLazyParam(D00 * buffer.readf64(Zeta, ZBase + 0) + D01 * buffer.readf64(Zeta, ZBase + 8), ModQVal, InvQVal); local C02 = MulModQLazyParam(S00 - S01, buffer.readf64(Zeta, ZBase + 64), buffer.readf64(Zeta, ZBase + 200), ModQVal); local C03 = ModQLazyParam(D00 * buffer.readf64(Zeta, ZBase + 96) - D01 * buffer.readf64(Zeta, ZBase + 104), ModQVal, InvQVal)
+			local A04 = ModQLazyParam(buffer.readf64(Factor, FactorBase + 32) * buffer.readf64(Source, SourceBase + 32), ModQVal, InvQVal); local A05 = ModQLazyParam(buffer.readf64(Factor, FactorBase + 40) * buffer.readf64(Source, SourceBase + 40), ModQVal, InvQVal); local A06 = ModQLazyParam(buffer.readf64(Factor, FactorBase + 48) * buffer.readf64(Source, SourceBase + 48), ModQVal, InvQVal); local A07 = ModQLazyParam(buffer.readf64(Factor, FactorBase + 56) * buffer.readf64(Source, SourceBase + 56), ModQVal, InvQVal)
+			local S02, D02, S03, D03 = A04 + A05, A04 - A05, A06 + A07, A06 - A07
+			local C04 = S02 + S03; local C05 = ModQLazyParam(D02 * buffer.readf64(Zeta, ZBase + 16) + D03 * buffer.readf64(Zeta, ZBase + 24), ModQVal, InvQVal); local C06 = MulModQLazyParam(S02 - S03, buffer.readf64(Zeta, ZBase + 72), buffer.readf64(Zeta, ZBase + 208), ModQVal); local C07 = ModQLazyParam(D02 * buffer.readf64(Zeta, ZBase + 112) - D03 * buffer.readf64(Zeta, ZBase + 120), ModQVal, InvQVal)
+			local A08 = ModQLazyParam(buffer.readf64(Factor, FactorBase + 64) * buffer.readf64(Source, SourceBase + 64), ModQVal, InvQVal); local A09 = ModQLazyParam(buffer.readf64(Factor, FactorBase + 72) * buffer.readf64(Source, SourceBase + 72), ModQVal, InvQVal); local A10 = ModQLazyParam(buffer.readf64(Factor, FactorBase + 80) * buffer.readf64(Source, SourceBase + 80), ModQVal, InvQVal); local A11 = ModQLazyParam(buffer.readf64(Factor, FactorBase + 88) * buffer.readf64(Source, SourceBase + 88), ModQVal, InvQVal)
+			local S04, D04, S05, D05 = A08 + A09, A08 - A09, A10 + A11, A10 - A11
+			local C08 = S04 + S05; local C09 = ModQLazyParam(D04 * buffer.readf64(Zeta, ZBase + 32) + D05 * buffer.readf64(Zeta, ZBase + 40), ModQVal, InvQVal); local C10 = MulModQLazyParam(S04 - S05, buffer.readf64(Zeta, ZBase + 80), buffer.readf64(Zeta, ZBase + 216), ModQVal); local C11 = ModQLazyParam(D04 * buffer.readf64(Zeta, ZBase + 128) - D05 * buffer.readf64(Zeta, ZBase + 136), ModQVal, InvQVal)
+			local A12 = ModQLazyParam(buffer.readf64(Factor, FactorBase + 96) * buffer.readf64(Source, SourceBase + 96), ModQVal, InvQVal); local A13 = ModQLazyParam(buffer.readf64(Factor, FactorBase + 104) * buffer.readf64(Source, SourceBase + 104), ModQVal, InvQVal); local A14 = ModQLazyParam(buffer.readf64(Factor, FactorBase + 112) * buffer.readf64(Source, SourceBase + 112), ModQVal, InvQVal); local A15 = ModQLazyParam(buffer.readf64(Factor, FactorBase + 120) * buffer.readf64(Source, SourceBase + 120), ModQVal, InvQVal)
+			local S06, D06, S07, D07 = A12 + A13, A12 - A13, A14 + A15, A14 - A15
+			local C12 = S06 + S07; local C13 = ModQLazyParam(D06 * buffer.readf64(Zeta, ZBase + 48) + D07 * buffer.readf64(Zeta, ZBase + 56), ModQVal, InvQVal); local C14 = MulModQLazyParam(S06 - S07, buffer.readf64(Zeta, ZBase + 88), buffer.readf64(Zeta, ZBase + 224), ModQVal); local C15 = ModQLazyParam(D06 * buffer.readf64(Zeta, ZBase + 144) - D07 * buffer.readf64(Zeta, ZBase + 152), ModQVal, InvQVal)
+			local Y1 = buffer.readf64(Zeta, ZBase + 160); local Y2 = buffer.readf64(Zeta, ZBase + 168); local Y0 = buffer.readf64(Zeta, ZBase + 176); local Y1Y0 = buffer.readf64(Zeta, ZBase + 184); local Y2Y0 = buffer.readf64(Zeta, ZBase + 192); local Y0I = buffer.readf64(Zeta, ZBase + 232)
+			do local S0, D0 = C00 + C04, C00 - C04; local S1, D1 = C08 + C12, C08 - C12; buffer.writef64(TmpBuf, TBase + 0, ModQLazyParam(S0 + S1, ModQVal, InvQVal)); buffer.writef64(TmpBuf, TBase + 32, ModQLazyParam(D0 * Y1 + D1 * Y2, ModQVal, InvQVal)); buffer.writef64(TmpBuf, TBase + 64, MulModQLazyParam(S0 - S1, Y0, Y0I, ModQVal)); buffer.writef64(TmpBuf, TBase + 96, ModQLazyParam(D0 * Y1Y0 - D1 * Y2Y0, ModQVal, InvQVal)) end
+			do local S0, D0 = C01 + C05, C01 - C05; local S1, D1 = C09 + C13, C09 - C13; buffer.writef64(TmpBuf, TBase + 8, S0 + S1); buffer.writef64(TmpBuf, TBase + 40, ModQLazyParam(D0 * Y1 + D1 * Y2, ModQVal, InvQVal)); buffer.writef64(TmpBuf, TBase + 72, MulModQLazyParam(S0 - S1, Y0, Y0I, ModQVal)); buffer.writef64(TmpBuf, TBase + 104, ModQLazyParam(D0 * Y1Y0 - D1 * Y2Y0, ModQVal, InvQVal)) end
+			do local S0, D0 = C02 + C06, C02 - C06; local S1, D1 = C10 + C14, C10 - C14; buffer.writef64(TmpBuf, TBase + 16, S0 + S1); buffer.writef64(TmpBuf, TBase + 48, ModQLazyParam(D0 * Y1 + D1 * Y2, ModQVal, InvQVal)); buffer.writef64(TmpBuf, TBase + 80, MulModQLazyParam(S0 - S1, Y0, Y0I, ModQVal)); buffer.writef64(TmpBuf, TBase + 112, ModQLazyParam(D0 * Y1Y0 - D1 * Y2Y0, ModQVal, InvQVal)) end
+			do local S0, D0 = C03 + C07, C03 - C07; local S1, D1 = C11 + C15, C11 - C15; buffer.writef64(TmpBuf, TBase + 24, S0 + S1); buffer.writef64(TmpBuf, TBase + 56, ModQLazyParam(D0 * Y1 + D1 * Y2, ModQVal, InvQVal)); buffer.writef64(TmpBuf, TBase + 88, MulModQLazyParam(S0 - S1, Y0, Y0I, ModQVal)); buffer.writef64(TmpBuf, TBase + 120, ModQLazyParam(D0 * Y1Y0 - D1 * Y2Y0, ModQVal, InvQVal)) end
+		end
+		for Group = 0, 15 do
+			local TBase = Group * 8
+			local Base = PolyBase + Group * 4
+			local _ = buffer.readu32(Poly, Base)
+			local _ = buffer.readu32(Poly, Base + 960)
+			local A00, A01, A02, A03 = buffer.readf64(TmpBuf, TBase + 0), buffer.readf64(TmpBuf, TBase + 128), buffer.readf64(TmpBuf, TBase + 256), buffer.readf64(TmpBuf, TBase + 384)
+			local S00, D00, S01, D01 = A00 + A01, A00 - A01, A02 + A03, A02 - A03
+			local C00 = S00 + S01; local C01 = ModQLazyParam(D00 * IZ15 + D01 * IZ14, ModQVal, InvQVal); local C02 = MulModQLazyParam(S00 - S01, IZ07, IZ07_I, ModQVal); local C03 = ModQLazyParam(D00 * IZ11 - D01 * IZ10, ModQVal, InvQVal)
+			local A04, A05, A06, A07 = buffer.readf64(TmpBuf, TBase + 512), buffer.readf64(TmpBuf, TBase + 640), buffer.readf64(TmpBuf, TBase + 768), buffer.readf64(TmpBuf, TBase + 896)
+			local S02, D02, S03, D03 = A04 + A05, A04 - A05, A06 + A07, A06 - A07
+			local C04 = S02 + S03; local C05 = ModQLazyParam(D02 * IZ13 + D03 * IZ12, ModQVal, InvQVal); local C06 = MulModQLazyParam(S02 - S03, IZ06, IZ06_I, ModQVal); local C07 = ModQLazyParam(D02 * IZ08 + D03 * IZ09, ModQVal, InvQVal)
+			local A08, A09, A10, A11 = buffer.readf64(TmpBuf, TBase + 1024), buffer.readf64(TmpBuf, TBase + 1152), buffer.readf64(TmpBuf, TBase + 1280), buffer.readf64(TmpBuf, TBase + 1408)
+			local S04, D04, S05, D05 = A08 + A09, A08 - A09, A10 + A11, A10 - A11
+			local C08 = S04 + S05; local C09 = ModQLazyParam(D04 * IZ11 + D05 * IZ10, ModQVal, InvQVal); local C10 = MulModQLazyParam(S04 - S05, IZ05, IZ05_I, ModQVal); local C11 = ModQLazyParam(D04 * IZ14 + D05 * IZ15, ModQVal, InvQVal)
+			local A12, A13, A14, A15 = buffer.readf64(TmpBuf, TBase + 1536), buffer.readf64(TmpBuf, TBase + 1664), buffer.readf64(TmpBuf, TBase + 1792), buffer.readf64(TmpBuf, TBase + 1920)
+			local S06, D06, S07, D07 = A12 + A13, A12 - A13, A14 + A15, A14 - A15
+			local C12 = S06 + S07; local C13 = ModQLazyParam(D06 * IZ09 + D07 * IZ08, ModQVal, InvQVal); local C14 = MulModQLazyParam(S06 - S07, IZ04, IZ04_I, ModQVal); local C15 = ModQLazyParam(-D06 * IZ13 + D07 * IZ12, ModQVal, InvQVal)
+			do local S0, D0 = C00 + C04, C00 - C04; local S1, D1 = C08 + C12, C08 - C12; local K1, K2 = (D0 + D1) * IZ_SUM, (D0 - D1) * IZ_DIFF; buffer.writeu32(Poly, Base + 0, MulModQParam(S0 + S1, INV_N, INV_N_INVQ, ModQVal, BiasVal)); buffer.writeu32(Poly, Base + 512, MulModQParam(S0 - S1, IZ01_SCALED, IZ01_SCALED_INVQ, ModQVal, BiasVal)); buffer.writeu32(Poly, Base + 256, ModQParam(K1 + K2, ModQVal, InvQVal, BiasVal)); buffer.writeu32(Poly, Base + 768, ModQParam(K1 - K2, ModQVal, InvQVal, BiasVal)) end
+			do local S0, D0 = C01 + C05, C01 - C05; local S1, D1 = C09 + C13, C09 - C13; local K1, K2 = (D0 + D1) * IZ_SUM, (D0 - D1) * IZ_DIFF; buffer.writeu32(Poly, Base + 64, MulModQParam(S0 + S1, INV_N, INV_N_INVQ, ModQVal, BiasVal)); buffer.writeu32(Poly, Base + 576, MulModQParam(S0 - S1, IZ01_SCALED, IZ01_SCALED_INVQ, ModQVal, BiasVal)); buffer.writeu32(Poly, Base + 320, ModQParam(K1 + K2, ModQVal, InvQVal, BiasVal)); buffer.writeu32(Poly, Base + 832, ModQParam(K1 - K2, ModQVal, InvQVal, BiasVal)) end
+			do local S0, D0 = C02 + C06, C02 - C06; local S1, D1 = C10 + C14, C10 - C14; local K1, K2 = (D0 + D1) * IZ_SUM, (D0 - D1) * IZ_DIFF; buffer.writeu32(Poly, Base + 128, MulModQParam(S0 + S1, INV_N, INV_N_INVQ, ModQVal, BiasVal)); buffer.writeu32(Poly, Base + 640, MulModQParam(S0 - S1, IZ01_SCALED, IZ01_SCALED_INVQ, ModQVal, BiasVal)); buffer.writeu32(Poly, Base + 384, ModQParam(K1 + K2, ModQVal, InvQVal, BiasVal)); buffer.writeu32(Poly, Base + 896, ModQParam(K1 - K2, ModQVal, InvQVal, BiasVal)) end
+			do local S0, D0 = C03 + C07, C03 - C07; local S1, D1 = C11 + C15, C11 - C15; local K1, K2 = (D0 + D1) * IZ_SUM, (D0 - D1) * IZ_DIFF; buffer.writeu32(Poly, Base + 192, MulModQParam(S0 + S1, INV_N, INV_N_INVQ, ModQVal, BiasVal)); buffer.writeu32(Poly, Base + 704, MulModQParam(S0 - S1, IZ01_SCALED, IZ01_SCALED_INVQ, ModQVal, BiasVal)); buffer.writeu32(Poly, Base + 448, ModQParam(K1 + K2, ModQVal, InvQVal, BiasVal)); buffer.writeu32(Poly, Base + 960, ModQParam(K1 - K2, ModQVal, InvQVal, BiasVal)) end
+		end
+	end
+end
+
+function Ntt.ForwardNTTVec(Src: buffer, Dst: buffer, Count: number): ()
+	ForwardNTTCore(Src, 0, Dst, 0, Count, Q, INV_Q)
+end
+
+function Ntt.InverseNTTVec(Poly: buffer, Count: number): ()
+	InverseNTTCore(Poly, 0, Count, Q, INV_Q, BIAS)
+end
+
+function Ntt.InverseNTTProductVec(Factor: buffer, Source: buffer, Destination: buffer, Count: number): ()
+	InverseNTTProductCore(Factor, 0, Source, 0, Destination, 0, Count, Q, INV_Q, BIAS)
+end
+
 function Ntt.InverseNTTProduct(Factor: buffer, Source: buffer, SourceOffset: number, Poly: buffer, BaseOffset: number): ()
-	local Zeta = ZETA_INV_PACKED
-	for Block = 0, 15 do
-		local Base = BaseOffset + Block * 64
-		local FactorBase = Block * 64
-		local SourceBase = SourceOffset + Block * 64
-		local ZBase = Block * 100
-		local C00 = ModQ(buffer.readu32(Factor, FactorBase + 0) * buffer.readu32(Source, SourceBase + 0)); local C01 = ModQ(buffer.readu32(Factor, FactorBase + 4) * buffer.readu32(Source, SourceBase + 4)); local C02 = ModQ(buffer.readu32(Factor, FactorBase + 8) * buffer.readu32(Source, SourceBase + 8)); local C03 = ModQ(buffer.readu32(Factor, FactorBase + 12) * buffer.readu32(Source, SourceBase + 12))
-		local C04 = ModQ(buffer.readu32(Factor, FactorBase + 16) * buffer.readu32(Source, SourceBase + 16)); local C05 = ModQ(buffer.readu32(Factor, FactorBase + 20) * buffer.readu32(Source, SourceBase + 20)); local C06 = ModQ(buffer.readu32(Factor, FactorBase + 24) * buffer.readu32(Source, SourceBase + 24)); local C07 = ModQ(buffer.readu32(Factor, FactorBase + 28) * buffer.readu32(Source, SourceBase + 28))
-		local C08 = ModQ(buffer.readu32(Factor, FactorBase + 32) * buffer.readu32(Source, SourceBase + 32)); local C09 = ModQ(buffer.readu32(Factor, FactorBase + 36) * buffer.readu32(Source, SourceBase + 36)); local C10 = ModQ(buffer.readu32(Factor, FactorBase + 40) * buffer.readu32(Source, SourceBase + 40)); local C11 = ModQ(buffer.readu32(Factor, FactorBase + 44) * buffer.readu32(Source, SourceBase + 44))
-		local C12 = ModQ(buffer.readu32(Factor, FactorBase + 48) * buffer.readu32(Source, SourceBase + 48)); local C13 = ModQ(buffer.readu32(Factor, FactorBase + 52) * buffer.readu32(Source, SourceBase + 52)); local C14 = ModQ(buffer.readu32(Factor, FactorBase + 56) * buffer.readu32(Source, SourceBase + 56)); local C15 = ModQ(buffer.readu32(Factor, FactorBase + 60) * buffer.readu32(Source, SourceBase + 60))
-		do local S0, D0 = C00 + C01, C00 - C01; local S1, D1 = C02 + C03, C02 - C03; C00 = S0 + S1; C01 = ModQ(D0 * buffer.readi32(Zeta, ZBase + 0) + D1 * buffer.readi32(Zeta, ZBase + 4)); C02 = ModQ((S0 - S1) * buffer.readi32(Zeta, ZBase + 32)); C03 = ModQ(D0 * buffer.readi32(Zeta, ZBase + 48) - D1 * buffer.readi32(Zeta, ZBase + 52)) end
-		do local S0, D0 = C04 + C05, C04 - C05; local S1, D1 = C06 + C07, C06 - C07; C04 = S0 + S1; C05 = ModQ(D0 * buffer.readi32(Zeta, ZBase + 8) + D1 * buffer.readi32(Zeta, ZBase + 12)); C06 = ModQ((S0 - S1) * buffer.readi32(Zeta, ZBase + 36)); C07 = ModQ(D0 * buffer.readi32(Zeta, ZBase + 56) - D1 * buffer.readi32(Zeta, ZBase + 60)) end
-		do local S0, D0 = C08 + C09, C08 - C09; local S1, D1 = C10 + C11, C10 - C11; C08 = S0 + S1; C09 = ModQ(D0 * buffer.readi32(Zeta, ZBase + 16) + D1 * buffer.readi32(Zeta, ZBase + 20)); C10 = ModQ((S0 - S1) * buffer.readi32(Zeta, ZBase + 40)); C11 = ModQ(D0 * buffer.readi32(Zeta, ZBase + 64) - D1 * buffer.readi32(Zeta, ZBase + 68)) end
-		do local S0, D0 = C12 + C13, C12 - C13; local S1, D1 = C14 + C15, C14 - C15; C12 = S0 + S1; C13 = ModQ(D0 * buffer.readi32(Zeta, ZBase + 24) + D1 * buffer.readi32(Zeta, ZBase + 28)); C14 = ModQ((S0 - S1) * buffer.readi32(Zeta, ZBase + 44)); C15 = ModQ(D0 * buffer.readi32(Zeta, ZBase + 72) - D1 * buffer.readi32(Zeta, ZBase + 76)) end
-		local Y1 = buffer.readi32(Zeta, ZBase + 80); local Y2 = buffer.readi32(Zeta, ZBase + 84); local Y0 = buffer.readi32(Zeta, ZBase + 88); local Y1Y0 = buffer.readi32(Zeta, ZBase + 92); local Y2Y0 = buffer.readi32(Zeta, ZBase + 96)
-		do local S0, D0 = C00 + C04, C00 - C04; local S1, D1 = C08 + C12, C08 - C12; C00 = S0 + S1; C04 = ModQ(D0 * Y1 + D1 * Y2); C08 = ModQ((S0 - S1) * Y0); C12 = ModQ(D0 * Y1Y0 - D1 * Y2Y0) end
-		do local S0, D0 = C01 + C05, C01 - C05; local S1, D1 = C09 + C13, C09 - C13; C01 = S0 + S1; C05 = ModQ(D0 * Y1 + D1 * Y2); C09 = ModQ((S0 - S1) * Y0); C13 = ModQ(D0 * Y1Y0 - D1 * Y2Y0) end
-		do local S0, D0 = C02 + C06, C02 - C06; local S1, D1 = C10 + C14, C10 - C14; C02 = S0 + S1; C06 = ModQ(D0 * Y1 + D1 * Y2); C10 = ModQ((S0 - S1) * Y0); C14 = ModQ(D0 * Y1Y0 - D1 * Y2Y0) end
-		do local S0, D0 = C03 + C07, C03 - C07; local S1, D1 = C11 + C15, C11 - C15; C03 = S0 + S1; C07 = ModQ(D0 * Y1 + D1 * Y2); C11 = ModQ((S0 - S1) * Y0); C15 = ModQ(D0 * Y1Y0 - D1 * Y2Y0) end
-		buffer.writeu32(Poly, Base + 0, ModQ(C00)); buffer.writeu32(Poly, Base + 4, C01); buffer.writeu32(Poly, Base + 8, C02); buffer.writeu32(Poly, Base + 12, C03)
-		buffer.writeu32(Poly, Base + 16, C04); buffer.writeu32(Poly, Base + 20, C05); buffer.writeu32(Poly, Base + 24, C06); buffer.writeu32(Poly, Base + 28, C07)
-		buffer.writeu32(Poly, Base + 32, C08); buffer.writeu32(Poly, Base + 36, C09); buffer.writeu32(Poly, Base + 40, C10); buffer.writeu32(Poly, Base + 44, C11)
-		buffer.writeu32(Poly, Base + 48, C12); buffer.writeu32(Poly, Base + 52, C13); buffer.writeu32(Poly, Base + 56, C14); buffer.writeu32(Poly, Base + 60, C15)
-	end
-	for Group = 0, 60, 4 do
-		local Base = BaseOffset + Group
-		local C00 = buffer.readu32(Poly, Base + 0); local C01 = buffer.readu32(Poly, Base + 64); local C02 = buffer.readu32(Poly, Base + 128); local C03 = buffer.readu32(Poly, Base + 192)
-		local C04 = buffer.readu32(Poly, Base + 256); local C05 = buffer.readu32(Poly, Base + 320); local C06 = buffer.readu32(Poly, Base + 384); local C07 = buffer.readu32(Poly, Base + 448)
-		local C08 = buffer.readu32(Poly, Base + 512); local C09 = buffer.readu32(Poly, Base + 576); local C10 = buffer.readu32(Poly, Base + 640); local C11 = buffer.readu32(Poly, Base + 704)
-		local C12 = buffer.readu32(Poly, Base + 768); local C13 = buffer.readu32(Poly, Base + 832); local C14 = buffer.readu32(Poly, Base + 896); local C15 = buffer.readu32(Poly, Base + 960)
-		do local S0, D0 = C00 + C01, C00 - C01; local S1, D1 = C02 + C03, C02 - C03; C00 = S0 + S1; C01 = ModQ(D0 * IZ15 + D1 * IZ14); C02 = ModQ((S0 - S1) * IZ07); C03 = ModQ(D0 * IZ11 - D1 * IZ10) end
-		do local S0, D0 = C04 + C05, C04 - C05; local S1, D1 = C06 + C07, C06 - C07; C04 = S0 + S1; C05 = ModQ(D0 * IZ13 + D1 * IZ12); C06 = ModQ((S0 - S1) * IZ06); C07 = ModQ(D0 * IZ08 + D1 * IZ09) end
-		do local S0, D0 = C08 + C09, C08 - C09; local S1, D1 = C10 + C11, C10 - C11; C08 = S0 + S1; C09 = ModQ(D0 * IZ11 + D1 * IZ10); C10 = ModQ((S0 - S1) * IZ05); C11 = ModQ(D0 * IZ14 + D1 * IZ15) end
-		do local S0, D0 = C12 + C13, C12 - C13; local S1, D1 = C14 + C15, C14 - C15; C12 = S0 + S1; C13 = ModQ(D0 * IZ09 + D1 * IZ08); C14 = ModQ((S0 - S1) * IZ04); C15 = ModQ(-D0 * IZ13 + D1 * IZ12) end
-		do local S0, D0 = C00 + C04, C00 - C04; local S1, D1 = C08 + C12, C08 - C12; C00 = ModQ((S0 + S1) * INV_N); C08 = ModQ((S0 - S1) * IZ01_SCALED); C04 = ModQ(D0 * IZ03_INVN + D1 * IZ02_INVN); C12 = ModQ(D0 * IZ02_INVN + D1 * IZ03_INVN) end
-		do local S0, D0 = C01 + C05, C01 - C05; local S1, D1 = C09 + C13, C09 - C13; C01 = ModQ((S0 + S1) * INV_N); C09 = ModQ((S0 - S1) * IZ01_SCALED); C05 = ModQ(D0 * IZ03_INVN + D1 * IZ02_INVN); C13 = ModQ(D0 * IZ02_INVN + D1 * IZ03_INVN) end
-		do local S0, D0 = C02 + C06, C02 - C06; local S1, D1 = C10 + C14, C10 - C14; C02 = ModQ((S0 + S1) * INV_N); C10 = ModQ((S0 - S1) * IZ01_SCALED); C06 = ModQ(D0 * IZ03_INVN + D1 * IZ02_INVN); C14 = ModQ(D0 * IZ02_INVN + D1 * IZ03_INVN) end
-		do local S0, D0 = C03 + C07, C03 - C07; local S1, D1 = C11 + C15, C11 - C15; C03 = ModQ((S0 + S1) * INV_N); C11 = ModQ((S0 - S1) * IZ01_SCALED); C07 = ModQ(D0 * IZ03_INVN + D1 * IZ02_INVN); C15 = ModQ(D0 * IZ02_INVN + D1 * IZ03_INVN) end
-		buffer.writeu32(Poly, Base + 0, C00); buffer.writeu32(Poly, Base + 64, C01); buffer.writeu32(Poly, Base + 128, C02); buffer.writeu32(Poly, Base + 192, C03)
-		buffer.writeu32(Poly, Base + 256, C04); buffer.writeu32(Poly, Base + 320, C05); buffer.writeu32(Poly, Base + 384, C06); buffer.writeu32(Poly, Base + 448, C07)
-		buffer.writeu32(Poly, Base + 512, C08); buffer.writeu32(Poly, Base + 576, C09); buffer.writeu32(Poly, Base + 640, C10); buffer.writeu32(Poly, Base + 704, C11)
-		buffer.writeu32(Poly, Base + 768, C12); buffer.writeu32(Poly, Base + 832, C13); buffer.writeu32(Poly, Base + 896, C14); buffer.writeu32(Poly, Base + 960, C15)
-	end
+	InverseNTTProductCore(Factor, 0, Source, SourceOffset, Poly, BaseOffset, 1, Q, INV_Q, BIAS)
+end
+
+function Ntt.ClearCaches(): ()
+	buffer.fill(NTT_TMP, 0, 0)
 end
 
 return table.freeze(Ntt)
