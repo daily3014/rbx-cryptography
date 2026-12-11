@@ -1,19 +1,35 @@
+--!strict
+--!optimize 2
+
 --[=[
 	Cryptography library: Conversions
 
 	Return type: string / buffer
-	Example Usage:
+
+	Layout notes:
+		ENCODE_LOOKUP maps each byte to its 2-byte lowercase ASCII hex pair (512 B).
+		DECODE_PAIR is built lazily on first FromHex call (128 KB, 0x0100 for invalid
+		pairs) by bulk-filling invalid markers then writing only the 484 valid hex
+		pairs. EncodeHex (16 B/iter) and FromHexCore (32 hex chars/iter) stream
+		ascending u32 words so buffer bounds checks merge cleanly, and FromHexCore
+		reuses a single word/pair temporary to stay within x64 GPR budget.
+		HEX_SCRATCH and FROM_HEX_SCRATCH are 2 KB module buffers cleared by
+		ClearCaches.
+
+	Example usage:
 		local HexString = Conversions.ToHex(buffer.fromstring("Hello World"))
 		local HexBuffer = Conversions.ToHexBuffer(buffer.fromstring("Hello World"))
 		local OriginalBuffer = Conversions.FromHex("48656c6c6f20576f726c64")
 --]=]
 
---!strict
---!optimize 2
-
 local Caches = require("../Caches")
 
-local ENCODE_LOOKUP = buffer.create(256 * 2) do
+local HEX_SCRATCH_MAX_INPUT = 1024
+local HEX_SCRATCH_BYTES = HEX_SCRATCH_MAX_INPUT * 2
+local FROM_HEX_SCRATCH_BYTES = 2048
+
+local ENCODE_LOOKUP: buffer = buffer.create(512)
+do
 	local HexChars = "0123456789abcdef"
 	for Byte = 0, 255 do
 		local HighChar = string.byte(HexChars, bit32.rshift(Byte, 4) + 1)
@@ -23,6 +39,15 @@ local ENCODE_LOOKUP = buffer.create(256 * 2) do
 end
 
 local DECODE_PAIR: buffer? = nil
+local HEX_SCRATCH: buffer = buffer.create(HEX_SCRATCH_BYTES)
+local FROM_HEX_SCRATCH: buffer = buffer.create(FROM_HEX_SCRATCH_BYTES)
+
+local Conversions = {}
+
+local FormatBufferError: (unknown) -> string
+FormatBufferError = function(Buffer: unknown): string
+	return `Buffer must be a buffer, got {typeof(Buffer)}`
+end
 
 @native
 local function GetDecodePair(): buffer
@@ -32,35 +57,31 @@ local function GetDecodePair(): buffer
 	end
 
 	local Pairs = buffer.create(131072)
-	local INVALID_NIBBLE = 255
-	local Nibbles = buffer.create(256)
-	buffer.fill(Nibbles, 0, INVALID_NIBBLE)
-	for Char = 48, 57 do
-		buffer.writeu8(Nibbles, Char, Char - 48)
-	end
-	for Char = 65, 70 do
-		buffer.writeu8(Nibbles, Char, Char - 55)
-	end
-	for Char = 97, 102 do
-		buffer.writeu8(Nibbles, Char, Char - 87)
+	for Offset = 0, 131068, 4 do
+		buffer.writeu32(Pairs, Offset, 0x01000100)
 	end
 
-	for Second = 0, 255 do
-		local Low = buffer.readu8(Nibbles, Second)
-		local Base = Second * 512
-		if Low == INVALID_NIBBLE then
-			for First = 0, 255 do
-				buffer.writeu16(Pairs, Base + First * 2, 0x100)
-			end
-		else
-			for First = 0, 255 do
-				local High = buffer.readu8(Nibbles, First)
-				if High == INVALID_NIBBLE then
-					buffer.writeu16(Pairs, Base + First * 2, 0x100)
-				else
-					buffer.writeu16(Pairs, Base + First * 2, High * 16 + Low)
-				end
-			end
+	local ValidChars: { number } = {}
+	local ValidValues: { number } = {}
+	for Char = 48, 57 do
+		table.insert(ValidChars, Char)
+		table.insert(ValidValues, Char - 48)
+	end
+	for Char = 65, 70 do
+		table.insert(ValidChars, Char)
+		table.insert(ValidValues, Char - 55)
+	end
+	for Char = 97, 102 do
+		table.insert(ValidChars, Char)
+		table.insert(ValidValues, Char - 87)
+	end
+
+	local Count = #ValidChars
+	for SecondIndex = 1, Count do
+		local Row = ValidChars[SecondIndex] * 512
+		local Low = ValidValues[SecondIndex]
+		for FirstIndex = 1, Count do
+			buffer.writeu16(Pairs, Row + ValidChars[FirstIndex] * 2, ValidValues[FirstIndex] * 16 + Low)
 		end
 	end
 
@@ -68,36 +89,19 @@ local function GetDecodePair(): buffer
 	return Pairs
 end
 
-local HEX_SCRATCH = buffer.create(128)
-local FROM_HEX_SCRATCH = buffer.create(512)
-
-local Conversions = {}
-
 @native
-local function EncodeHex(Buffer: buffer, Length: number, Hex: buffer)
+local function EncodeHex(Buffer: buffer, Length: number, Hex: buffer): ()
 	local Lookup: buffer = ENCODE_LOOKUP
-	local Body = Length - Length % 8
-	for Index = 0, Body - 8, 8 do
-		local Word0 = buffer.readu32(Buffer, Index)
-		local Word1 = buffer.readu32(Buffer, Index + 4)
+	local Body = bit32.band(Length, 0xfffffff0)
+	-- stylua: ignore start
+	for Index = 0, Body - 16, 16 do
 		local Cursor = Index * 2
-		buffer.writeu32(Hex, Cursor, bit32.bor(
-			buffer.readu16(Lookup, bit32.lshift(bit32.band(Word0, 0xff), 1)),
-			bit32.lshift(buffer.readu16(Lookup, bit32.band(bit32.rshift(Word0, 7), 0x1fe)), 16)
-		))
-		buffer.writeu32(Hex, Cursor + 4, bit32.bor(
-			buffer.readu16(Lookup, bit32.band(bit32.rshift(Word0, 15), 0x1fe)),
-			bit32.lshift(buffer.readu16(Lookup, bit32.lshift(bit32.rshift(Word0, 24), 1)), 16)
-		))
-		buffer.writeu32(Hex, Cursor + 8, bit32.bor(
-			buffer.readu16(Lookup, bit32.lshift(bit32.band(Word1, 0xff), 1)),
-			bit32.lshift(buffer.readu16(Lookup, bit32.band(bit32.rshift(Word1, 7), 0x1fe)), 16)
-		))
-		buffer.writeu32(Hex, Cursor + 12, bit32.bor(
-			buffer.readu16(Lookup, bit32.band(bit32.rshift(Word1, 15), 0x1fe)),
-			bit32.lshift(buffer.readu16(Lookup, bit32.lshift(bit32.rshift(Word1, 24), 1)), 16)
-		))
+		do local W = buffer.readu32(Buffer, Index); buffer.writeu32(Hex, Cursor, bit32.bor(buffer.readu16(Lookup, bit32.lshift(bit32.band(W, 0xff), 1)), bit32.lshift(buffer.readu16(Lookup, bit32.band(bit32.rshift(W, 7), 0x1fe)), 16))); buffer.writeu32(Hex, Cursor + 4, bit32.bor(buffer.readu16(Lookup, bit32.band(bit32.rshift(W, 15), 0x1fe)), bit32.lshift(buffer.readu16(Lookup, bit32.lshift(bit32.rshift(W, 24), 1)), 16))) end
+		do local W = buffer.readu32(Buffer, Index + 4); buffer.writeu32(Hex, Cursor + 8, bit32.bor(buffer.readu16(Lookup, bit32.lshift(bit32.band(W, 0xff), 1)), bit32.lshift(buffer.readu16(Lookup, bit32.band(bit32.rshift(W, 7), 0x1fe)), 16))); buffer.writeu32(Hex, Cursor + 12, bit32.bor(buffer.readu16(Lookup, bit32.band(bit32.rshift(W, 15), 0x1fe)), bit32.lshift(buffer.readu16(Lookup, bit32.lshift(bit32.rshift(W, 24), 1)), 16))) end
+		do local W = buffer.readu32(Buffer, Index + 8); buffer.writeu32(Hex, Cursor + 16, bit32.bor(buffer.readu16(Lookup, bit32.lshift(bit32.band(W, 0xff), 1)), bit32.lshift(buffer.readu16(Lookup, bit32.band(bit32.rshift(W, 7), 0x1fe)), 16))); buffer.writeu32(Hex, Cursor + 20, bit32.bor(buffer.readu16(Lookup, bit32.band(bit32.rshift(W, 15), 0x1fe)), bit32.lshift(buffer.readu16(Lookup, bit32.lshift(bit32.rshift(W, 24), 1)), 16))) end
+		do local W = buffer.readu32(Buffer, Index + 12); buffer.writeu32(Hex, Cursor + 24, bit32.bor(buffer.readu16(Lookup, bit32.lshift(bit32.band(W, 0xff), 1)), bit32.lshift(buffer.readu16(Lookup, bit32.band(bit32.rshift(W, 7), 0x1fe)), 16))); buffer.writeu32(Hex, Cursor + 28, bit32.bor(buffer.readu16(Lookup, bit32.band(bit32.rshift(W, 15), 0x1fe)), bit32.lshift(buffer.readu16(Lookup, bit32.lshift(bit32.rshift(W, 24), 1)), 16))) end
 	end
+	-- stylua: ignore end
 	for Index = Body, Length - 1 do
 		buffer.writeu16(Hex, Index * 2, buffer.readu16(Lookup, bit32.lshift(buffer.readu8(Buffer, Index), 1)))
 	end
@@ -105,10 +109,12 @@ end
 
 @native
 function Conversions.ToHex(Buffer: buffer): string
-	if typeof(Buffer) ~= "buffer" then error(`Buffer must be a buffer, got {typeof(Buffer)}`, 2) end
+	if typeof(Buffer) ~= "buffer" then
+		error(FormatBufferError(Buffer), 2)
+	end
 
 	local Length: number = buffer.len(Buffer)
-	if Length <= 64 then
+	if Length <= HEX_SCRATCH_MAX_INPUT then
 		local Hex: buffer = HEX_SCRATCH
 		EncodeHex(Buffer, Length, Hex)
 		return buffer.readstring(Hex, 0, Length * 2)
@@ -121,7 +127,9 @@ end
 
 @native
 function Conversions.ToHexBuffer(Buffer: buffer): buffer
-	if typeof(Buffer) ~= "buffer" then error(`Buffer must be a buffer, got {typeof(Buffer)}`, 2) end
+	if typeof(Buffer) ~= "buffer" then
+		error(FormatBufferError(Buffer), 2)
+	end
 
 	local Length: number = buffer.len(Buffer)
 	local Hex = buffer.create(Length * 2)
@@ -132,34 +140,17 @@ end
 @native
 local function FromHexCore(BufferHex: buffer, Table: buffer, Length: number): buffer?
 	local Buffer = buffer.create(bit32.rshift(Length, 1))
-	local Leftover = Length % 16
-	local Body = Length - Leftover
+	local Body = bit32.band(Length, 0xffffffe0)
 	local Invalid = 0
-
-	for Index = 0, Body - 16, 16 do
-		local Cursor = bit32.rshift(Index, 1)
-		do
-			local Word0 = buffer.readu32(BufferHex, Index)
-			local Word1 = buffer.readu32(BufferHex, Index + 4)
-			local Pair0 = buffer.readu16(Table, bit32.lshift(bit32.band(Word0, 0xffff), 1))
-			local Pair1 = buffer.readu16(Table, bit32.band(bit32.rshift(Word0, 15), 0x1fffe))
-			local Pair2 = buffer.readu16(Table, bit32.lshift(bit32.band(Word1, 0xffff), 1))
-			local Pair3 = buffer.readu16(Table, bit32.band(bit32.rshift(Word1, 15), 0x1fffe))
-			buffer.writeu32(Buffer, Cursor, bit32.bor(Pair0, bit32.lshift(Pair1, 8), bit32.lshift(Pair2, 16), bit32.lshift(Pair3, 24)))
-			Invalid = bit32.bor(Invalid, Pair0, Pair1, Pair2, Pair3)
-		end
-		do
-			local Word2 = buffer.readu32(BufferHex, Index + 8)
-			local Word3 = buffer.readu32(BufferHex, Index + 12)
-			local Pair0 = buffer.readu16(Table, bit32.lshift(bit32.band(Word2, 0xffff), 1))
-			local Pair1 = buffer.readu16(Table, bit32.band(bit32.rshift(Word2, 15), 0x1fffe))
-			local Pair2 = buffer.readu16(Table, bit32.lshift(bit32.band(Word3, 0xffff), 1))
-			local Pair3 = buffer.readu16(Table, bit32.band(bit32.rshift(Word3, 15), 0x1fffe))
-			buffer.writeu32(Buffer, Cursor + 4, bit32.bor(Pair0, bit32.lshift(Pair1, 8), bit32.lshift(Pair2, 16), bit32.lshift(Pair3, 24)))
-			Invalid = bit32.bor(Invalid, Pair0, Pair1, Pair2, Pair3)
-		end
+	-- stylua: ignore start
+	for Index = 0, Body - 32, 32 do
+		local Cursor = Index * 0.5
+		do local W = buffer.readu32(BufferHex, Index); local P = buffer.readu16(Table, bit32.lshift(bit32.band(W, 0xffff), 1)); local Out = P; Invalid = bit32.bor(Invalid, P); P = buffer.readu16(Table, bit32.band(bit32.rshift(W, 15), 0x1fffe)); Out = bit32.bor(Out, bit32.lshift(P, 8)); Invalid = bit32.bor(Invalid, P); W = buffer.readu32(BufferHex, Index + 4); P = buffer.readu16(Table, bit32.lshift(bit32.band(W, 0xffff), 1)); Out = bit32.bor(Out, bit32.lshift(P, 16)); Invalid = bit32.bor(Invalid, P); P = buffer.readu16(Table, bit32.band(bit32.rshift(W, 15), 0x1fffe)); buffer.writeu32(Buffer, Cursor, bit32.bor(Out, bit32.lshift(P, 24))); Invalid = bit32.bor(Invalid, P) end
+		do local W = buffer.readu32(BufferHex, Index + 8); local P = buffer.readu16(Table, bit32.lshift(bit32.band(W, 0xffff), 1)); local Out = P; Invalid = bit32.bor(Invalid, P); P = buffer.readu16(Table, bit32.band(bit32.rshift(W, 15), 0x1fffe)); Out = bit32.bor(Out, bit32.lshift(P, 8)); Invalid = bit32.bor(Invalid, P); W = buffer.readu32(BufferHex, Index + 12); P = buffer.readu16(Table, bit32.lshift(bit32.band(W, 0xffff), 1)); Out = bit32.bor(Out, bit32.lshift(P, 16)); Invalid = bit32.bor(Invalid, P); P = buffer.readu16(Table, bit32.band(bit32.rshift(W, 15), 0x1fffe)); buffer.writeu32(Buffer, Cursor + 4, bit32.bor(Out, bit32.lshift(P, 24))); Invalid = bit32.bor(Invalid, P) end
+		do local W = buffer.readu32(BufferHex, Index + 16); local P = buffer.readu16(Table, bit32.lshift(bit32.band(W, 0xffff), 1)); local Out = P; Invalid = bit32.bor(Invalid, P); P = buffer.readu16(Table, bit32.band(bit32.rshift(W, 15), 0x1fffe)); Out = bit32.bor(Out, bit32.lshift(P, 8)); Invalid = bit32.bor(Invalid, P); W = buffer.readu32(BufferHex, Index + 20); P = buffer.readu16(Table, bit32.lshift(bit32.band(W, 0xffff), 1)); Out = bit32.bor(Out, bit32.lshift(P, 16)); Invalid = bit32.bor(Invalid, P); P = buffer.readu16(Table, bit32.band(bit32.rshift(W, 15), 0x1fffe)); buffer.writeu32(Buffer, Cursor + 8, bit32.bor(Out, bit32.lshift(P, 24))); Invalid = bit32.bor(Invalid, P) end
+		do local W = buffer.readu32(BufferHex, Index + 24); local P = buffer.readu16(Table, bit32.lshift(bit32.band(W, 0xffff), 1)); local Out = P; Invalid = bit32.bor(Invalid, P); P = buffer.readu16(Table, bit32.band(bit32.rshift(W, 15), 0x1fffe)); Out = bit32.bor(Out, bit32.lshift(P, 8)); Invalid = bit32.bor(Invalid, P); W = buffer.readu32(BufferHex, Index + 28); P = buffer.readu16(Table, bit32.lshift(bit32.band(W, 0xffff), 1)); Out = bit32.bor(Out, bit32.lshift(P, 16)); Invalid = bit32.bor(Invalid, P); P = buffer.readu16(Table, bit32.band(bit32.rshift(W, 15), 0x1fffe)); buffer.writeu32(Buffer, Cursor + 12, bit32.bor(Out, bit32.lshift(P, 24))); Invalid = bit32.bor(Invalid, P) end
 	end
-
+	-- stylua: ignore end
 	for Index = Body, Length - 2, 2 do
 		local Pair = buffer.readu16(Table, bit32.lshift(buffer.readu16(BufferHex, Index), 1))
 		buffer.writeu8(Buffer, bit32.rshift(Index, 1), Pair)
@@ -179,10 +170,10 @@ function Conversions.FromHex(Hex: string | buffer): buffer?
 	local Length: number
 	if type(Hex) == "string" then
 		Length = string.len(Hex)
-		if Length % 2 ~= 0 then
+		if bit32.band(Length, 1) ~= 0 then
 			return nil
 		end
-		if Length <= 512 then
+		if Length <= FROM_HEX_SCRATCH_BYTES then
 			BufferHex = FROM_HEX_SCRATCH
 			buffer.writestring(BufferHex, 0, Hex)
 		else
@@ -191,7 +182,7 @@ function Conversions.FromHex(Hex: string | buffer): buffer?
 	elseif typeof(Hex) == "buffer" then
 		BufferHex = Hex
 		Length = buffer.len(BufferHex)
-		if Length % 2 ~= 0 then
+		if bit32.band(Length, 1) ~= 0 then
 			return nil
 		end
 	else
