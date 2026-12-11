@@ -1,6 +1,3 @@
---!strict
---!optimize 2
-
 --[=[
 	Cryptography library: AES-GCM (AES-128, AES-192, AES-256)
 
@@ -39,6 +36,9 @@
 		local Ciphertext, Tag = AES.Encrypt(Plaintext, Key, IV, AAD)
 		local Decrypted = AES.Decrypt(Ciphertext, Key, IV, Tag, AAD)
 --]=]
+
+--!strict
+--!optimize 2
 
 local Caches = require("../Caches")
 

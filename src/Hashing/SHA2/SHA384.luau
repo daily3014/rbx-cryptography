@@ -23,7 +23,9 @@ local IV_384 = SHA512.IV_384
 
 @native
 local function SHA384(Message: buffer, AsHex: boolean?): buffer
-	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+	if typeof(Message) ~= "buffer" then
+		error(`Message must be a buffer, got {typeof(Message)}`, 2)
+	end
 
 	local Result = Digest(Message, IV_384, 48)
 	if AsHex then

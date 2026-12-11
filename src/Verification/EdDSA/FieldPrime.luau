@@ -21,12 +21,14 @@ local M00, M01, M02, M03 = 3 * 2 ^ 73, 3 * 2 ^ 94, 3 * 2 ^ 115, 3 * 2 ^ 136
 local M04, M05, M06, M07 = 3 * 2 ^ 158, 3 * 2 ^ 179, 3 * 2 ^ 200, 3 * 2 ^ 221
 local M08, M09, M10, M11 = 3 * 2 ^ 243, 3 * 2 ^ 264, 3 * 2 ^ 285, 3 * 2 ^ 306
 
-local SQUARES: buffer = buffer.fromstring("\000\000\000\000\096\065\045\065\000\000\000\000\080\058\137\066\z
-	\000\000\000\000\195\157\232\067\000\000\000\000\240\200\047\069\z
-	\000\000\000\000\128\180\026\070\000\000\000\000\140\161\199\071\z
-	\000\000\000\000\167\215\059\073\000\000\000\000\188\039\099\074\z
-	\000\000\000\000\128\166\197\075\000\000\000\000\176\240\253\076\z
-	\000\000\000\000\248\009\096\078\000\000\000\000\146\193\197\079")
+local SQUARES: buffer = buffer.fromstring(
+	"\000\000\000\000\096\065\045\065\000\000\000\000\080\058\137\066"
+		.. "\000\000\000\000\195\157\232\067\000\000\000\000\240\200\047\069"
+		.. "\000\000\000\000\128\180\026\070\000\000\000\000\140\161\199\071"
+		.. "\000\000\000\000\167\215\059\073\000\000\000\000\188\039\099\074"
+		.. "\000\000\000\000\128\166\197\075\000\000\000\000\176\240\253\076"
+		.. "\000\000\000\000\248\009\096\078\000\000\000\000\146\193\197\079"
+)
 
 local CANON_SCRATCH: buffer = buffer.create(SIZE)
 local INV_T0: buffer = buffer.create(SIZE)
@@ -37,6 +39,7 @@ local INV_T4: buffer = buffer.create(SIZE)
 
 local FieldPrime = {}
 
+-- stylua: ignore start
 @native
 function FieldPrime.Neg(ElementA: buffer, Storage: buffer?): buffer
 	local Buf = Storage or buffer.create(SIZE)
@@ -146,6 +149,7 @@ local function MulCore(A: buffer, B: buffer, Out: buffer): ()
 	buffer.writef64(Out, 32, C04); buffer.writef64(Out, 40, C05); buffer.writef64(Out, 48, C06); buffer.writef64(Out, 56, C07)
 	buffer.writef64(Out, 64, C08); buffer.writef64(Out, 72, C09); buffer.writef64(Out, 80, C10); buffer.writef64(Out, 88, C11)
 end
+-- stylua: ignore end
 
 function FieldPrime.Mul(ElementA: buffer, ElementB: buffer, Storage: buffer?): buffer
 	local Buf = Storage or buffer.create(SIZE)
@@ -153,6 +157,7 @@ function FieldPrime.Mul(ElementA: buffer, ElementB: buffer, Storage: buffer?): b
 	return Buf
 end
 
+-- stylua: ignore start
 @native
 local function SquareCore(A: buffer, Out: buffer): ()
 	local _ = buffer.readf64(Out, 88)
@@ -262,10 +267,12 @@ local function NSquareCore(ElementA: buffer, SquareCount: number, Out: buffer): 
 	buffer.writef64(Out, 32, A04); buffer.writef64(Out, 40, A05); buffer.writef64(Out, 48, A06); buffer.writef64(Out, 56, A07)
 	buffer.writef64(Out, 64, A08); buffer.writef64(Out, 72, A09); buffer.writef64(Out, 80, A10); buffer.writef64(Out, 88, A11)
 end
+-- stylua: ignore end
 
 local MAX_L00 = 2 ^ 22 - 19
 local SUM_MAX_1_11 = 9 * (2 ^ 21 - 1) + 2 * (2 ^ 22 - 1)
 
+-- stylua: ignore start
 @native
 local function CanonicalizeCore(ElementA: buffer, Out: buffer): ()
 	local _ = buffer.readf64(Out, 88)
@@ -295,6 +302,7 @@ local function CanonicalizeCore(ElementA: buffer, Out: buffer): ()
 	buffer.writef64(Out, 32, A04 * Keep); buffer.writef64(Out, 40, A05 * Keep); buffer.writef64(Out, 48, A06 * Keep); buffer.writef64(Out, 56, A07 * Keep)
 	buffer.writef64(Out, 64, A08 * Keep); buffer.writef64(Out, 72, A09 * Keep); buffer.writef64(Out, 80, A10 * Keep); buffer.writef64(Out, 88, A11 * Keep)
 end
+-- stylua: ignore end
 
 function FieldPrime.Canonicalize(ElementA: buffer, Storage: buffer?): buffer
 	local Buf = Storage or buffer.create(SIZE)
@@ -307,19 +315,21 @@ function FieldPrime.Eqz(ElementA: buffer): boolean
 	local Canonical = CANON_SCRATCH
 	CanonicalizeCore(ElementA, Canonical)
 	return buffer.readf64(Canonical, 0)
-		+ buffer.readf64(Canonical, 8)
-		+ buffer.readf64(Canonical, 16)
-		+ buffer.readf64(Canonical, 24)
-		+ buffer.readf64(Canonical, 32)
-		+ buffer.readf64(Canonical, 40)
-		+ buffer.readf64(Canonical, 48)
-		+ buffer.readf64(Canonical, 56)
-		+ buffer.readf64(Canonical, 64)
-		+ buffer.readf64(Canonical, 72)
-		+ buffer.readf64(Canonical, 80)
-		+ buffer.readf64(Canonical, 88) == 0
+			+ buffer.readf64(Canonical, 8)
+			+ buffer.readf64(Canonical, 16)
+			+ buffer.readf64(Canonical, 24)
+			+ buffer.readf64(Canonical, 32)
+			+ buffer.readf64(Canonical, 40)
+			+ buffer.readf64(Canonical, 48)
+			+ buffer.readf64(Canonical, 56)
+			+ buffer.readf64(Canonical, 64)
+			+ buffer.readf64(Canonical, 72)
+			+ buffer.readf64(Canonical, 80)
+			+ buffer.readf64(Canonical, 88)
+		== 0
 end
 
+-- stylua: ignore start
 @native
 local function EqCore(ElementA: buffer, ElementB: buffer): boolean
 	local Scratch = CANON_SCRATCH
@@ -333,6 +343,7 @@ local function EqCore(ElementA: buffer, ElementB: buffer): boolean
 	end
 	return Acc == 0
 end
+-- stylua: ignore end
 
 local INV_RADIX26 = 2 ^ -26
 local INV19_MOD_2_26 = 7064091
@@ -720,6 +731,7 @@ local function Divsteps26(ZetaIn: number, FIn: number, GIn: number): (number, nu
 		R - bit32.rshift(R, 31) * TWO_POW_32
 end
 
+-- stylua: ignore start
 @native
 local function InvertCore(ElementA: buffer, Out: buffer, Canonical: buffer, FB: buffer, GB: buffer, DB: buffer, EB: buffer): ()
 	CanonicalizeCore(ElementA, Canonical)
@@ -916,6 +928,7 @@ local function InvertCore(ElementA: buffer, Out: buffer, Canonical: buffer, FB: 
 	buffer.writef64(Out, 88, buffer.readf64(DB, 72) * (Sign * 2 ^ 234))
 	CarryCore(Out, Out)
 end
+-- stylua: ignore end
 
 function FieldPrime.Invert(ElementA: buffer, Storage: buffer?): buffer
 	local Buf = Storage or buffer.create(SIZE)

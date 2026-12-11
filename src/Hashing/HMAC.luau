@@ -23,7 +23,14 @@ local ToHexBuffer = Conversions.ToHexBuffer
 export type HashFunction = (Message: buffer, ...any) -> buffer
 
 export type StateParts = {
-	read Digest: (Message: buffer, InitialState: buffer, OutputBytes: number, PrefixBytes: number?, Output: buffer?, ExplicitLength: number?) -> buffer,
+	read Digest: (
+		Message: buffer,
+		InitialState: buffer,
+		OutputBytes: number,
+		PrefixBytes: number?,
+		Output: buffer?,
+		ExplicitLength: number?
+	) -> buffer,
 	read Compress: (Blocks: buffer, Offset: number, Length: number, State: buffer) -> (),
 	read IV: buffer,
 	read StateBytes: number,
@@ -76,7 +83,15 @@ local function WritePaddedKey(Target: buffer, Key: buffer, KeyLength: number, Bl
 end
 
 @native
-local function LoadKeyStates(Parts: StateParts, BlockBytes: number, OutputBytes: number, Key: buffer, KeyLength: number, InnerState: buffer, OuterState: buffer): ()
+local function LoadKeyStates(
+	Parts: StateParts,
+	BlockBytes: number,
+	OutputBytes: number,
+	Key: buffer,
+	KeyLength: number,
+	InnerState: buffer,
+	OuterState: buffer
+): ()
 	local InitialState = Parts.IV
 	local BlockKey = Key
 	local BlockKeyLength = KeyLength
@@ -98,16 +113,41 @@ local function LoadKeyStates(Parts: StateParts, BlockBytes: number, OutputBytes:
 end
 
 @native
-local function ComputeWithStates(Parts: StateParts, BlockBytes: number, OutputBytes: number, Message: buffer, MessageLength: number, InnerState: buffer, OuterState: buffer, Output: buffer?): buffer
+local function ComputeWithStates(
+	Parts: StateParts,
+	BlockBytes: number,
+	OutputBytes: number,
+	Message: buffer,
+	MessageLength: number,
+	InnerState: buffer,
+	OuterState: buffer,
+	Output: buffer?
+): buffer
 	local Digest = Parts.Digest
 	Digest(Message, InnerState, OutputBytes, BlockBytes, INNER_DIGEST_SCRATCH, MessageLength)
 	return Digest(INNER_DIGEST_SCRATCH, OuterState, OutputBytes, BlockBytes, Output, OutputBytes)
 end
 
 @native
-local function ComputeWithParts(Parts: StateParts, BlockBytes: number, OutputBytes: number, Message: buffer, Key: buffer, Output: buffer?): buffer
+local function ComputeWithParts(
+	Parts: StateParts,
+	BlockBytes: number,
+	OutputBytes: number,
+	Message: buffer,
+	Key: buffer,
+	Output: buffer?
+): buffer
 	LoadKeyStates(Parts, BlockBytes, OutputBytes, Key, buffer.len(Key), INNER_SCRATCH, OUTER_SCRATCH)
-	return ComputeWithStates(Parts, BlockBytes, OutputBytes, Message, buffer.len(Message), INNER_SCRATCH, OUTER_SCRATCH, Output)
+	return ComputeWithStates(
+		Parts,
+		BlockBytes,
+		OutputBytes,
+		Message,
+		buffer.len(Message),
+		INNER_SCRATCH,
+		OUTER_SCRATCH,
+		Output
+	)
 end
 
 local function BlockKeyOf(Hash: HashFunction, BlockBytes: number, Key: buffer): (buffer, number)
@@ -192,8 +232,12 @@ function HMAC.For(Spec: Spec): Mac
 
 	if Parts then
 		return @native function(Message: buffer, Key: buffer, AsHex: boolean?): buffer
-			if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
-			if typeof(Key) ~= "buffer" then error(`Key must be a buffer, got {typeof(Key)}`, 2) end
+			if typeof(Message) ~= "buffer" then
+				error(`Message must be a buffer, got {typeof(Message)}`, 2)
+			end
+			if typeof(Key) ~= "buffer" then
+				error(`Key must be a buffer, got {typeof(Key)}`, 2)
+			end
 
 			local Digest = ComputeWithParts(Parts, BlockBytes, OutputBytes, Message, Key)
 			if AsHex then
@@ -204,8 +248,12 @@ function HMAC.For(Spec: Spec): Mac
 	end
 
 	return @native function(Message: buffer, Key: buffer, AsHex: boolean?): buffer
-		if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
-		if typeof(Key) ~= "buffer" then error(`Key must be a buffer, got {typeof(Key)}`, 2) end
+		if typeof(Message) ~= "buffer" then
+			error(`Message must be a buffer, got {typeof(Message)}`, 2)
+		end
+		if typeof(Key) ~= "buffer" then
+			error(`Key must be a buffer, got {typeof(Key)}`, 2)
+		end
 
 		local Digest = ComputeTwoPass(Hash, BlockBytes, Message, Key)
 		if AsHex then
@@ -217,12 +265,16 @@ end
 
 function HMAC.KeyedFor(Spec: Spec): (Key: buffer) -> KeyedMac
 	return function(Key: buffer): KeyedMac
-		if typeof(Key) ~= "buffer" then error(`Key must be a buffer, got {typeof(Key)}`, 2) end
+		if typeof(Key) ~= "buffer" then
+			error(`Key must be a buffer, got {typeof(Key)}`, 2)
+		end
 
 		local Mac = HMAC.Prepare(Spec, Key)
 
 		return @native function(Message: buffer, AsHex: boolean?): buffer
-			if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+			if typeof(Message) ~= "buffer" then
+				error(`Message must be a buffer, got {typeof(Message)}`, 2)
+			end
 
 			local Digest = Mac(Message)
 			if AsHex then

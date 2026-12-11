@@ -32,6 +32,7 @@ local ToHexBuffer = Conversions.ToHexBuffer
 local STATE: buffer = buffer.create(20)
 local TAIL: buffer = buffer.create(128)
 
+-- stylua: ignore start
 @native
 local function Compress(Blocks: buffer, Offset: number, Length: number, State: buffer): ()
 	for Position = Offset, Offset + Length - 1, 64 do
@@ -287,6 +288,7 @@ local function Compress(Blocks: buffer, Offset: number, Length: number, State: b
 		buffer.writeu32(State, 16, bit32.bor(buffer.readu32(State, 16) + S4, 0))
 	end
 end
+-- stylua: ignore end
 
 @native
 local function ClearBlock64(Tail: buffer, Offset: number): ()
@@ -301,7 +303,14 @@ local function ClearBlock64(Tail: buffer, Offset: number): ()
 end
 
 @native
-local function FeedSalted(Message: buffer, MessageLength: number, Salt: buffer, SaltLength: number, State: buffer, Tail: buffer): number
+local function FeedSalted(
+	Message: buffer,
+	MessageLength: number,
+	Salt: buffer,
+	SaltLength: number,
+	State: buffer,
+	Tail: buffer
+): number
 	local MsgTail = bit32.band(MessageLength, 63)
 	local MsgFull = MessageLength - MsgTail
 	if MsgFull > 0 then
@@ -355,8 +364,12 @@ end
 
 @native
 local function SHA1(Message: buffer, Salt: buffer?, AsHex: boolean?): buffer
-	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
-	if Salt ~= nil and typeof(Salt) ~= "buffer" then error(`Salt must be a buffer or nil, got {typeof(Salt)}`, 2) end
+	if typeof(Message) ~= "buffer" then
+		error(`Message must be a buffer, got {typeof(Message)}`, 2)
+	end
+	if Salt ~= nil and typeof(Salt) ~= "buffer" then
+		error(`Salt must be a buffer or nil, got {typeof(Salt)}`, 2)
+	end
 
 	local State = STATE
 	buffer.writeu32(State, 0, 0x67452301)

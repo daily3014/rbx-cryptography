@@ -4,6 +4,9 @@
 	Provides cryptographic sampling functions for ML-KEM:
 	- SampleNttFromState: Rejection sampling for uniform polynomials in NTT domain
 	- SamplePolyCbd2/3FromState: Direct-from-Keccak-state SWAR CBD writing signed f64
+		(in SHA3's bit-interleaved state, bit 2k of lane L is bit k of A at State[L*4]
+		and bit 2k+1 is bit k of B at State[100+L*4], so CBD2 computes all 16
+		coefficients per lane without de-interleaving)
 	- GenerateMatrix: Generates k x k transposed [coeff][i][j] f64 matrix A from rho
 	- GenerateKeyGenVectors / GenerateEncryptVectors: Fused noise vector sampling
 --]=]
@@ -60,6 +63,7 @@ local function InterleaveSeed32(Src: buffer, SrcOffset: number, Dst: buffer): ()
 	buffer.writeu32(Dst, 24, bit32.bnot(buffer.readu32(Dst, 24)))
 end
 
+-- stylua: ignore start
 @native
 local function ZeroTailState(State: buffer, Lane16Odd: number, Lane20Odd: number): ()
 	buffer.writef64(State, 20, 0); buffer.writeu32(State, 28, 0); buffer.writeu32(State, 32, 0xFFFFFFFF); buffer.writef64(State, 36, 0)
@@ -69,11 +73,8 @@ local function ZeroTailState(State: buffer, Lane16Odd: number, Lane20Odd: number
 	buffer.writeu32(State, 144, 0); buffer.writeu32(State, 148, 0xFFFFFFFF); buffer.writef64(State, 152, 0); buffer.writeu32(State, 160, 0); buffer.writeu32(State, 164, Lane16Odd)
 	buffer.writeu32(State, 168, 0xFFFFFFFF); buffer.writef64(State, 172, 0); buffer.writeu32(State, 180, Lane20Odd); buffer.writef64(State, 184, 0); buffer.writef64(State, 192, 0)
 end
+-- stylua: ignore end
 
--- Direct-from-Keccak-state SWAR CBD2 (16 lanes = 128 bytes = 256 coeffs, skipping SHA3.Extract):
--- In SHA3's bit-interleaved state, bit 2k of lane L is bit k of A (State[L*4]) and
--- bit 2k+1 is bit k of B (State[100+L*4]). Thus (b4j + b4j+1) - (b4j+2 + b4j+3) is
--- computed directly across all 16 coefficients of a lane without de-interleaving.
 @native
 local function SamplePolyCbd2FromState(State: buffer, Poly: buffer, BaseOffset: number): ()
 	local Comp = COMP_MASK
@@ -84,7 +85,11 @@ local function SamplePolyCbd2FromState(State: buffer, Poly: buffer, BaseOffset: 
 		local Sa = bit32.bor(bit32.band(A, 0x55555555) + bit32.band(B, 0x55555555), 0)
 		local Sb = bit32.bor(bit32.band(bit32.rshift(A, 1), 0x55555555) + bit32.band(bit32.rshift(B, 1), 0x55555555), 0)
 		local De = bit32.bor(bit32.bor(bit32.band(Sa, 0x33333333) + 0x22222222, 0) - bit32.band(Sb, 0x33333333), 0)
-		local Do = bit32.bor(bit32.bor(bit32.band(bit32.rshift(Sa, 2), 0x33333333) + 0x22222222, 0) - bit32.band(bit32.rshift(Sb, 2), 0x33333333), 0)
+		local Do = bit32.bor(
+			bit32.bor(bit32.band(bit32.rshift(Sa, 2), 0x33333333) + 0x22222222, 0)
+				- bit32.band(bit32.rshift(Sb, 2), 0x33333333),
+			0
+		)
 		local Out = BaseOffset + Lane * 128
 		local _ = buffer.readf64(Poly, Out)
 		local _ = buffer.readf64(Poly, Out + 120)
@@ -107,6 +112,7 @@ local function SamplePolyCbd2FromState(State: buffer, Poly: buffer, BaseOffset: 
 	end
 end
 
+-- stylua: ignore start
 @native
 local function SamplePolyCbd3FromState(State: buffer, Poly: buffer, BaseOffset: number): ()
 	local Comp = COMP_MASK
@@ -163,6 +169,7 @@ local function SamplePolyCbd3FromState(State: buffer, Poly: buffer, BaseOffset: 
 		end
 	end
 end
+-- stylua: ignore end
 
 @native
 local function SampleNttFromState(State: buffer, Mat: buffer, PolyBase: number, Stride: number): ()
@@ -268,6 +275,7 @@ local function SeedMatches(Cached: buffer, Rho: buffer, RhoOffset: number): bool
 	return bit32.bor(D0, D1) == 0
 end
 
+-- stylua: ignore start
 @native
 local function GenerateMatrix(K: number, Rho: buffer, RhoOffset: number): buffer
 	local Cached = MATRIX_CACHE_VALUE
@@ -350,18 +358,35 @@ local function GenerateVectorWithSeed(K: number, Eta: number, Nonce: number, Out
 		end
 	end
 end
+-- stylua: ignore end
 
 local Sampling = {
 	GenerateMatrix = GenerateMatrix,
 }
 
-function Sampling.GenerateKeyGenVectors(K: number, Eta1: number, Seed: buffer, SeedOffset: number, S: buffer, E: buffer): ()
+function Sampling.GenerateKeyGenVectors(
+	K: number,
+	Eta1: number,
+	Seed: buffer,
+	SeedOffset: number,
+	S: buffer,
+	E: buffer
+): ()
 	InterleaveSeed32(Seed, SeedOffset, SEED_BUF)
 	GenerateVectorWithSeed(K, Eta1, 0, S)
 	GenerateVectorWithSeed(K, Eta1, K, E)
 end
 
-function Sampling.GenerateEncryptVectors(K: number, Eta1: number, Eta2: number, Seed: buffer, SeedOffset: number, R: buffer, E1: buffer, E2: buffer): ()
+function Sampling.GenerateEncryptVectors(
+	K: number,
+	Eta1: number,
+	Eta2: number,
+	Seed: buffer,
+	SeedOffset: number,
+	R: buffer,
+	E1: buffer,
+	E2: buffer
+): ()
 	InterleaveSeed32(Seed, SeedOffset, SEED_BUF)
 	GenerateVectorWithSeed(K, Eta1, 0, R)
 	GenerateVectorWithSeed(K, Eta2, K, E1)

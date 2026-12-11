@@ -6,13 +6,25 @@ local Caches = require("@self/Caches")
 local Preload: (...string) -> ()
 
 local Cryptography = Lazy.Group("Cryptography", {
-	Hashing = function() return require("@self/Hashing") end,
-	Utilities = function() return require("@self/Utilities") end,
-	Encryption = function() return require("@self/Encryption") end,
-	Verification = function() return require("@self/Verification") end,
+	Hashing = function()
+		return require("@self/Hashing")
+	end,
+	Utilities = function()
+		return require("@self/Utilities")
+	end,
+	Encryption = function()
+		return require("@self/Encryption")
+	end,
+	Verification = function()
+		return require("@self/Verification")
+	end,
 
-	Preload = function() return Preload end,
-	ClearCaches = function() return Caches.ClearAll end,
+	Preload = function()
+		return Preload
+	end,
+	ClearCaches = function()
+		return Caches.ClearAll
+	end,
 })
 
 function Preload(...: string)

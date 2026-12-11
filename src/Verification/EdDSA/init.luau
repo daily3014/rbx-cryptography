@@ -55,16 +55,16 @@ local HASH_IN_SCRATCH: buffer = buffer.create(HASH_IN_SIZE)
 local HASH_OUT_SCRATCH: buffer = buffer.create(64)
 
 local SMALL_ORDER: buffer = buffer.fromstring(
-	"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\z
-	\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\z
-	\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\z
-	\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\z
-	\x26\xE8\x95\x8F\xC2\xB2\x27\xB0\x45\xC3\xF4\x89\xF2\xEF\x98\xF0\z
-	\xD5\xDF\xAC\x05\xD3\xC6\x33\x39\xB1\x38\x02\x88\x6D\x53\xFC\x05\z
-	\xC7\x17\x6A\x70\x3D\x4D\xD8\x4F\xBA\x3C\x0B\x76\x0D\x10\x67\x0F\z
-	\x2A\x20\x53\xFA\x2C\x39\xCC\xC6\x4E\xC7\xFD\x77\x92\xAC\x03\x7A\z
-	\xEC\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\z
-	\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x7F"
+	"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+		.. "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+		.. "\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+		.. "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+		.. "\x26\xE8\x95\x8F\xC2\xB2\x27\xB0\x45\xC3\xF4\x89\xF2\xEF\x98\xF0"
+		.. "\xD5\xDF\xAC\x05\xD3\xC6\x33\x39\xB1\x38\x02\x88\x6D\x53\xFC\x05"
+		.. "\xC7\x17\x6A\x70\x3D\x4D\xD8\x4F\xBA\x3C\x0B\x76\x0D\x10\x67\x0F"
+		.. "\x2A\x20\x53\xFA\x2C\x39\xCC\xC6\x4E\xC7\xFD\x77\x92\xAC\x03\x7A"
+		.. "\xEC\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF"
+		.. "\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x7F"
 )
 
 local function Hash2(A: buffer, AOff: number, ALen: number, B: buffer, BLen: number): buffer
@@ -109,8 +109,13 @@ end
 @native
 local function IsSmallOrder(Encoded: buffer): boolean
 	local Table = SMALL_ORDER
-	local Word0, Word1, Word2, Word3 = buffer.readu32(Encoded, 0), buffer.readu32(Encoded, 4), buffer.readu32(Encoded, 8), buffer.readu32(Encoded, 12)
-	local Word4, Word5, Word6, Word7 = buffer.readu32(Encoded, 16), buffer.readu32(Encoded, 20), buffer.readu32(Encoded, 24), bit32.band(buffer.readu32(Encoded, 28), 0x7FFFFFFF)
+	local Word0, Word1, Word2, Word3 =
+		buffer.readu32(Encoded, 0), buffer.readu32(Encoded, 4), buffer.readu32(Encoded, 8), buffer.readu32(Encoded, 12)
+	local Word4, Word5, Word6, Word7 =
+		buffer.readu32(Encoded, 16),
+		buffer.readu32(Encoded, 20),
+		buffer.readu32(Encoded, 24),
+		bit32.band(buffer.readu32(Encoded, 28), 0x7FFFFFFF)
 
 	for Offset = 0, 128, 32 do
 		local Difference = bit32.bor(
@@ -135,7 +140,7 @@ local function IsSmallOrder(Encoded: buffer): boolean
 	return false
 end
 
-local function PublicKey(SecretKey: buffer): buffer
+local function DerivePublicKey(SecretKey: buffer): buffer
 	if SecretKey == nil then
 		error("SecretKey cannot be nil", 2)
 	end
@@ -302,7 +307,18 @@ local function Verify(Message: buffer, PublicKey: buffer, Signature: buffer): bo
 	local ActiveTable = if ActiveKnown.IsAffine then ActiveKnown.AffineTable else ActiveKnown.Table
 	local ActiveWidth = if ActiveKnown.IsAffine then 6 else 4
 	Edwards25519.WindowedNAFTable(POINT_A, 4, VERIFY_R_TABLE)
-	return Edwards25519.VerifyCheckWithTables(VERIFY_R_TABLE, 4, 120, ActiveTable, ActiveWidth, 96, ActiveKnown.IsAffine, Halves, Negative, VERIFY_B_SCALARS)
+	return Edwards25519.VerifyCheckWithTables(
+		VERIFY_R_TABLE,
+		4,
+		120,
+		ActiveTable,
+		ActiveWidth,
+		96,
+		ActiveKnown.IsAffine,
+		Halves,
+		Negative,
+		VERIFY_B_SCALARS
+	)
 end
 
 local function ClearCaches(): ()
@@ -328,7 +344,7 @@ local function ClearCaches(): ()
 end
 
 local EDDSA = Lazy.Attach({
-	PublicKey = PublicKey,
+	PublicKey = DerivePublicKey,
 	Sign = Sign,
 	Verify = Verify,
 	ClearCaches = ClearCaches,

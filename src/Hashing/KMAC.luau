@@ -104,6 +104,7 @@ local function RightEncode(Value: number): (buffer, number)
 	return Result, ByteLength + 1
 end
 
+-- stylua: ignore start
 @native
 local function AbsorbPartial(State: buffer, Input: buffer, Length: number): ()
 	local Lanes = bit32.rshift(Length, 3)
@@ -168,6 +169,7 @@ local function AbsorbPartial(State: buffer, Input: buffer, Length: number): ()
 		buffer.writeu32(State, EndAll + 100, bit32.bxor(buffer.readu32(State, EndAll + 100), bit32.rshift(Lo, 16)))
 	end
 end
+-- stylua: ignore end
 
 local function BuildEmptyCustomState(RateBytes: number): buffer
 	local InitState = buffer.create(200)
@@ -188,7 +190,14 @@ local EMPTY_CUSTOM_STATE_128: buffer = BuildEmptyCustomState(168)
 local EMPTY_CUSTOM_STATE_256: buffer = BuildEmptyCustomState(136)
 
 @native
-local function KMACCore(Data: buffer, Key: buffer, Output: buffer, CustomBuffer: buffer?, RateBytes: number, EmptyCustomState: buffer): ()
+local function KMACCore(
+	Data: buffer,
+	Key: buffer,
+	Output: buffer,
+	CustomBuffer: buffer?,
+	RateBytes: number,
+	EmptyCustomState: buffer
+): ()
 	local State = STATE
 	local PadBlock = PAD_BLOCK
 	local OutputBytes: number = buffer.len(Output)
@@ -295,10 +304,18 @@ end
 
 @native
 function KMAC.KMAC128(Message: buffer, Key: buffer, Output: buffer, Customization: buffer?, AsHex: boolean?): buffer
-	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
-	if typeof(Key) ~= "buffer" then error(`Key must be a buffer, got {typeof(Key)}`, 2) end
-	if typeof(Output) ~= "buffer" then error(`Output must be a buffer, got {typeof(Output)}`, 2) end
-	if Customization ~= nil and typeof(Customization) ~= "buffer" then error(`Customization must be a buffer or nil, got {typeof(Customization)}`, 2) end
+	if typeof(Message) ~= "buffer" then
+		error(`Message must be a buffer, got {typeof(Message)}`, 2)
+	end
+	if typeof(Key) ~= "buffer" then
+		error(`Key must be a buffer, got {typeof(Key)}`, 2)
+	end
+	if typeof(Output) ~= "buffer" then
+		error(`Output must be a buffer, got {typeof(Output)}`, 2)
+	end
+	if Customization ~= nil and typeof(Customization) ~= "buffer" then
+		error(`Customization must be a buffer or nil, got {typeof(Customization)}`, 2)
+	end
 
 	KMACCore(Message, Key, Output, Customization, 168, EMPTY_CUSTOM_STATE_128)
 
@@ -310,10 +327,18 @@ end
 
 @native
 function KMAC.KMAC256(Message: buffer, Key: buffer, Output: buffer, Customization: buffer?, AsHex: boolean?): buffer
-	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
-	if typeof(Key) ~= "buffer" then error(`Key must be a buffer, got {typeof(Key)}`, 2) end
-	if typeof(Output) ~= "buffer" then error(`Output must be a buffer, got {typeof(Output)}`, 2) end
-	if Customization ~= nil and typeof(Customization) ~= "buffer" then error(`Customization must be a buffer or nil, got {typeof(Customization)}`, 2) end
+	if typeof(Message) ~= "buffer" then
+		error(`Message must be a buffer, got {typeof(Message)}`, 2)
+	end
+	if typeof(Key) ~= "buffer" then
+		error(`Key must be a buffer, got {typeof(Key)}`, 2)
+	end
+	if typeof(Output) ~= "buffer" then
+		error(`Output must be a buffer, got {typeof(Output)}`, 2)
+	end
+	if Customization ~= nil and typeof(Customization) ~= "buffer" then
+		error(`Customization must be a buffer or nil, got {typeof(Customization)}`, 2)
+	end
 
 	KMACCore(Message, Key, Output, Customization, 136, EMPTY_CUSTOM_STATE_256)
 

@@ -98,6 +98,7 @@ local function SlowStep(AB: buffer, BB: buffer, SB: buffer, UB: buffer, Top: num
 	end
 end
 
+-- stylua: ignore start
 @native
 function ScalarSplit.Split(K: buffer, Out: buffer): boolean
 	local _ = buffer.readf64(Out, 136)
@@ -267,6 +268,7 @@ function ScalarSplit.Split(K: buffer, Out: buffer): boolean
 	buffer.writeu32(Out, 129, U3); buffer.writeu32(Out, 132, U4); buffer.writeu32(Out, 135, U5)
 	return Negative
 end
+-- stylua: ignore end
 
 function ScalarSplit.ClearCaches(): ()
 	buffer.fill(A_BUF, 0, 0)

@@ -1,6 +1,3 @@
---!strict
---!optimize 2
-
 --[=[
 	Cryptography library: Conversions
 
@@ -21,6 +18,9 @@
 		local HexBuffer = Conversions.ToHexBuffer(buffer.fromstring("Hello World"))
 		local OriginalBuffer = Conversions.FromHex("48656c6c6f20576f726c64")
 --]=]
+
+--!strict
+--!optimize 2
 
 local Caches = require("../Caches")
 

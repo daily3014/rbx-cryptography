@@ -22,11 +22,14 @@ local RADIX = 16777216
 local L0, L1, L2, L3, L4, L5 = 16110573, 6494812, 14047250, 10680220, 14612958, 20
 local L10 = 4096
 
-local FIELD_ORDER_BYTES: buffer = buffer.fromstring("\237\211\245\092\026\099\018\088\214\156\247\162\222\249\222\020\z
-	\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\016")
+local FIELD_ORDER_BYTES: buffer = buffer.fromstring(
+	"\237\211\245\092\026\099\018\088\214\156\247\162\222\249\222\020"
+		.. "\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\016"
+)
 
 local PROD_SCRATCH: buffer = buffer.create(176)
 
+-- stylua: ignore start
 @native
 local function Reduce22ToCanonical(S: buffer, Out: buffer): ()
 	local _ = buffer.readf64(Out, 88)
@@ -179,6 +182,7 @@ local function MulCore(A: buffer, B: buffer, Out: buffer): ()
 
 	Reduce22ToCanonical(S, Out)
 end
+-- stylua: ignore end
 
 local FieldQuadratic = {}
 
@@ -193,6 +197,7 @@ function FieldQuadratic.IsValidScalar(ScalarBytes: buffer): boolean
 	return Borrow == 1
 end
 
+-- stylua: ignore start
 @native
 function FieldQuadratic.Add(ScalarA: buffer, ScalarB: buffer, Out: buffer?): buffer
 	local Dest = Out or buffer.create(SIZE)
@@ -231,6 +236,7 @@ function FieldQuadratic.Add(ScalarA: buffer, ScalarB: buffer, Out: buffer?): buf
 	buffer.writef64(Dest, 64, X08 + Sub * (T08 - X08)); buffer.writef64(Dest, 72, X09 + Sub * (T09 - X09)); buffer.writef64(Dest, 80, X10 + Sub * (T10 - X10)); buffer.writef64(Dest, 88, 0)
 	return Dest
 end
+-- stylua: ignore end
 
 function FieldQuadratic.Mul(ScalarA: buffer, ScalarB: buffer, Out: buffer?): buffer
 	local Dest = Out or buffer.create(SIZE)
@@ -238,6 +244,7 @@ function FieldQuadratic.Mul(ScalarA: buffer, ScalarB: buffer, Out: buffer?): buf
 	return Dest
 end
 
+-- stylua: ignore start
 @native
 function FieldQuadratic.MulHalfBytes(HalfBuf: buffer, HalfOff: number, SBytes: buffer, Out32: buffer): ()
 	local A00, A01, A02 = buffer.readf64(HalfBuf, HalfOff), buffer.readf64(HalfBuf, HalfOff + 8), buffer.readf64(HalfBuf, HalfOff + 16)
@@ -306,12 +313,24 @@ function FieldQuadratic.MulHalfBytes(HalfBuf: buffer, HalfOff: number, SBytes: b
 	buffer.writeu32(Out32, 24, bit32.bor(U8, bit32.lshift(U9, 24)))
 	buffer.writeu32(Out32, 28, bit32.bor(bit32.rshift(U9, 8), bit32.lshift(U10, 16)))
 end
+-- stylua: ignore end
 
 @native
 function FieldQuadratic.EncodeInto(Scalar: buffer, Out32: buffer): ()
-	local U0, U1, U2, U3 = bit32.bor(buffer.readf64(Scalar, 0), 0), bit32.bor(buffer.readf64(Scalar, 8), 0), bit32.bor(buffer.readf64(Scalar, 16), 0), bit32.bor(buffer.readf64(Scalar, 24), 0)
-	local U4, U5, U6, U7 = bit32.bor(buffer.readf64(Scalar, 32), 0), bit32.bor(buffer.readf64(Scalar, 40), 0), bit32.bor(buffer.readf64(Scalar, 48), 0), bit32.bor(buffer.readf64(Scalar, 56), 0)
-	local U8, U9, U10 = bit32.bor(buffer.readf64(Scalar, 64), 0), bit32.bor(buffer.readf64(Scalar, 72), 0), bit32.bor(buffer.readf64(Scalar, 80), 0)
+	local U0, U1, U2, U3 =
+		bit32.bor(buffer.readf64(Scalar, 0), 0),
+		bit32.bor(buffer.readf64(Scalar, 8), 0),
+		bit32.bor(buffer.readf64(Scalar, 16), 0),
+		bit32.bor(buffer.readf64(Scalar, 24), 0)
+	local U4, U5, U6, U7 =
+		bit32.bor(buffer.readf64(Scalar, 32), 0),
+		bit32.bor(buffer.readf64(Scalar, 40), 0),
+		bit32.bor(buffer.readf64(Scalar, 48), 0),
+		bit32.bor(buffer.readf64(Scalar, 56), 0)
+	local U8, U9, U10 =
+		bit32.bor(buffer.readf64(Scalar, 64), 0),
+		bit32.bor(buffer.readf64(Scalar, 72), 0),
+		bit32.bor(buffer.readf64(Scalar, 80), 0)
 	buffer.writeu32(Out32, 0, bit32.bor(U0, bit32.lshift(U1, 24)))
 	buffer.writeu32(Out32, 4, bit32.bor(bit32.rshift(U1, 8), bit32.lshift(U2, 16)))
 	buffer.writeu32(Out32, 8, bit32.bor(bit32.rshift(U2, 16), bit32.lshift(U3, 8)))
@@ -326,8 +345,16 @@ end
 function FieldQuadratic.Decode(EncodedBuffer: buffer, Out: buffer?): buffer
 	local Dest = Out or buffer.create(SIZE)
 	local S = PROD_SCRATCH
-	local W0, W1, W2, W3 = buffer.readu32(EncodedBuffer, 0), buffer.readu32(EncodedBuffer, 4), buffer.readu32(EncodedBuffer, 8), buffer.readu32(EncodedBuffer, 12)
-	local W4, W5, W6, W7 = buffer.readu32(EncodedBuffer, 16), buffer.readu32(EncodedBuffer, 20), buffer.readu32(EncodedBuffer, 24), buffer.readu32(EncodedBuffer, 28)
+	local W0, W1, W2, W3 =
+		buffer.readu32(EncodedBuffer, 0),
+		buffer.readu32(EncodedBuffer, 4),
+		buffer.readu32(EncodedBuffer, 8),
+		buffer.readu32(EncodedBuffer, 12)
+	local W4, W5, W6, W7 =
+		buffer.readu32(EncodedBuffer, 16),
+		buffer.readu32(EncodedBuffer, 20),
+		buffer.readu32(EncodedBuffer, 24),
+		buffer.readu32(EncodedBuffer, 28)
 	buffer.writef64(S, 0, bit32.band(W0, 0xFFFFFF))
 	buffer.writef64(S, 8, bit32.bor(bit32.rshift(W0, 24), bit32.lshift(bit32.band(W1, 0xFFFF), 8)))
 	buffer.writef64(S, 16, bit32.bor(bit32.rshift(W1, 16), bit32.lshift(bit32.band(W2, 0xFF), 16)))
@@ -358,28 +385,35 @@ function FieldQuadratic.DecodeWide(WideBuffer: buffer, Out: buffer?): buffer
 		buffer.writef64(S, 24, bit32.rshift(W2, 8))
 	end
 	do
-		local W0, W1, W2 = buffer.readu32(WideBuffer, 12), buffer.readu32(WideBuffer, 16), buffer.readu32(WideBuffer, 20)
+		local W0, W1, W2 =
+			buffer.readu32(WideBuffer, 12), buffer.readu32(WideBuffer, 16), buffer.readu32(WideBuffer, 20)
 		buffer.writef64(S, 32, bit32.band(W0, 0xFFFFFF))
 		buffer.writef64(S, 40, bit32.bor(bit32.rshift(W0, 24), bit32.lshift(bit32.band(W1, 0xFFFF), 8)))
 		buffer.writef64(S, 48, bit32.bor(bit32.rshift(W1, 16), bit32.lshift(bit32.band(W2, 0xFF), 16)))
 		buffer.writef64(S, 56, bit32.rshift(W2, 8))
 	end
 	do
-		local W0, W1, W2 = buffer.readu32(WideBuffer, 24), buffer.readu32(WideBuffer, 28), buffer.readu32(WideBuffer, 32)
+		local W0, W1, W2 =
+			buffer.readu32(WideBuffer, 24), buffer.readu32(WideBuffer, 28), buffer.readu32(WideBuffer, 32)
 		buffer.writef64(S, 64, bit32.band(W0, 0xFFFFFF))
 		buffer.writef64(S, 72, bit32.bor(bit32.rshift(W0, 24), bit32.lshift(bit32.band(W1, 0xFFFF), 8)))
 		buffer.writef64(S, 80, bit32.bor(bit32.rshift(W1, 16), bit32.lshift(bit32.band(W2, 0xFF), 16)))
 		buffer.writef64(S, 88, bit32.rshift(W2, 8))
 	end
 	do
-		local W0, W1, W2 = buffer.readu32(WideBuffer, 36), buffer.readu32(WideBuffer, 40), buffer.readu32(WideBuffer, 44)
+		local W0, W1, W2 =
+			buffer.readu32(WideBuffer, 36), buffer.readu32(WideBuffer, 40), buffer.readu32(WideBuffer, 44)
 		buffer.writef64(S, 96, bit32.band(W0, 0xFFFFFF))
 		buffer.writef64(S, 104, bit32.bor(bit32.rshift(W0, 24), bit32.lshift(bit32.band(W1, 0xFFFF), 8)))
 		buffer.writef64(S, 112, bit32.bor(bit32.rshift(W1, 16), bit32.lshift(bit32.band(W2, 0xFF), 16)))
 		buffer.writef64(S, 120, bit32.rshift(W2, 8))
 	end
 	do
-		local W0, W1, W2, W3 = buffer.readu32(WideBuffer, 48), buffer.readu32(WideBuffer, 52), buffer.readu32(WideBuffer, 56), buffer.readu32(WideBuffer, 60)
+		local W0, W1, W2, W3 =
+			buffer.readu32(WideBuffer, 48),
+			buffer.readu32(WideBuffer, 52),
+			buffer.readu32(WideBuffer, 56),
+			buffer.readu32(WideBuffer, 60)
 		buffer.writef64(S, 128, bit32.band(W0, 0xFFFFFF))
 		buffer.writef64(S, 136, bit32.bor(bit32.rshift(W0, 24), bit32.lshift(bit32.band(W1, 0xFFFF), 8)))
 		buffer.writef64(S, 144, bit32.bor(bit32.rshift(W1, 16), bit32.lshift(bit32.band(W2, 0xFF), 16)))

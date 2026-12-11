@@ -23,7 +23,9 @@ local IV_224 = SHA256.IV_224
 
 @native
 local function SHA224(Message: buffer, AsHex: boolean?): buffer
-	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+	if typeof(Message) ~= "buffer" then
+		error(`Message must be a buffer, got {typeof(Message)}`, 2)
+	end
 
 	local Result = Digest(Message, IV_224, 28)
 	if AsHex then

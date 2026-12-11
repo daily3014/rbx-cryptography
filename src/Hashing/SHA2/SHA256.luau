@@ -1,6 +1,3 @@
---!strict
---!optimize 2
-
 --[=[
 	Cryptography library: SHA256
 
@@ -14,6 +11,9 @@
 		local HashBuffer = SHA256.Digest(Message)
 		local HexBuffer = SHA256.Digest(Message, true)
 --]=]
+
+--!strict
+--!optimize 2
 
 local Conversions = require("../../Utilities/Conversions")
 local Lazy = require("../../Lazy")

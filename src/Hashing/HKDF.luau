@@ -35,7 +35,15 @@ local INPUT_SCRATCH = buffer.create(INPUT_SCRATCH_SIZE)
 
 local HKDF = {}
 
-local function DeriveWithParts(Parts: StateParts, BlockBytes: number, HashLength: number, IKM: buffer, Salt: buffer, Info: buffer?, Length: number): buffer
+local function DeriveWithParts(
+	Parts: StateParts,
+	BlockBytes: number,
+	HashLength: number,
+	IKM: buffer,
+	Salt: buffer,
+	Info: buffer?,
+	Length: number
+): buffer
 	ComputeWithParts(Parts, BlockBytes, HashLength, IKM, Salt, PRK_SCRATCH)
 
 	local OKM = buffer.create(Length)
@@ -132,11 +140,21 @@ function HKDF.For(Spec: Spec): Derive
 	local LongSalt = if HashLength > BlockBytes then buffer.create(HashLength) else EMPTY_SALT
 
 	return function(IKM: buffer, Salt: buffer?, Info: buffer?, Length: number): buffer
-		if typeof(IKM) ~= "buffer" then error(`IKM must be a buffer, got {typeof(IKM)}`, 2) end
-		if Salt ~= nil and typeof(Salt) ~= "buffer" then error(`Salt must be a buffer or nil, got {typeof(Salt)}`, 2) end
-		if Info ~= nil and typeof(Info) ~= "buffer" then error(`Info must be a buffer or nil, got {typeof(Info)}`, 2) end
-		if type(Length) ~= "number" or Length < 0 or Length ~= math.floor(Length) then error(`Length must be a non-negative integer, got {Length}`, 2) end
-		if Length > MaxLength then error(`HKDF output length {Length} exceeds maximum {MaxLength}`, 2) end
+		if typeof(IKM) ~= "buffer" then
+			error(`IKM must be a buffer, got {typeof(IKM)}`, 2)
+		end
+		if Salt ~= nil and typeof(Salt) ~= "buffer" then
+			error(`Salt must be a buffer or nil, got {typeof(Salt)}`, 2)
+		end
+		if Info ~= nil and typeof(Info) ~= "buffer" then
+			error(`Info must be a buffer or nil, got {typeof(Info)}`, 2)
+		end
+		if type(Length) ~= "number" or Length < 0 or Length ~= math.floor(Length) then
+			error(`Length must be a non-negative integer, got {Length}`, 2)
+		end
+		if Length > MaxLength then
+			error(`HKDF output length {Length} exceeds maximum {MaxLength}`, 2)
+		end
 
 		local ActualSalt = if Salt and buffer.len(Salt) > 0 then Salt else LongSalt
 		if Parts then

@@ -40,7 +40,11 @@ local function Encode12(Vector: buffer, Coefficients: number, Output: buffer, Ou
 			buffer.writeu32(
 				Output,
 				Out + 0,
-				bit32.bor(buffer.readf64(Vector, In + 0), bit32.lshift(buffer.readf64(Vector, In + 8), 12), bit32.lshift(C2, 24))
+				bit32.bor(
+					buffer.readf64(Vector, In + 0),
+					bit32.lshift(buffer.readf64(Vector, In + 8), 12),
+					bit32.lshift(C2, 24)
+				)
 			)
 			local C5 = bit32.bor(buffer.readf64(Vector, In + 40), 0)
 			buffer.writeu32(
@@ -68,7 +72,11 @@ local function Encode12(Vector: buffer, Coefficients: number, Output: buffer, Ou
 			buffer.writeu32(
 				Output,
 				Out + 12,
-				bit32.bor(buffer.readf64(Vector, In + 64), bit32.lshift(buffer.readf64(Vector, In + 72), 12), bit32.lshift(C2, 24))
+				bit32.bor(
+					buffer.readf64(Vector, In + 64),
+					bit32.lshift(buffer.readf64(Vector, In + 72), 12),
+					bit32.lshift(C2, 24)
+				)
 			)
 			local C5 = bit32.bor(buffer.readf64(Vector, In + 104), 0)
 			buffer.writeu32(
@@ -156,6 +164,7 @@ local function Decode12(Data: buffer, DataOffset: number, Coefficients: number, 
 	return bit32.band(Invalid, 0x1000) == 0
 end
 
+-- stylua: ignore start
 @native
 local function EncodeU10(U: buffer, E1: buffer, Coefficients: number, Output: buffer): ()
 	for Group = 0, Coefficients / 16 - 1 do
@@ -414,6 +423,7 @@ local function DecodeMessage5(Data: buffer, DataOffset: number, Product: buffer,
 		buffer.writeu8(Message, ByteIdx, bit32.bor(B0, B1))
 	end
 end
+-- stylua: ignore end
 
 local Packing = {
 	Encode12 = Encode12,

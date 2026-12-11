@@ -29,23 +29,26 @@ local ToHexBuffer = Conversions.ToHexBuffer
 local SHA3 = {}
 
 local WORK: buffer = buffer.create(624)
-buffer.writestring(WORK, 432,
-	"\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x89\x00\x00\x00" ..
-	"\x00\x00\x00\x00\x8B\x00\x00\x80\x00\x00\x00\x00\x80\x80\x00\x80" ..
-	"\x01\x00\x00\x00\x8B\x00\x00\x00\x01\x00\x00\x00\x00\x80\x00\x00" ..
-	"\x01\x00\x00\x00\x88\x80\x00\x80\x01\x00\x00\x00\x82\x00\x00\x80" ..
-	"\x00\x00\x00\x00\x0B\x00\x00\x00\x00\x00\x00\x00\x0A\x00\x00\x00" ..
-	"\x01\x00\x00\x00\x82\x80\x00\x00\x00\x00\x00\x00\x03\x80\x00\x00" ..
-	"\x01\x00\x00\x00\x8B\x80\x00\x00\x01\x00\x00\x00\x0B\x00\x00\x80" ..
-	"\x01\x00\x00\x00\x8A\x00\x00\x80\x01\x00\x00\x00\x81\x00\x00\x80" ..
-	"\x00\x00\x00\x00\x81\x00\x00\x80\x00\x00\x00\x00\x08\x00\x00\x80" ..
-	"\x00\x00\x00\x00\x83\x00\x00\x00\x00\x00\x00\x00\x03\x80\x00\x80" ..
-	"\x01\x00\x00\x00\x88\x80\x00\x80\x00\x00\x00\x00\x88\x00\x00\x80" ..
-	"\x01\x00\x00\x00\x00\x80\x00\x00\x00\x00\x00\x00\x82\x80\x00\x80"
+buffer.writestring(
+	WORK,
+	432,
+	"\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x89\x00\x00\x00"
+		.. "\x00\x00\x00\x00\x8B\x00\x00\x80\x00\x00\x00\x00\x80\x80\x00\x80"
+		.. "\x01\x00\x00\x00\x8B\x00\x00\x00\x01\x00\x00\x00\x00\x80\x00\x00"
+		.. "\x01\x00\x00\x00\x88\x80\x00\x80\x01\x00\x00\x00\x82\x00\x00\x80"
+		.. "\x00\x00\x00\x00\x0B\x00\x00\x00\x00\x00\x00\x00\x0A\x00\x00\x00"
+		.. "\x01\x00\x00\x00\x82\x80\x00\x00\x00\x00\x00\x00\x03\x80\x00\x00"
+		.. "\x01\x00\x00\x00\x8B\x80\x00\x00\x01\x00\x00\x00\x0B\x00\x00\x80"
+		.. "\x01\x00\x00\x00\x8A\x00\x00\x80\x01\x00\x00\x00\x81\x00\x00\x80"
+		.. "\x00\x00\x00\x00\x81\x00\x00\x80\x00\x00\x00\x00\x08\x00\x00\x80"
+		.. "\x00\x00\x00\x00\x83\x00\x00\x00\x00\x00\x00\x00\x03\x80\x00\x80"
+		.. "\x01\x00\x00\x00\x88\x80\x00\x80\x00\x00\x00\x00\x88\x00\x00\x80"
+		.. "\x01\x00\x00\x00\x00\x80\x00\x00\x00\x00\x00\x00\x82\x80\x00\x80"
 )
 
 local STATE: buffer = buffer.create(200)
 
+-- stylua: ignore start
 @native
 local function ZeroState(State: buffer): ()
 	buffer.writeu32(State, 0, 0); buffer.writeu32(State, 4, 0xFFFFFFFF); buffer.writeu32(State, 8, 0xFFFFFFFF); buffer.writeu32(State, 12, 0)
@@ -391,6 +394,7 @@ local function ProcessSpongeInto(Message: buffer, MessageOffset: number, Message
 		Permute(State)
 	end
 end
+-- stylua: ignore end
 
 SHA3.ZeroState_Internal = ZeroState
 SHA3.CopyState_Internal = CopyState
@@ -409,13 +413,22 @@ function SHA3.SHA3_512_Into(Message: buffer, Offset: number, Length: number, Out
 end
 
 @native
-function SHA3.SHAKE256_Into(Message: buffer, Offset: number, Length: number, Output: buffer, OutputOffset: number, OutputBytes: number): ()
+function SHA3.SHAKE256_Into(
+	Message: buffer,
+	Offset: number,
+	Length: number,
+	Output: buffer,
+	OutputOffset: number,
+	OutputBytes: number
+): ()
 	ProcessSpongeInto(Message, Offset, Length, 136, Output, OutputOffset, OutputBytes, 0x1F)
 end
 
 @native
 local function SHA3_224(Message: buffer, AsHex: boolean?): buffer
-	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+	if typeof(Message) ~= "buffer" then
+		error(`Message must be a buffer, got {typeof(Message)}`, 2)
+	end
 
 	local Buf = buffer.create(28)
 	ProcessSpongeInto(Message, 0, buffer.len(Message), 144, Buf, 0, 28, 0x06)
@@ -427,7 +440,9 @@ end
 
 @native
 local function SHA3_256(Message: buffer, AsHex: boolean?): buffer
-	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+	if typeof(Message) ~= "buffer" then
+		error(`Message must be a buffer, got {typeof(Message)}`, 2)
+	end
 
 	local Buf = buffer.create(32)
 	ProcessSpongeInto(Message, 0, buffer.len(Message), 136, Buf, 0, 32, 0x06)
@@ -439,7 +454,9 @@ end
 
 @native
 local function SHA3_384(Message: buffer, AsHex: boolean?): buffer
-	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+	if typeof(Message) ~= "buffer" then
+		error(`Message must be a buffer, got {typeof(Message)}`, 2)
+	end
 
 	local Buf = buffer.create(48)
 	ProcessSpongeInto(Message, 0, buffer.len(Message), 104, Buf, 0, 48, 0x06)
@@ -451,7 +468,9 @@ end
 
 @native
 local function SHA3_512(Message: buffer, AsHex: boolean?): buffer
-	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
+	if typeof(Message) ~= "buffer" then
+		error(`Message must be a buffer, got {typeof(Message)}`, 2)
+	end
 
 	local Buf = buffer.create(64)
 	ProcessSpongeInto(Message, 0, buffer.len(Message), 72, Buf, 0, 64, 0x06)
@@ -463,8 +482,17 @@ end
 
 @native
 local function SHAKE128(Message: buffer, OutputBytes: number, AsHex: boolean?): buffer
-	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
-	if type(OutputBytes) ~= "number" or OutputBytes < 0 or OutputBytes ~= math.floor(OutputBytes) or OutputBytes == math.huge then error(`OutputBytes must be a non-negative integer, got {OutputBytes}`, 2) end
+	if typeof(Message) ~= "buffer" then
+		error(`Message must be a buffer, got {typeof(Message)}`, 2)
+	end
+	if
+		type(OutputBytes) ~= "number"
+		or OutputBytes < 0
+		or OutputBytes ~= math.floor(OutputBytes)
+		or OutputBytes == math.huge
+	then
+		error(`OutputBytes must be a non-negative integer, got {OutputBytes}`, 2)
+	end
 
 	local Buf = buffer.create(OutputBytes)
 	ProcessSpongeInto(Message, 0, buffer.len(Message), 168, Buf, 0, OutputBytes, 0x1F)
@@ -476,8 +504,17 @@ end
 
 @native
 local function SHAKE256(Message: buffer, OutputBytes: number, AsHex: boolean?): buffer
-	if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
-	if type(OutputBytes) ~= "number" or OutputBytes < 0 or OutputBytes ~= math.floor(OutputBytes) or OutputBytes == math.huge then error(`OutputBytes must be a non-negative integer, got {OutputBytes}`, 2) end
+	if typeof(Message) ~= "buffer" then
+		error(`Message must be a buffer, got {typeof(Message)}`, 2)
+	end
+	if
+		type(OutputBytes) ~= "number"
+		or OutputBytes < 0
+		or OutputBytes ~= math.floor(OutputBytes)
+		or OutputBytes == math.huge
+	then
+		error(`OutputBytes must be a non-negative integer, got {OutputBytes}`, 2)
+	end
 
 	local Buf = buffer.create(OutputBytes)
 	ProcessSpongeInto(Message, 0, buffer.len(Message), 136, Buf, 0, OutputBytes, 0x1F)

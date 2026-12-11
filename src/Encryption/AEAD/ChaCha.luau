@@ -1,6 +1,3 @@
---!strict
---!optimize 2
-
 --[=[
 	Cryptography library: ChaCha20
 
@@ -26,6 +23,9 @@
 		local LongNonce = CSPRNG.RandomBytes(24)
 		local Extended = ChaCha.XChaCha20(Data, Key, LongNonce)
 --]=]
+
+--!strict
+--!optimize 2
 
 local Caches = require("../../Caches")
 

@@ -1,6 +1,3 @@
---!strict
---!optimize 2
-
 --[=[
 	Cryptography library: Base64
 
@@ -23,6 +20,9 @@
 		local Encoded = Base64.Encode(Input)
 		local Decoded = Base64.Decode(Encoded)
 --]=]
+
+--!strict
+--!optimize 2
 
 local PADDING_CHARACTER = 61
 local INVALID_ENTRY = 0x80000000

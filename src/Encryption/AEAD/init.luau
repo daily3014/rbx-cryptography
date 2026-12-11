@@ -1,6 +1,3 @@
---!strict
---!optimize 2
-
 --[=[
 	Cryptography library: ChaCha20-Poly1305 AEAD
 
@@ -22,6 +19,9 @@
 		local Ciphertext, Tag = AEAD.Encrypt(Plaintext, Key, Nonce, AAD, UseXChaCha20)
 		local DecryptedText = AEAD.Decrypt(Ciphertext, Key, Nonce, Tag, AAD, UseXChaCha20)
 --]=]
+
+--!strict
+--!optimize 2
 
 local ChaCha = require("@self/ChaCha")
 local Poly1305 = require("@self/Poly1305")

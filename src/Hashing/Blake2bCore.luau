@@ -20,6 +20,7 @@ local ZERO_BLOCK: buffer = buffer.create(BLOCK_SIZE_BYTES)
 local BLOCK_SCRATCH: buffer = buffer.create(BLOCK_SIZE_BYTES + 1)
 local KEYED_STATE: buffer = buffer.create(132)
 
+-- stylua: ignore start
 @native
 local function Compress(State: buffer, Blocks: buffer, Offset: number, BlockCount: number, StartCounter: number, Final: boolean): ()
 	local Blk: buffer = BLOCK_SCRATCH
@@ -202,6 +203,7 @@ local function Compress(State: buffer, Blocks: buffer, Offset: number, BlockCoun
 		Block += 1
 	until Block >= BlockCount -- ends on a conditional jump, so the last round's stores are dropped
 end
+-- stylua: ignore end
 
 @native
 local function HashDigest(InputData: buffer, OutputLength: number, KeyData: buffer?): buffer

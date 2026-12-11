@@ -1,6 +1,3 @@
---!strict
---!optimize 2
-
 --[=[
 	Cryptography library: Poly1305
 
@@ -26,6 +23,9 @@
 
 		local Tag = Poly1305.Tag(Message, Key)
 --]=]
+
+--!strict
+--!optimize 2
 
 local Caches = require("../../Caches")
 

@@ -3,7 +3,8 @@
 
 	Fast in-place f64 NTT and inverse NTT transforms for polynomial multiplication
 	in Z_q[X]/(X^256 + 1) where q = 3329, plus factored-zeta base-case multiplication
-	for dot products and transposed-matrix vector products.
+	for dot products and transposed [coeff][i][j] matrix-vector accumulate
+	(A * G + H -> H, canonical [0, 3328]).
 --]=]
 
 --!strict
@@ -99,6 +100,7 @@ for I = 0, 63 do
 	buffer.writef64(POLY_ZETA, I * 16 + 8, -Z)
 end
 
+-- stylua: ignore start
 @native
 local function NttVecCore(Poly: buffer, Count: number, ModQVal: number, InvQVal: number): ()
 	local Zeta = ZETA_FWD
@@ -270,6 +272,7 @@ local function NttVecCore(Poly: buffer, Count: number, ModQVal: number, InvQVal:
 		end
 	end
 end
+-- stylua: ignore end
 
 @native
 local function InttVecCore(Poly: buffer, Count: number, ModQVal: number, InvQVal: number): ()
@@ -303,7 +306,8 @@ local function InttVecCore(Poly: buffer, Count: number, ModQVal: number, InvQVal
 				C08, C12 = C08 + C12, (C08 - C12) * Y2
 				C10, C14 = C10 + C14, (C10 - C14) * Y2
 				local Y0, Y0I = buffer.readf64(Zeta, ZBase + 48), buffer.readf64(Zeta, ZBase + 56)
-				local D0, S1, D1, S2, D2, S3, D3 = C00 - C08, C02 + C10, C02 - C10, C04 + C12, C04 - C12, C06 + C14, C06 - C14
+				local D0, S1, D1, S2, D2, S3, D3 =
+					C00 - C08, C02 + C10, C02 - C10, C04 + C12, C04 - C12, C06 + C14, C06 - C14
 				buffer.writef64(Tmp, TBase + 0, C00 + C08)
 				buffer.writef64(Tmp, TBase + 64, D0 * Y0 - math.floor(D0 * Y0I) * ModQVal)
 				buffer.writef64(Tmp, TBase + 16, S1 - math.floor(S1 * InvQVal) * ModQVal)
@@ -329,7 +333,8 @@ local function InttVecCore(Poly: buffer, Count: number, ModQVal: number, InvQVal
 				C09, C13 = C09 + C13, (C09 - C13) * Y2
 				C11, C15 = C11 + C15, (C11 - C15) * Y2
 				local Y0, Y0I = buffer.readf64(Zeta, ZBase + 48), buffer.readf64(Zeta, ZBase + 56)
-				local D0, S1, D1, S2, D2, S3, D3 = C01 - C09, C03 + C11, C03 - C11, C05 + C13, C05 - C13, C07 + C15, C07 - C15
+				local D0, S1, D1, S2, D2, S3, D3 =
+					C01 - C09, C03 + C11, C03 - C11, C05 + C13, C05 - C13, C07 + C15, C07 - C15
 				buffer.writef64(Tmp, TBase + 8, C01 + C09)
 				buffer.writef64(Tmp, TBase + 72, D0 * Y0 - math.floor(D0 * Y0I) * ModQVal)
 				buffer.writef64(Tmp, TBase + 24, S1 - math.floor(S1 * InvQVal) * ModQVal)
@@ -437,6 +442,7 @@ local function InttVecCore(Poly: buffer, Count: number, ModQVal: number, InvQVal
 	end
 end
 
+-- stylua: ignore start
 @native
 local function DotMul2(F: buffer, G: buffer, H: buffer, ModQVal: number, InvQVal: number): ()
 	local PolyZeta = POLY_ZETA
@@ -502,7 +508,6 @@ local function DotMul4(F: buffer, G: buffer, H: buffer, ModQVal: number, InvQVal
 	end
 end
 
--- Transposed [coeff][i][j] matrix multiply (A * G + H -> H), canonical [0, 3328].
 @native
 local function MatrixAccumulate2(A: buffer, G: buffer, H: buffer, ModQVal: number, InvQVal: number): ()
 	local PolyZeta = POLY_ZETA
@@ -855,6 +860,7 @@ local function MatrixMulAndDot4(A: buffer, T: buffer, G: buffer, H: buffer, V: b
 		end
 	end
 end
+-- stylua: ignore end
 
 local Ntt = {}
 

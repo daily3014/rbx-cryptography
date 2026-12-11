@@ -32,6 +32,7 @@ local SCALAR_SCRATCH: buffer = buffer.create(32)
 
 local Curve25519 = {}
 
+-- stylua: ignore start
 @native
 local function FieldMul(A: buffer, B: buffer, Out: buffer): ()
 	local _ = buffer.readf64(Out, 88)
@@ -316,6 +317,7 @@ local function LadderCore(
 	MontDouble(X1, Z1, A, B, AA, BB, X1, Z1)
 	MontDouble(X1, Z1, A, B, AA, BB, OutX, OutZ)
 end
+-- stylua: ignore end
 
 @native
 function Curve25519.LadderUnitZ(DiffX: buffer, SecretKey: buffer, OutX: buffer, OutZ: buffer): ()

@@ -67,7 +67,7 @@ local function Load(Self: any, Key: string, Info: LazyTable): any
 	end
 
 	if Value == nil then
-		error(`{Info.Name}.{Key} loaded as nil`, 3)
+		return nil
 	end
 
 	rawset(Self, Key, Value)
@@ -83,7 +83,11 @@ function Lazy.Group<L>(Name: string, Given: L): Loaded<L>
 			if Loaders[Key] == nil then
 				error(`{Name}.{tostring(Key)} does not exist`, 2)
 			end
-			return Load(Self, Key, Info)
+			local Value = Load(Self, Key, Info)
+			if Value == nil then
+				error(`{Info.Name}.{Key} loaded as nil`, 2)
+			end
+			return Value
 		end,
 	})
 
@@ -115,7 +119,11 @@ function Lazy.Attach<T, L>(Target: T, Given: L): ReadOnly<T> & Loaded<L>
 			if Loaders[Key] == nil then
 				return nil
 			end
-			return Load(Self, Key, Info)
+			local Value = Load(Self, Key, Info)
+			if Value == nil then
+				error(`{Info.Name}.{Key} loaded as nil`, 2)
+			end
+			return Value
 		end,
 	})
 
@@ -123,10 +131,7 @@ function Lazy.Attach<T, L>(Target: T, Given: L): ReadOnly<T> & Loaded<L>
 		__index = Values,
 
 		__iter = function(Self: any)
-			local Members = {}
-			for Key, Value in next, Self do
-				Members[Key] = Value
-			end
+			local Members = table.clone(Self)
 			for Key in Loaders do
 				Members[Key] = Values[Key]
 			end
@@ -145,7 +150,11 @@ function Lazy.Private<L>(Owner: any, Given: L): Loaded<L>
 			if Loaders[Key] == nil then
 				error(`Private field {tostring(Key)} does not exist`, 2)
 			end
-			return Load(Self, Key, Info)
+			local Value = Load(Self, Key, Info)
+			if Value == nil then
+				error(`{Info.Name}.{Key} loaded as nil`, 2)
+			end
+			return Value
 		end,
 	})
 

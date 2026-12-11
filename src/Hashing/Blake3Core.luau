@@ -25,7 +25,9 @@ local DERIVE_CONTEXT_FLAG = 0x20
 local DERIVE_MATERIAL_FLAG = 0x40
 local SINGLE_ROOT_FLAGS = CHUNK_START + CHUNK_END + ROOT_FLAG
 
-local INITIAL_VECTORS: buffer = buffer.fromstring("\x67\xE6\x09\x6A\x85\xAE\x67\xBB\x72\xF3\x6E\x3C\x3A\xF5\x4F\xA5\x7F\x52\x0E\x51\x8C\x68\x05\x9B\xAB\xD9\x83\x1F\x19\xCD\xE0\x5B")
+local INITIAL_VECTORS: buffer = buffer.fromstring(
+	"\x67\xE6\x09\x6A\x85\xAE\x67\xBB\x72\xF3\x6E\x3C\x3A\xF5\x4F\xA5\x7F\x52\x0E\x51\x8C\x68\x05\x9B\xAB\xD9\x83\x1F\x19\xCD\xE0\x5B"
+)
 local CHUNK_BLOCK_FLAGS: buffer = buffer.fromstring("\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02")
 local ZERO_BLOCK: buffer = buffer.create(BLOCK_SIZE)
 local BLOCK_SCRATCH: buffer = buffer.create(BLOCK_SIZE + 4)
@@ -47,6 +49,7 @@ local function CopyCv(Target: buffer, TargetOffset: number, Source: buffer, Sour
 	buffer.writef64(Target, TargetOffset + 24, buffer.readf64(Source, SourceOffset + 24))
 end
 
+-- stylua: ignore start
 @native
 local function CompressBlocks(
 	Cv: buffer,
@@ -452,6 +455,7 @@ local function OutputBlocks(
 		OutOffset += EXTENDED_CV_SIZE
 	end
 end
+-- stylua: ignore end
 
 @native
 local function ProcessChunks(
@@ -521,7 +525,14 @@ local function ProcessChunks(
 end
 
 @native
-local function EmitOutput(Cv: buffer, Block: buffer, BlockOffset: number, BlockLength: number, Flags: number, Length: number): buffer
+local function EmitOutput(
+	Cv: buffer,
+	Block: buffer,
+	BlockOffset: number,
+	BlockLength: number,
+	Flags: number,
+	Length: number
+): buffer
 	local Output = buffer.create(Length)
 	if Length == CV_SIZE then
 		CompressBlocks(Cv, Block, BlockOffset, 0, BlockLength, Flags, 1, Output)
@@ -599,7 +610,16 @@ local function ProcessMessage(InitialHashVector: buffer, Flags: number, Message:
 	local Remaining = MessageLength - BlockOffset
 	if Remaining > BLOCK_SIZE then
 		local Count = (Remaining - 1) // BLOCK_SIZE
-		CompressBlocks(InitialHashVector, Message, BlockOffset, StateCounter, BLOCK_SIZE, if Count == 1 then Flags + CHUNK_START else Flags, Count, StateCv)
+		CompressBlocks(
+			InitialHashVector,
+			Message,
+			BlockOffset,
+			StateCounter,
+			BLOCK_SIZE,
+			if Count == 1 then Flags + CHUNK_START else Flags,
+			Count,
+			StateCv
+		)
 		BlockOffset += Count * BLOCK_SIZE
 		StateStartFlag = 0
 	end
@@ -630,7 +650,16 @@ local function ProcessMessage(InitialHashVector: buffer, Flags: number, Message:
 		local MergeCv = MERGE_CV_SCRATCH
 		local FlagsParent = Flags + PARENT_FLAG
 		local ChunkCv = if StateStartFlag == CHUNK_START then InitialHashVector else StateCv
-		CompressBlocks(ChunkCv, LastBlock, LastOffset, StateCounter, LastLength, Flags + StateStartFlag + CHUNK_END, 1, MergeCv)
+		CompressBlocks(
+			ChunkCv,
+			LastBlock,
+			LastOffset,
+			StateCounter,
+			LastLength,
+			Flags + StateStartFlag + CHUNK_END,
+			1,
+			MergeCv
+		)
 		for Index = StackSize, 2, -1 do
 			CopyCv(MergeBlock, 0, StateCvs, (Index - 1) * CV_SIZE)
 			CopyCv(MergeBlock, CV_SIZE, MergeCv, 0)

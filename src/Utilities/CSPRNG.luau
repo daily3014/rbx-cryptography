@@ -122,7 +122,11 @@ local function GatherEntropy(UserEntropy: buffer?): ()
 		end
 
 		if LongestRun > JITTER_SAMPLES // 8 then
-			(warn or print)("CSPRNG: timing jitter appears degenerate (low-resolution clock); entropy may be weak")
+			if warn then
+				warn("CSPRNG: timing jitter appears degenerate (low-resolution clock); entropy may be weak")
+			else
+				print("CSPRNG: timing jitter appears degenerate (low-resolution clock); entropy may be weak")
+			end
 		end
 
 		WriteToBuffer(JitterSamples)
@@ -493,12 +497,7 @@ local function GetRandomString(Length: number, CharacterSet: buffer?, AsBuffer: 
 			buffer.writeu32(
 				Characters,
 				Index,
-				bit32.bor(
-					36 + C1,
-					bit32.lshift(36 + C2, 8),
-					bit32.lshift(36 + C3, 16),
-					bit32.lshift(36 + C4, 24)
-				)
+				bit32.bor(36 + C1, bit32.lshift(36 + C2, 8), bit32.lshift(36 + C3, 16), bit32.lshift(36 + C4, 24))
 			)
 		end
 
@@ -528,7 +527,17 @@ function CSPRNG.RandomInt(Min: number, Max: number?): number
 	local Range: number
 
 	if Max ~= nil then
-		if not (type(Min) == "number" and type(Max) == "number" and Min >= -MAX_SAFE_INTEGER and Max <= MAX_SAFE_INTEGER and Max > Min and math.floor(Min) == Min and math.floor(Max) == Max) then
+		if
+			not (
+				type(Min) == "number"
+				and type(Max) == "number"
+				and Min >= -MAX_SAFE_INTEGER
+				and Max <= MAX_SAFE_INTEGER
+				and Max > Min
+				and math.floor(Min) == Min
+				and math.floor(Max) == Max
+			)
+		then
 			error(RandomIntError(Min, Max), 2)
 		end
 
@@ -545,7 +554,9 @@ function CSPRNG.RandomInt(Min: number, Max: number?): number
 
 	if Range > LEMIRE_MAX_RANGE then
 		if Range > TWO_POW_32 then
-			if Max and Max - Min >= MAX_SAFE_INTEGER then error(WideRangeError(Min, Max), 2) end
+			if Max and Max - Min >= MAX_SAFE_INTEGER then
+				error(WideRangeError(Min, Max), 2)
+			end
 			return GetWideIntRange(ActualMin, Range)
 		end
 		return GetLargeIntRange(ActualMin, Range)
@@ -586,7 +597,9 @@ function CSPRNG.RandomNumber(Min: number, Max: number?): number
 	local ActualMax: number
 
 	if Max ~= nil then
-		if not (type(Min) == "number" and type(Max) == "number" and Min > -math.huge and Max < math.huge and Max > Min) then
+		if
+			not (type(Min) == "number" and type(Max) == "number" and Min > -math.huge and Max < math.huge and Max > Min)
+		then
 			error(RandomNumberError(Min, Max), 2)
 		end
 
@@ -634,14 +647,20 @@ end
 
 @native
 local function RandomString(Length: number, AsBuffer: boolean?): string | buffer
-	if type(Length) ~= "number" or Length <= 0 or Length > MAX_SAFE_INTEGER or math.floor(Length) ~= Length or (AsBuffer ~= nil and type(AsBuffer) ~= "boolean") then
+	if
+		type(Length) ~= "number"
+		or Length <= 0
+		or Length > MAX_SAFE_INTEGER
+		or math.floor(Length) ~= Length
+		or (AsBuffer ~= nil and type(AsBuffer) ~= "boolean")
+	then
 		error(RandomStringError(Length, AsBuffer), 2)
 	end
 
 	return GetRandomString(Length, nil, AsBuffer)
 end
 
-CSPRNG.RandomString = RandomString :: any
+CSPRNG.RandomString = (RandomString :: unknown) :: RandomStringSig
 
 function CSPRNG.MakeRandomString(CharacterSet: string | buffer): RandomStringSig
 	if type(CharacterSet) ~= "string" and typeof(CharacterSet) ~= "buffer" then
@@ -653,13 +672,23 @@ function CSPRNG.MakeRandomString(CharacterSet: string | buffer): RandomStringSig
 		error("CharacterSet cannot be empty", 2)
 	end
 
-	return @native function(Length: number, AsBuffer: boolean?): string | buffer
-		if type(Length) ~= "number" or Length <= 0 or Length > MAX_SAFE_INTEGER or math.floor(Length) ~= Length or (AsBuffer ~= nil and type(AsBuffer) ~= "boolean") then
-			error(RandomStringError(Length, AsBuffer), 2)
-		end
+	return (
+		(
+			@native function(Length: number, AsBuffer: boolean?): string | buffer
+				if
+					type(Length) ~= "number"
+					or Length <= 0
+					or Length > MAX_SAFE_INTEGER
+					or math.floor(Length) ~= Length
+					or (AsBuffer ~= nil and type(AsBuffer) ~= "boolean")
+				then
+					error(RandomStringError(Length, AsBuffer), 2)
+				end
 
-		return GetRandomString(Length, Set, AsBuffer)
-	end :: any
+				return GetRandomString(Length, Set, AsBuffer)
+			end
+		) :: unknown
+	) :: RandomStringSig
 end
 
 @native

@@ -55,15 +55,37 @@ local VALIDATE_VECTOR: buffer? = nil
 local PUBLIC_KEYS: { [number]: PublicKeyCache } = {}
 local SECRET_KEYS: { [number]: SecretKeyCache } = {}
 @native
-local function CtDiff32(Source: buffer, SourceOffset: number, Checked: buffer, CheckedOffset: number, Length: number): number
+local function CtDiff32(
+	Source: buffer,
+	SourceOffset: number,
+	Checked: buffer,
+	CheckedOffset: number,
+	Length: number
+): number
 	local D0, D1, D2, D3 = 0, 0, 0, 0
 	for Index = 0, Length - 32, 32 do
 		local At = SourceOffset + Index
 		local CheckedAt = CheckedOffset + Index
-		D0 = bit32.bor(D0, bit32.bxor(buffer.readu32(Source, At + 0), buffer.readu32(Checked, CheckedAt + 0)), bit32.bxor(buffer.readu32(Source, At + 16), buffer.readu32(Checked, CheckedAt + 16)))
-		D1 = bit32.bor(D1, bit32.bxor(buffer.readu32(Source, At + 4), buffer.readu32(Checked, CheckedAt + 4)), bit32.bxor(buffer.readu32(Source, At + 20), buffer.readu32(Checked, CheckedAt + 20)))
-		D2 = bit32.bor(D2, bit32.bxor(buffer.readu32(Source, At + 8), buffer.readu32(Checked, CheckedAt + 8)), bit32.bxor(buffer.readu32(Source, At + 24), buffer.readu32(Checked, CheckedAt + 24)))
-		D3 = bit32.bor(D3, bit32.bxor(buffer.readu32(Source, At + 12), buffer.readu32(Checked, CheckedAt + 12)), bit32.bxor(buffer.readu32(Source, At + 28), buffer.readu32(Checked, CheckedAt + 28)))
+		D0 = bit32.bor(
+			D0,
+			bit32.bxor(buffer.readu32(Source, At + 0), buffer.readu32(Checked, CheckedAt + 0)),
+			bit32.bxor(buffer.readu32(Source, At + 16), buffer.readu32(Checked, CheckedAt + 16))
+		)
+		D1 = bit32.bor(
+			D1,
+			bit32.bxor(buffer.readu32(Source, At + 4), buffer.readu32(Checked, CheckedAt + 4)),
+			bit32.bxor(buffer.readu32(Source, At + 20), buffer.readu32(Checked, CheckedAt + 20))
+		)
+		D2 = bit32.bor(
+			D2,
+			bit32.bxor(buffer.readu32(Source, At + 8), buffer.readu32(Checked, CheckedAt + 8)),
+			bit32.bxor(buffer.readu32(Source, At + 24), buffer.readu32(Checked, CheckedAt + 24))
+		)
+		D3 = bit32.bor(
+			D3,
+			bit32.bxor(buffer.readu32(Source, At + 12), buffer.readu32(Checked, CheckedAt + 12)),
+			bit32.bxor(buffer.readu32(Source, At + 28), buffer.readu32(Checked, CheckedAt + 28))
+		)
 	end
 	return bit32.bor(D0, D1, D2, D3)
 end
@@ -77,14 +99,38 @@ local function CtSelect32(Diff: number, Out: buffer, TrueBuf: buffer, FalseBuf: 
 	local _ = buffer.readu32(TrueBuf, 28)
 	local _ = buffer.readu32(Out, 0)
 	local _ = buffer.readu32(Out, 28)
-	do local F = buffer.readu32(FalseBuf, 0); buffer.writeu32(Out, 0, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 0), F), Mask))) end
-	do local F = buffer.readu32(FalseBuf, 4); buffer.writeu32(Out, 4, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 4), F), Mask))) end
-	do local F = buffer.readu32(FalseBuf, 8); buffer.writeu32(Out, 8, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 8), F), Mask))) end
-	do local F = buffer.readu32(FalseBuf, 12); buffer.writeu32(Out, 12, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 12), F), Mask))) end
-	do local F = buffer.readu32(FalseBuf, 16); buffer.writeu32(Out, 16, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 16), F), Mask))) end
-	do local F = buffer.readu32(FalseBuf, 20); buffer.writeu32(Out, 20, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 20), F), Mask))) end
-	do local F = buffer.readu32(FalseBuf, 24); buffer.writeu32(Out, 24, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 24), F), Mask))) end
-	do local F = buffer.readu32(FalseBuf, 28); buffer.writeu32(Out, 28, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 28), F), Mask))) end
+	do
+		local F = buffer.readu32(FalseBuf, 0)
+		buffer.writeu32(Out, 0, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 0), F), Mask)))
+	end
+	do
+		local F = buffer.readu32(FalseBuf, 4)
+		buffer.writeu32(Out, 4, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 4), F), Mask)))
+	end
+	do
+		local F = buffer.readu32(FalseBuf, 8)
+		buffer.writeu32(Out, 8, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 8), F), Mask)))
+	end
+	do
+		local F = buffer.readu32(FalseBuf, 12)
+		buffer.writeu32(Out, 12, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 12), F), Mask)))
+	end
+	do
+		local F = buffer.readu32(FalseBuf, 16)
+		buffer.writeu32(Out, 16, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 16), F), Mask)))
+	end
+	do
+		local F = buffer.readu32(FalseBuf, 20)
+		buffer.writeu32(Out, 20, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 20), F), Mask)))
+	end
+	do
+		local F = buffer.readu32(FalseBuf, 24)
+		buffer.writeu32(Out, 24, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 24), F), Mask)))
+	end
+	do
+		local F = buffer.readu32(FalseBuf, 28)
+		buffer.writeu32(Out, 28, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 28), F), Mask)))
+	end
 end
 
 local function CheckEncapParams(K: number, Eta1: number, Eta2: number, Du: number, Dv: number): boolean
@@ -130,7 +176,10 @@ local function KnownPublicKey(K: number, Source: buffer, SourceOffset: number, P
 	if
 		Known
 		and Known.IsFilled
-		and buffer.readu32(Source, SourceOffset + PublicKeyLength - 4) == buffer.readu32(Known.Hashed, PublicKeyLength - 4)
+		and buffer.readu32(Source, SourceOffset + PublicKeyLength - 4) == buffer.readu32(
+			Known.Hashed,
+			PublicKeyLength - 4
+		)
 		and CtDiff32(Source, SourceOffset, Known.Hashed, 0, PublicKeyLength) == 0
 	then
 		return Known
@@ -187,7 +236,15 @@ local function KeyGen(K: number, Eta1: number, D: buffer, Z: buffer): (buffer, b
 	return PublicKey, SecretKey
 end
 
-local function Encapsulate(Message: buffer, K: number, Eta1: number, Eta2: number, Du: number, Dv: number, PublicKey: buffer): (buffer?, buffer?)
+local function Encapsulate(
+	Message: buffer,
+	K: number,
+	Eta1: number,
+	Eta2: number,
+	Du: number,
+	Dv: number,
+	PublicKey: buffer
+): (buffer?, buffer?)
 	local PublicKeyLength = K * 384 + 32
 	if typeof(PublicKey) ~= "buffer" or buffer.len(PublicKey) ~= PublicKeyLength then
 		return nil, nil
@@ -213,7 +270,15 @@ local function Encapsulate(Message: buffer, K: number, Eta1: number, Eta2: numbe
 	return Ciphertext, SharedSecret
 end
 
-local function Decapsulate(Ciphertext: buffer, K: number, Eta1: number, Eta2: number, Du: number, Dv: number, SecretKey: buffer): buffer?
+local function Decapsulate(
+	Ciphertext: buffer,
+	K: number,
+	Eta1: number,
+	Eta2: number,
+	Du: number,
+	Dv: number,
+	SecretKey: buffer
+): (buffer?, boolean)
 	local PublicKeyOffset = K * 384
 	local PublicKeyLength = PublicKeyOffset + 32
 	local HashOffset = PublicKeyOffset + PublicKeyLength
@@ -221,12 +286,12 @@ local function Decapsulate(Ciphertext: buffer, K: number, Eta1: number, Eta2: nu
 
 	local Known = KnownPublicKey(K, SecretKey, PublicKeyOffset, PublicKeyLength)
 	if CtDiff32(SecretKey, HashOffset, Known.Hashed, PublicKeyLength, 32) ~= 0 then
-		error("Invalid secret key, the hash it stores does not match its public key", 3)
+		return nil, true
 	end
 
 	local CiphertextLength = 32 * (K * Du + Dv)
 	if typeof(Ciphertext) ~= "buffer" or buffer.len(Ciphertext) ~= CiphertextLength then
-		return nil
+		return nil, false
 	end
 
 	local JInput: buffer
@@ -263,7 +328,20 @@ local function Decapsulate(Ciphertext: buffer, K: number, Eta1: number, Eta2: nu
 				CiphertextPrime = buffer.create(CiphertextLength)
 				DECAP_CIPHERTEXT = CiphertextPrime
 			end
-			Pke.Encrypt(K, Eta1, Eta2, Du, Dv, Known.T, SecretKey, PublicKeyOffset + K * 384, MPrime, GOutput, 32, CiphertextPrime)
+			Pke.Encrypt(
+				K,
+				Eta1,
+				Eta2,
+				Du,
+				Dv,
+				Known.T,
+				SecretKey,
+				PublicKeyOffset + K * 384,
+				MPrime,
+				GOutput,
+				32,
+				CiphertextPrime
+			)
 			CiphertextDiff = CtDiff32(Ciphertext, 0, CiphertextPrime, 0, CiphertextLength)
 		end
 	end
@@ -271,7 +349,7 @@ local function Decapsulate(Ciphertext: buffer, K: number, Eta1: number, Eta2: nu
 	local SharedSecret = buffer.create(32)
 	CtSelect32(CiphertextDiff, SharedSecret, GOutput, RejectionSecret)
 
-	return SharedSecret
+	return SharedSecret, false
 end
 
 local function ClearCaches(): ()
@@ -337,10 +415,18 @@ local Dependencies = Lazy.Attach({}, {
 local function MakeScheme(K: number, Eta1: number, Eta2: number, Du: number, Dv: number)
 	local Scheme = {
 		KeyGen = function(D: buffer, Z: buffer): (buffer, buffer)
-			if typeof(D) ~= "buffer" then error(`D must be a buffer, got {typeof(D)}`, 2) end
-			if typeof(Z) ~= "buffer" then error(`Z must be a buffer, got {typeof(Z)}`, 2) end
-			if buffer.len(D) ~= 32 then error(`D must be exactly 32 bytes long, got {buffer.len(D)} bytes`, 2) end
-			if buffer.len(Z) ~= 32 then error(`Z must be exactly 32 bytes long, got {buffer.len(Z)} bytes`, 2) end
+			if typeof(D) ~= "buffer" then
+				error(`D must be a buffer, got {typeof(D)}`, 2)
+			end
+			if typeof(Z) ~= "buffer" then
+				error(`Z must be a buffer, got {typeof(Z)}`, 2)
+			end
+			if buffer.len(D) ~= 32 then
+				error(`D must be exactly 32 bytes long, got {buffer.len(D)} bytes`, 2)
+			end
+			if buffer.len(Z) ~= 32 then
+				error(`Z must be exactly 32 bytes long, got {buffer.len(Z)} bytes`, 2)
+			end
 
 			return KeyGen(K, Eta1, D, Z)
 		end,
@@ -350,17 +436,29 @@ local function MakeScheme(K: number, Eta1: number, Eta2: number, Du: number, Dv:
 		end,
 
 		Encapsulate_Internal = function(Message: buffer, PublicKey: buffer): (buffer?, buffer?)
-			if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
-			if buffer.len(Message) ~= 32 then error(`Message must be exactly 32 bytes long, got {buffer.len(Message)} bytes`, 2) end
+			if typeof(Message) ~= "buffer" then
+				error(`Message must be a buffer, got {typeof(Message)}`, 2)
+			end
+			if buffer.len(Message) ~= 32 then
+				error(`Message must be exactly 32 bytes long, got {buffer.len(Message)} bytes`, 2)
+			end
 
 			return Encapsulate(Message, K, Eta1, Eta2, Du, Dv, PublicKey)
 		end,
 
 		Decapsulate = function(Ciphertext: buffer, SecretKey: buffer): buffer?
-			if typeof(SecretKey) ~= "buffer" then error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2) end
-			if buffer.len(SecretKey) ~= K * 768 + 96 then error(`SecretKey must be exactly {K * 768 + 96} bytes long, got {buffer.len(SecretKey)} bytes`, 2) end
+			if typeof(SecretKey) ~= "buffer" then
+				error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
+			end
+			if buffer.len(SecretKey) ~= K * 768 + 96 then
+				error(`SecretKey must be exactly {K * 768 + 96} bytes long, got {buffer.len(SecretKey)} bytes`, 2)
+			end
 
-			return Decapsulate(Ciphertext, K, Eta1, Eta2, Du, Dv, SecretKey)
+			local SharedSecret, InvalidHash = Decapsulate(Ciphertext, K, Eta1, Eta2, Du, Dv, SecretKey)
+			if InvalidHash then
+				error("Invalid secret key, the hash it stores does not match its public key", 2)
+			end
+			return SharedSecret
 		end,
 
 		GenerateKeys = function(): (buffer, buffer)
@@ -382,36 +480,80 @@ local ML_KEM_1024 = MakeScheme(4, 2, 2, 11, 5)
 
 local MlKem = Lazy.Attach({
 	KeyGen = function(K: number, Eta1: number, D: buffer, Z: buffer): (buffer, buffer)
-		if not (((K == 2) and (Eta1 == 3)) or ((K == 3) and (Eta1 == 2)) or ((K == 4) and (Eta1 == 2))) then error("Invalid keygen parameters", 2) end
-		if typeof(D) ~= "buffer" then error(`D must be a buffer, got {typeof(D)}`, 2) end
-		if typeof(Z) ~= "buffer" then error(`Z must be a buffer, got {typeof(Z)}`, 2) end
-		if buffer.len(D) ~= 32 then error(`D must be exactly 32 bytes long, got {buffer.len(D)} bytes`, 2) end
-		if buffer.len(Z) ~= 32 then error(`Z must be exactly 32 bytes long, got {buffer.len(Z)} bytes`, 2) end
+		if not (((K == 2) and (Eta1 == 3)) or ((K == 3) and (Eta1 == 2)) or ((K == 4) and (Eta1 == 2))) then
+			error("Invalid keygen parameters", 2)
+		end
+		if typeof(D) ~= "buffer" then
+			error(`D must be a buffer, got {typeof(D)}`, 2)
+		end
+		if typeof(Z) ~= "buffer" then
+			error(`Z must be a buffer, got {typeof(Z)}`, 2)
+		end
+		if buffer.len(D) ~= 32 then
+			error(`D must be exactly 32 bytes long, got {buffer.len(D)} bytes`, 2)
+		end
+		if buffer.len(Z) ~= 32 then
+			error(`Z must be exactly 32 bytes long, got {buffer.len(Z)} bytes`, 2)
+		end
 
 		return KeyGen(K, Eta1, D, Z)
 	end,
 
-	Encapsulate_Internal = function(Message: buffer, K: number, Eta1: number, Eta2: number, Du: number, Dv: number, PublicKey: buffer): (buffer?, buffer?)
-		if not CheckEncapParams(K, Eta1, Eta2, Du, Dv) then error("Invalid encapsulation parameters", 2) end
-		if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
-		if buffer.len(Message) ~= 32 then error(`Message must be exactly 32 bytes long, got {buffer.len(Message)} bytes`, 2) end
+	Encapsulate_Internal = function(
+		Message: buffer,
+		K: number,
+		Eta1: number,
+		Eta2: number,
+		Du: number,
+		Dv: number,
+		PublicKey: buffer
+	): (buffer?, buffer?)
+		if not CheckEncapParams(K, Eta1, Eta2, Du, Dv) then
+			error("Invalid encapsulation parameters", 2)
+		end
+		if typeof(Message) ~= "buffer" then
+			error(`Message must be a buffer, got {typeof(Message)}`, 2)
+		end
+		if buffer.len(Message) ~= 32 then
+			error(`Message must be exactly 32 bytes long, got {buffer.len(Message)} bytes`, 2)
+		end
 
 		return Encapsulate(Message, K, Eta1, Eta2, Du, Dv, PublicKey)
 	end,
 
-	Decapsulate = function(Ciphertext: buffer, K: number, Eta1: number, Eta2: number, Du: number, Dv: number, SecretKey: buffer): buffer?
-		if not CheckEncapParams(K, Eta1, Eta2, Du, Dv) then error("Invalid decapsulation parameters", 2) end
-		if typeof(SecretKey) ~= "buffer" then error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2) end
-		if buffer.len(SecretKey) ~= K * 768 + 96 then error(`SecretKey must be exactly {K * 768 + 96} bytes long, got {buffer.len(SecretKey)} bytes`, 2) end
+	Decapsulate = function(
+		Ciphertext: buffer,
+		K: number,
+		Eta1: number,
+		Eta2: number,
+		Du: number,
+		Dv: number,
+		SecretKey: buffer
+	): buffer?
+		if not CheckEncapParams(K, Eta1, Eta2, Du, Dv) then
+			error("Invalid decapsulation parameters", 2)
+		end
+		if typeof(SecretKey) ~= "buffer" then
+			error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
+		end
+		if buffer.len(SecretKey) ~= K * 768 + 96 then
+			error(`SecretKey must be exactly {K * 768 + 96} bytes long, got {buffer.len(SecretKey)} bytes`, 2)
+		end
 
-		return Decapsulate(Ciphertext, K, Eta1, Eta2, Du, Dv, SecretKey)
+		local SharedSecret, InvalidHash = Decapsulate(Ciphertext, K, Eta1, Eta2, Du, Dv, SecretKey)
+		if InvalidHash then
+			error("Invalid secret key, the hash it stores does not match its public key", 2)
+		end
+		return SharedSecret
 	end,
 
 	SecretsEqual = CtCompare,
 	ClearCaches = ClearCaches,
 
 	ValidateDecapsulationKey = function(K: number, SecretKey: buffer): boolean
-		if K ~= 2 and K ~= 3 and K ~= 4 then error("Invalid K parameter", 2) end
+		if K ~= 2 and K ~= 3 and K ~= 4 then
+			error("Invalid K parameter", 2)
+		end
 
 		return ValidateDecapsulationKey(K, SecretKey)
 	end,

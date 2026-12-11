@@ -175,7 +175,13 @@ local function CtCopyIf(ConditionBit: number, Destination: buffer, Source: buffe
 end
 
 @native
-local function CtSelectBuffer(ConditionBit: number, Destination: buffer, SourceTrue: buffer, SourceFalse: buffer, Length: number?): ()
+local function CtSelectBuffer(
+	ConditionBit: number,
+	Destination: buffer,
+	SourceTrue: buffer,
+	SourceFalse: buffer,
+	Length: number?
+): ()
 	local Count: number = if Length ~= nil then Length else buffer.len(Destination)
 
 	local Mask = CtNonZeroMask(ConditionBit)
@@ -227,7 +233,7 @@ end
 
 local function Concatenate(...: buffer): buffer
 	local Given = select("#", ...)
-	local Buffers = {...}
+	local Buffers = { ... }
 	local TotalLength = 0
 
 	for Index = 1, Given do
@@ -252,110 +258,206 @@ end
 
 @native
 function Functions.CtNonZeroMask(X: number): number
-	if type(X) ~= "number" then error(`X must be a number, got {typeof(X)}`, 2) end
+	if type(X) ~= "number" then
+		error(`X must be a number, got {typeof(X)}`, 2)
+	end
 
 	return CtNonZeroMask(X)
 end
 
 @native
 function Functions.CtIsZeroMask(X: number): number
-	if type(X) ~= "number" then error(`X must be a number, got {typeof(X)}`, 2) end
+	if type(X) ~= "number" then
+		error(`X must be a number, got {typeof(X)}`, 2)
+	end
 
 	return CtIsZeroMask(X)
 end
 
 @native
 function Functions.CtCompareMask(BufferA: buffer, BufferB: buffer, Length: number?): number
-	if typeof(BufferA) ~= "buffer" then error(`BufferA must be a buffer, got {typeof(BufferA)}`, 2) end
-	if typeof(BufferB) ~= "buffer" then error(`BufferB must be a buffer, got {typeof(BufferB)}`, 2) end
-	if Length ~= nil and (type(Length) ~= "number" or Length ~= Length or Length < 0 or math.floor(Length) ~= Length or Length == math.huge) then error(`Length must be a whole number of 0 or more, or nil, got {Length}`, 2) end
+	if typeof(BufferA) ~= "buffer" then
+		error(`BufferA must be a buffer, got {typeof(BufferA)}`, 2)
+	end
+	if typeof(BufferB) ~= "buffer" then
+		error(`BufferB must be a buffer, got {typeof(BufferB)}`, 2)
+	end
+	if
+		Length ~= nil
+		and (
+			type(Length) ~= "number"
+			or Length ~= Length
+			or Length < 0
+			or math.floor(Length) ~= Length
+			or Length == math.huge
+		)
+	then
+		error(`Length must be a whole number of 0 or more, or nil, got {Length}`, 2)
+	end
 
 	return CtCompareMask(BufferA, BufferB, Length)
 end
 
 @native
 function Functions.CtCompare(BufferA: buffer, BufferB: buffer): boolean
-	if typeof(BufferA) ~= "buffer" then error(`BufferA must be a buffer, got {typeof(BufferA)}`, 2) end
-	if typeof(BufferB) ~= "buffer" then error(`BufferB must be a buffer, got {typeof(BufferB)}`, 2) end
+	if typeof(BufferA) ~= "buffer" then
+		error(`BufferA must be a buffer, got {typeof(BufferA)}`, 2)
+	end
+	if typeof(BufferB) ~= "buffer" then
+		error(`BufferB must be a buffer, got {typeof(BufferB)}`, 2)
+	end
 
 	return CtCompare(BufferA, BufferB)
 end
 
 @native
 function Functions.CtIsAllZero(Buffer: buffer): boolean
-	if typeof(Buffer) ~= "buffer" then error(`Buffer must be a buffer, got {typeof(Buffer)}`, 2) end
+	if typeof(Buffer) ~= "buffer" then
+		error(`Buffer must be a buffer, got {typeof(Buffer)}`, 2)
+	end
 
 	return CtIsAllZero(Buffer)
 end
 
 @native
 function Functions.CtSwapBuffers(ConditionBit: number, BufferA: buffer, BufferB: buffer): ()
-	if type(ConditionBit) ~= "number" then error(`ConditionBit must be a number, got {typeof(ConditionBit)}`, 2) end
-	if typeof(BufferA) ~= "buffer" then error(`BufferA must be a buffer, got {typeof(BufferA)}`, 2) end
-	if typeof(BufferB) ~= "buffer" then error(`BufferB must be a buffer, got {typeof(BufferB)}`, 2) end
-	if buffer.len(BufferB) ~= buffer.len(BufferA) then error(LengthError("BufferB", buffer.len(BufferA), buffer.len(BufferB), false), 2) end
+	if type(ConditionBit) ~= "number" then
+		error(`ConditionBit must be a number, got {typeof(ConditionBit)}`, 2)
+	end
+	if typeof(BufferA) ~= "buffer" then
+		error(`BufferA must be a buffer, got {typeof(BufferA)}`, 2)
+	end
+	if typeof(BufferB) ~= "buffer" then
+		error(`BufferB must be a buffer, got {typeof(BufferB)}`, 2)
+	end
+	if buffer.len(BufferB) ~= buffer.len(BufferA) then
+		error(LengthError("BufferB", buffer.len(BufferA), buffer.len(BufferB), false), 2)
+	end
 
 	CtSwapBuffers(ConditionBit, BufferA, BufferB)
 end
 
 @native
 function Functions.CtCopyIf(ConditionBit: number, Destination: buffer, Source: buffer): ()
-	if type(ConditionBit) ~= "number" then error(`ConditionBit must be a number, got {typeof(ConditionBit)}`, 2) end
-	if typeof(Destination) ~= "buffer" then error(`Destination must be a buffer, got {typeof(Destination)}`, 2) end
-	if typeof(Source) ~= "buffer" then error(`Source must be a buffer, got {typeof(Source)}`, 2) end
-	if buffer.len(Source) ~= buffer.len(Destination) then error(LengthError("Source", buffer.len(Destination), buffer.len(Source), false), 2) end
+	if type(ConditionBit) ~= "number" then
+		error(`ConditionBit must be a number, got {typeof(ConditionBit)}`, 2)
+	end
+	if typeof(Destination) ~= "buffer" then
+		error(`Destination must be a buffer, got {typeof(Destination)}`, 2)
+	end
+	if typeof(Source) ~= "buffer" then
+		error(`Source must be a buffer, got {typeof(Source)}`, 2)
+	end
+	if buffer.len(Source) ~= buffer.len(Destination) then
+		error(LengthError("Source", buffer.len(Destination), buffer.len(Source), false), 2)
+	end
 
 	CtCopyIf(ConditionBit, Destination, Source)
 end
 
 @native
-function Functions.CtSelectBuffer(ConditionBit: number, Destination: buffer, SourceTrue: buffer, SourceFalse: buffer, Length: number?): ()
-	if type(ConditionBit) ~= "number" then error(`ConditionBit must be a number, got {typeof(ConditionBit)}`, 2) end
-	if typeof(Destination) ~= "buffer" then error(`Destination must be a buffer, got {typeof(Destination)}`, 2) end
-	if typeof(SourceTrue) ~= "buffer" then error(`SourceTrue must be a buffer, got {typeof(SourceTrue)}`, 2) end
-	if typeof(SourceFalse) ~= "buffer" then error(`SourceFalse must be a buffer, got {typeof(SourceFalse)}`, 2) end
-	if Length ~= nil and (type(Length) ~= "number" or Length ~= Length or Length < 0 or math.floor(Length) ~= Length or Length == math.huge) then error(`Length must be a whole number of 0 or more, or nil, got {Length}`, 2) end
+function Functions.CtSelectBuffer(
+	ConditionBit: number,
+	Destination: buffer,
+	SourceTrue: buffer,
+	SourceFalse: buffer,
+	Length: number?
+): ()
+	if type(ConditionBit) ~= "number" then
+		error(`ConditionBit must be a number, got {typeof(ConditionBit)}`, 2)
+	end
+	if typeof(Destination) ~= "buffer" then
+		error(`Destination must be a buffer, got {typeof(Destination)}`, 2)
+	end
+	if typeof(SourceTrue) ~= "buffer" then
+		error(`SourceTrue must be a buffer, got {typeof(SourceTrue)}`, 2)
+	end
+	if typeof(SourceFalse) ~= "buffer" then
+		error(`SourceFalse must be a buffer, got {typeof(SourceFalse)}`, 2)
+	end
+	if
+		Length ~= nil
+		and (
+			type(Length) ~= "number"
+			or Length ~= Length
+			or Length < 0
+			or math.floor(Length) ~= Length
+			or Length == math.huge
+		)
+	then
+		error(`Length must be a whole number of 0 or more, or nil, got {Length}`, 2)
+	end
 
 	local Count: number = if Length ~= nil then Length else buffer.len(Destination)
-	if buffer.len(Destination) < Count then error(LengthError("Destination", Count, buffer.len(Destination), true), 2) end
-	if Length ~= nil and buffer.len(SourceTrue) < Count then error(LengthError("SourceTrue", Count, buffer.len(SourceTrue), true), 2) end
-	if Length ~= nil and buffer.len(SourceFalse) < Count then error(LengthError("SourceFalse", Count, buffer.len(SourceFalse), true), 2) end
-	if Length == nil and buffer.len(SourceTrue) ~= Count then error(LengthError("SourceTrue", Count, buffer.len(SourceTrue), false), 2) end
-	if Length == nil and buffer.len(SourceFalse) ~= Count then error(LengthError("SourceFalse", Count, buffer.len(SourceFalse), false), 2) end
+	if buffer.len(Destination) < Count then
+		error(LengthError("Destination", Count, buffer.len(Destination), true), 2)
+	end
+	if Length ~= nil and buffer.len(SourceTrue) < Count then
+		error(LengthError("SourceTrue", Count, buffer.len(SourceTrue), true), 2)
+	end
+	if Length ~= nil and buffer.len(SourceFalse) < Count then
+		error(LengthError("SourceFalse", Count, buffer.len(SourceFalse), true), 2)
+	end
+	if Length == nil and buffer.len(SourceTrue) ~= Count then
+		error(LengthError("SourceTrue", Count, buffer.len(SourceTrue), false), 2)
+	end
+	if Length == nil and buffer.len(SourceFalse) ~= Count then
+		error(LengthError("SourceFalse", Count, buffer.len(SourceFalse), false), 2)
+	end
 
 	CtSelectBuffer(ConditionBit, Destination, SourceTrue, SourceFalse, Length)
 end
 
 @native
 function Functions.CtEqMask(A: number, B: number): number
-	if type(A) ~= "number" then error(`A must be a number, got {typeof(A)}`, 2) end
-	if type(B) ~= "number" then error(`B must be a number, got {typeof(B)}`, 2) end
+	if type(A) ~= "number" then
+		error(`A must be a number, got {typeof(A)}`, 2)
+	end
+	if type(B) ~= "number" then
+		error(`B must be a number, got {typeof(B)}`, 2)
+	end
 
 	return CtEqMask(A, B)
 end
 
 @native
 function Functions.CtLtMask(A: number, B: number): number
-	if type(A) ~= "number" then error(`A must be a number, got {typeof(A)}`, 2) end
-	if type(B) ~= "number" then error(`B must be a number, got {typeof(B)}`, 2) end
+	if type(A) ~= "number" then
+		error(`A must be a number, got {typeof(A)}`, 2)
+	end
+	if type(B) ~= "number" then
+		error(`B must be a number, got {typeof(B)}`, 2)
+	end
 
 	return CtLtMask(A, B)
 end
 
 @native
 function Functions.CtSelect(Mask: number, A: number, B: number): number
-	if type(Mask) ~= "number" then error(`Mask must be a number, got {typeof(Mask)}`, 2) end
-	if type(A) ~= "number" then error(`A must be a number, got {typeof(A)}`, 2) end
-	if type(B) ~= "number" then error(`B must be a number, got {typeof(B)}`, 2) end
+	if type(Mask) ~= "number" then
+		error(`Mask must be a number, got {typeof(Mask)}`, 2)
+	end
+	if type(A) ~= "number" then
+		error(`A must be a number, got {typeof(A)}`, 2)
+	end
+	if type(B) ~= "number" then
+		error(`B must be a number, got {typeof(B)}`, 2)
+	end
 
 	return CtSelect(Mask, A, B)
 end
 
 @native
 function Functions.CtSwap(ConditionBit: number, A: number, B: number): (number, number)
-	if type(ConditionBit) ~= "number" then error(`ConditionBit must be a number, got {typeof(ConditionBit)}`, 2) end
-	if type(A) ~= "number" then error(`A must be a number, got {typeof(A)}`, 2) end
-	if type(B) ~= "number" then error(`B must be a number, got {typeof(B)}`, 2) end
+	if type(ConditionBit) ~= "number" then
+		error(`ConditionBit must be a number, got {typeof(ConditionBit)}`, 2)
+	end
+	if type(A) ~= "number" then
+		error(`A must be a number, got {typeof(A)}`, 2)
+	end
+	if type(B) ~= "number" then
+		error(`B must be a number, got {typeof(B)}`, 2)
+	end
 
 	return CtSwap(ConditionBit, A, B)
 end

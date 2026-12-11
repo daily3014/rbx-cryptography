@@ -293,8 +293,7 @@ local function Keygen(
 	Eta: number,
 	W1Bw: number,
 	CTildaSize: number,
-	PubKeyByteLen: number,
-	SecKeyByteLen: number
+	PubKeyByteLen: number
 ): ()
 	local EtaBw = BitWidth(2 * Eta)
 	local S1Offset = 128
@@ -349,9 +348,7 @@ local function SignMuCore(
 	Omega: number,
 	W1Bw: number,
 	CTildaSize: number,
-	Gamma1Bw: number,
-	SecKeyByteLen: number,
-	SigByteLen: number
+	Gamma1Bw: number
 ): boolean
 	local Key = SignKeySetup(SecKey, K, L, D, Eta)
 	if not Key then
@@ -538,28 +535,56 @@ local function MakeScheme(
 		SigByteLen = SigByteLen,
 
 		KeyGen = function(Seed: buffer, PublicKey: buffer, SecretKey: buffer): ()
-			if typeof(Seed) ~= "buffer" then error(`Seed must be a buffer, got {typeof(Seed)}`, 2) end
-			if typeof(PublicKey) ~= "buffer" then error(`PublicKey must be a buffer, got {typeof(PublicKey)}`, 2) end
-			if typeof(SecretKey) ~= "buffer" then error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2) end
-			if buffer.len(Seed) ~= KEYGEN_SEED_BYTE_LEN then error(`Seed must be exactly {KEYGEN_SEED_BYTE_LEN} bytes long, got {buffer.len(Seed)} bytes`, 2) end
-			if buffer.len(PublicKey) ~= PubKeyByteLen then error(`PublicKey must be exactly {PubKeyByteLen} bytes long, got {buffer.len(PublicKey)} bytes`, 2) end
-			if buffer.len(SecretKey) ~= SecKeyByteLen then error(`SecretKey must be exactly {SecKeyByteLen} bytes long, got {buffer.len(SecretKey)} bytes`, 2) end
+			if typeof(Seed) ~= "buffer" then
+				error(`Seed must be a buffer, got {typeof(Seed)}`, 2)
+			end
+			if typeof(PublicKey) ~= "buffer" then
+				error(`PublicKey must be a buffer, got {typeof(PublicKey)}`, 2)
+			end
+			if typeof(SecretKey) ~= "buffer" then
+				error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
+			end
+			if buffer.len(Seed) ~= KEYGEN_SEED_BYTE_LEN then
+				error(`Seed must be exactly {KEYGEN_SEED_BYTE_LEN} bytes long, got {buffer.len(Seed)} bytes`, 2)
+			end
+			if buffer.len(PublicKey) ~= PubKeyByteLen then
+				error(`PublicKey must be exactly {PubKeyByteLen} bytes long, got {buffer.len(PublicKey)} bytes`, 2)
+			end
+			if buffer.len(SecretKey) ~= SecKeyByteLen then
+				error(`SecretKey must be exactly {SecKeyByteLen} bytes long, got {buffer.len(SecretKey)} bytes`, 2)
+			end
 
-			Keygen(Seed, PublicKey, SecretKey, K, L, D, Eta, W1Bw, CTildaSize, PubKeyByteLen, SecKeyByteLen)
+			Keygen(Seed, PublicKey, SecretKey, K, L, D, Eta, W1Bw, CTildaSize, PubKeyByteLen)
 		end,
 
 		Sign = function(Message: buffer, Rnd: buffer, SecretKey: buffer, Context: buffer, Signature: buffer): boolean
-			if typeof(Message) ~= "buffer" then error(`Message must be a buffer, got {typeof(Message)}`, 2) end
-			if typeof(Rnd) ~= "buffer" then error(`Rnd must be a buffer, got {typeof(Rnd)}`, 2) end
-			if typeof(SecretKey) ~= "buffer" then error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2) end
-			if typeof(Context) ~= "buffer" then error(`Context must be a buffer, got {typeof(Context)}`, 2) end
-			if typeof(Signature) ~= "buffer" then error(`Signature must be a buffer, got {typeof(Signature)}`, 2) end
+			if typeof(Message) ~= "buffer" then
+				error(`Message must be a buffer, got {typeof(Message)}`, 2)
+			end
+			if typeof(Rnd) ~= "buffer" then
+				error(`Rnd must be a buffer, got {typeof(Rnd)}`, 2)
+			end
+			if typeof(SecretKey) ~= "buffer" then
+				error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
+			end
+			if typeof(Context) ~= "buffer" then
+				error(`Context must be a buffer, got {typeof(Context)}`, 2)
+			end
+			if typeof(Signature) ~= "buffer" then
+				error(`Signature must be a buffer, got {typeof(Signature)}`, 2)
+			end
 			if buffer.len(Context) > 255 then
 				return false
 			end
-			if buffer.len(Rnd) ~= RND_BYTE_LEN then error(`Rnd must be exactly {RND_BYTE_LEN} bytes long, got {buffer.len(Rnd)} bytes`, 2) end
-			if buffer.len(SecretKey) ~= SecKeyByteLen then error(`SecretKey must be exactly {SecKeyByteLen} bytes long, got {buffer.len(SecretKey)} bytes`, 2) end
-			if buffer.len(Signature) ~= SigByteLen then error(`Signature must be exactly {SigByteLen} bytes long, got {buffer.len(Signature)} bytes`, 2) end
+			if buffer.len(Rnd) ~= RND_BYTE_LEN then
+				error(`Rnd must be exactly {RND_BYTE_LEN} bytes long, got {buffer.len(Rnd)} bytes`, 2)
+			end
+			if buffer.len(SecretKey) ~= SecKeyByteLen then
+				error(`SecretKey must be exactly {SecKeyByteLen} bytes long, got {buffer.len(SecretKey)} bytes`, 2)
+			end
+			if buffer.len(Signature) ~= SigByteLen then
+				error(`Signature must be exactly {SigByteLen} bytes long, got {buffer.len(Signature)} bytes`, 2)
+			end
 
 			HashMessageInto(SecretKey, 64, Context, Message, MU_OUT, 0)
 			return SignMuCore(
@@ -578,20 +603,32 @@ local function MakeScheme(
 				Omega,
 				W1Bw,
 				CTildaSize,
-				Gamma1Bw,
-				SecKeyByteLen,
-				SigByteLen
+				Gamma1Bw
 			)
 		end,
 
 		SignInternal = function(MPrime: buffer, Rnd: buffer, SecretKey: buffer, Signature: buffer): boolean
-			if typeof(MPrime) ~= "buffer" then error(`MPrime must be a buffer, got {typeof(MPrime)}`, 2) end
-			if typeof(Rnd) ~= "buffer" then error(`Rnd must be a buffer, got {typeof(Rnd)}`, 2) end
-			if typeof(SecretKey) ~= "buffer" then error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2) end
-			if typeof(Signature) ~= "buffer" then error(`Signature must be a buffer, got {typeof(Signature)}`, 2) end
-			if buffer.len(Rnd) ~= RND_BYTE_LEN then error(`Rnd must be exactly {RND_BYTE_LEN} bytes long, got {buffer.len(Rnd)} bytes`, 2) end
-			if buffer.len(SecretKey) ~= SecKeyByteLen then error(`SecretKey must be exactly {SecKeyByteLen} bytes long, got {buffer.len(SecretKey)} bytes`, 2) end
-			if buffer.len(Signature) ~= SigByteLen then error(`Signature must be exactly {SigByteLen} bytes long, got {buffer.len(Signature)} bytes`, 2) end
+			if typeof(MPrime) ~= "buffer" then
+				error(`MPrime must be a buffer, got {typeof(MPrime)}`, 2)
+			end
+			if typeof(Rnd) ~= "buffer" then
+				error(`Rnd must be a buffer, got {typeof(Rnd)}`, 2)
+			end
+			if typeof(SecretKey) ~= "buffer" then
+				error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
+			end
+			if typeof(Signature) ~= "buffer" then
+				error(`Signature must be a buffer, got {typeof(Signature)}`, 2)
+			end
+			if buffer.len(Rnd) ~= RND_BYTE_LEN then
+				error(`Rnd must be exactly {RND_BYTE_LEN} bytes long, got {buffer.len(Rnd)} bytes`, 2)
+			end
+			if buffer.len(SecretKey) ~= SecKeyByteLen then
+				error(`SecretKey must be exactly {SecKeyByteLen} bytes long, got {buffer.len(SecretKey)} bytes`, 2)
+			end
+			if buffer.len(Signature) ~= SigByteLen then
+				error(`Signature must be exactly {SigByteLen} bytes long, got {buffer.len(Signature)} bytes`, 2)
+			end
 
 			local MPrimeLength: number = buffer.len(MPrime)
 			local TotalLength = 64 + MPrimeLength
@@ -615,21 +652,35 @@ local function MakeScheme(
 				Omega,
 				W1Bw,
 				CTildaSize,
-				Gamma1Bw,
-				SecKeyByteLen,
-				SigByteLen
+				Gamma1Bw
 			)
 		end,
 
 		SignMu = function(Mu: buffer, Rnd: buffer, SecretKey: buffer, Signature: buffer): boolean
-			if typeof(Mu) ~= "buffer" then error(`Mu must be a buffer, got {typeof(Mu)}`, 2) end
-			if typeof(Rnd) ~= "buffer" then error(`Rnd must be a buffer, got {typeof(Rnd)}`, 2) end
-			if typeof(SecretKey) ~= "buffer" then error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2) end
-			if typeof(Signature) ~= "buffer" then error(`Signature must be a buffer, got {typeof(Signature)}`, 2) end
-			if buffer.len(Mu) ~= 64 then error(`Mu must be exactly 64 bytes long, got {buffer.len(Mu)} bytes`, 2) end
-			if buffer.len(Rnd) ~= RND_BYTE_LEN then error(`Rnd must be exactly {RND_BYTE_LEN} bytes long, got {buffer.len(Rnd)} bytes`, 2) end
-			if buffer.len(SecretKey) ~= SecKeyByteLen then error(`SecretKey must be exactly {SecKeyByteLen} bytes long, got {buffer.len(SecretKey)} bytes`, 2) end
-			if buffer.len(Signature) ~= SigByteLen then error(`Signature must be exactly {SigByteLen} bytes long, got {buffer.len(Signature)} bytes`, 2) end
+			if typeof(Mu) ~= "buffer" then
+				error(`Mu must be a buffer, got {typeof(Mu)}`, 2)
+			end
+			if typeof(Rnd) ~= "buffer" then
+				error(`Rnd must be a buffer, got {typeof(Rnd)}`, 2)
+			end
+			if typeof(SecretKey) ~= "buffer" then
+				error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
+			end
+			if typeof(Signature) ~= "buffer" then
+				error(`Signature must be a buffer, got {typeof(Signature)}`, 2)
+			end
+			if buffer.len(Mu) ~= 64 then
+				error(`Mu must be exactly 64 bytes long, got {buffer.len(Mu)} bytes`, 2)
+			end
+			if buffer.len(Rnd) ~= RND_BYTE_LEN then
+				error(`Rnd must be exactly {RND_BYTE_LEN} bytes long, got {buffer.len(Rnd)} bytes`, 2)
+			end
+			if buffer.len(SecretKey) ~= SecKeyByteLen then
+				error(`SecretKey must be exactly {SecKeyByteLen} bytes long, got {buffer.len(SecretKey)} bytes`, 2)
+			end
+			if buffer.len(Signature) ~= SigByteLen then
+				error(`Signature must be exactly {SigByteLen} bytes long, got {buffer.len(Signature)} bytes`, 2)
+			end
 
 			return SignMuCore(
 				Mu,
@@ -647,9 +698,7 @@ local function MakeScheme(
 				Omega,
 				W1Bw,
 				CTildaSize,
-				Gamma1Bw,
-				SecKeyByteLen,
-				SigByteLen
+				Gamma1Bw
 			)
 		end,
 
@@ -678,7 +727,7 @@ local function MakeScheme(
 			local Seed = Dependencies.CSPRNG.RandomBytes(KEYGEN_SEED_BYTE_LEN)
 			local PubKey = buffer.create(PubKeyByteLen)
 			local SecKey = buffer.create(SecKeyByteLen)
-			Keygen(Seed, PubKey, SecKey, K, L, D, Eta, W1Bw, CTildaSize, PubKeyByteLen, SecKeyByteLen)
+			Keygen(Seed, PubKey, SecKey, K, L, D, Eta, W1Bw, CTildaSize, PubKeyByteLen)
 			return PubKey, SecKey
 		end,
 	}
