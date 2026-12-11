@@ -25,8 +25,6 @@ local Packing = require("@self/Packing")
 local Sampling = require("@self/Sampling")
 local SHA3 = require("../Hashing/SHA3")
 local Functions = require("../Utilities/Functions")
-local CtCompareMask = Functions.CtCompareMask
-local CtSelectBuffer = Functions.CtSelectBuffer
 local CtCompare = Functions.CtCompare
 
 type PublicKeyCache = {
@@ -43,6 +41,8 @@ type SecretKeyCache = {
 	IsValid: boolean,
 }
 
+local POLY_SIZE = 2048
+
 local G_INPUT: buffer = buffer.create(64)
 local G_OUTPUT: buffer = buffer.create(64)
 local DECAP_MESSAGE: buffer = buffer.create(32)
@@ -54,35 +54,37 @@ local VALIDATE_VECTOR: buffer? = nil
 
 local PUBLIC_KEYS: { [number]: PublicKeyCache } = {}
 local SECRET_KEYS: { [number]: SecretKeyCache } = {}
-
-local function Copy32(Dest: buffer, DestOffset: number, Src: buffer, SrcOffset: number): ()
-	buffer.writef64(Dest, DestOffset, buffer.readf64(Src, SrcOffset))
-	buffer.writef64(Dest, DestOffset + 8, buffer.readf64(Src, SrcOffset + 8))
-	buffer.writef64(Dest, DestOffset + 16, buffer.readf64(Src, SrcOffset + 16))
-	buffer.writef64(Dest, DestOffset + 24, buffer.readf64(Src, SrcOffset + 24))
+@native
+local function CtDiff32(Source: buffer, SourceOffset: number, Checked: buffer, CheckedOffset: number, Length: number): number
+	local D0, D1, D2, D3 = 0, 0, 0, 0
+	for Index = 0, Length - 32, 32 do
+		local At = SourceOffset + Index
+		local CheckedAt = CheckedOffset + Index
+		D0 = bit32.bor(D0, bit32.bxor(buffer.readu32(Source, At + 0), buffer.readu32(Checked, CheckedAt + 0)), bit32.bxor(buffer.readu32(Source, At + 16), buffer.readu32(Checked, CheckedAt + 16)))
+		D1 = bit32.bor(D1, bit32.bxor(buffer.readu32(Source, At + 4), buffer.readu32(Checked, CheckedAt + 4)), bit32.bxor(buffer.readu32(Source, At + 20), buffer.readu32(Checked, CheckedAt + 20)))
+		D2 = bit32.bor(D2, bit32.bxor(buffer.readu32(Source, At + 8), buffer.readu32(Checked, CheckedAt + 8)), bit32.bxor(buffer.readu32(Source, At + 24), buffer.readu32(Checked, CheckedAt + 24)))
+		D3 = bit32.bor(D3, bit32.bxor(buffer.readu32(Source, At + 12), buffer.readu32(Checked, CheckedAt + 12)), bit32.bxor(buffer.readu32(Source, At + 28), buffer.readu32(Checked, CheckedAt + 28)))
+	end
+	return bit32.bor(D0, D1, D2, D3)
 end
 
 @native
-local function SameBytes(Source: buffer, SourceOffset: number, Checked: buffer, CheckedOffset: number, Length: number): boolean
-	local Difference = 0
-
-	for Index = 0, Length - 16, 16 do
-		local At = SourceOffset + Index
-		local CheckedAt = CheckedOffset + Index
-		Difference = bit32.bor(
-			Difference,
-			bit32.bxor(buffer.readu32(Source, At + 12), buffer.readu32(Checked, CheckedAt + 12)),
-			bit32.bxor(buffer.readu32(Source, At), buffer.readu32(Checked, CheckedAt)),
-			bit32.bxor(buffer.readu32(Source, At + 4), buffer.readu32(Checked, CheckedAt + 4)),
-			bit32.bxor(buffer.readu32(Source, At + 8), buffer.readu32(Checked, CheckedAt + 8))
-		)
-	end
-
-	for Index = Length - Length % 16, Length - 1 do
-		Difference = bit32.bor(Difference, bit32.bxor(buffer.readu8(Source, SourceOffset + Index), buffer.readu8(Checked, CheckedOffset + Index)))
-	end
-
-	return Difference == 0
+local function CtSelect32(Diff: number, Out: buffer, TrueBuf: buffer, FalseBuf: buffer): ()
+	local Mask = bit32.bnot(bit32.arshift(bit32.bor(Diff, 0 - Diff), 31))
+	local _ = buffer.readu32(FalseBuf, 0)
+	local _ = buffer.readu32(FalseBuf, 28)
+	local _ = buffer.readu32(TrueBuf, 0)
+	local _ = buffer.readu32(TrueBuf, 28)
+	local _ = buffer.readu32(Out, 0)
+	local _ = buffer.readu32(Out, 28)
+	do local F = buffer.readu32(FalseBuf, 0); buffer.writeu32(Out, 0, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 0), F), Mask))) end
+	do local F = buffer.readu32(FalseBuf, 4); buffer.writeu32(Out, 4, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 4), F), Mask))) end
+	do local F = buffer.readu32(FalseBuf, 8); buffer.writeu32(Out, 8, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 8), F), Mask))) end
+	do local F = buffer.readu32(FalseBuf, 12); buffer.writeu32(Out, 12, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 12), F), Mask))) end
+	do local F = buffer.readu32(FalseBuf, 16); buffer.writeu32(Out, 16, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 16), F), Mask))) end
+	do local F = buffer.readu32(FalseBuf, 20); buffer.writeu32(Out, 20, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 20), F), Mask))) end
+	do local F = buffer.readu32(FalseBuf, 24); buffer.writeu32(Out, 24, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 24), F), Mask))) end
+	do local F = buffer.readu32(FalseBuf, 28); buffer.writeu32(Out, 28, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 28), F), Mask))) end
 end
 
 local function CheckEncapParams(K: number, Eta1: number, Eta2: number, Du: number, Dv: number): boolean
@@ -96,7 +98,7 @@ local function PublicKeySlot(K: number, PublicKeyLength: number): PublicKeyCache
 	if not Slot then
 		Slot = {
 			Hashed = buffer.create(PublicKeyLength + 32),
-			T = buffer.create(K * 512),
+			T = buffer.create(K * POLY_SIZE),
 			IsFilled = false,
 			IsValid = false,
 		}
@@ -112,7 +114,7 @@ local function SecretKeySlot(K: number): SecretKeyCache
 	if not Slot then
 		Slot = {
 			Encoded = buffer.create(K * 384),
-			S = buffer.create(K * 512),
+			S = buffer.create(K * POLY_SIZE),
 			IsFilled = false,
 			IsValid = false,
 		}
@@ -125,7 +127,12 @@ end
 
 local function KnownPublicKey(K: number, Source: buffer, SourceOffset: number, PublicKeyLength: number): PublicKeyCache
 	local Known = PUBLIC_KEYS[K]
-	if Known and Known.IsFilled and SameBytes(Source, SourceOffset, Known.Hashed, 0, PublicKeyLength) then
+	if
+		Known
+		and Known.IsFilled
+		and buffer.readu32(Source, SourceOffset + PublicKeyLength - 4) == buffer.readu32(Known.Hashed, PublicKeyLength - 4)
+		and CtDiff32(Source, SourceOffset, Known.Hashed, 0, PublicKeyLength) == 0
+	then
 		return Known
 	end
 
@@ -142,7 +149,7 @@ end
 local function KnownSecretKey(K: number, SecretKey: buffer): SecretKeyCache
 	local EncodedLength = K * 384
 	local Known = SECRET_KEYS[K]
-	if Known and Known.IsFilled and SameBytes(SecretKey, 0, Known.Encoded, 0, EncodedLength) then
+	if Known and Known.IsFilled and CtDiff32(SecretKey, 0, Known.Encoded, 0, EncodedLength) == 0 then
 		return Known
 	end
 
@@ -169,7 +176,7 @@ local function KeyGen(K: number, Eta1: number, D: buffer, Z: buffer): (buffer, b
 
 	local HashOffset = PkeSecretKeyLength + PublicKeyLength
 	buffer.copy(SecretKey, PkeSecretKeyLength, Hashed, 0, PublicKeyLength + 32)
-	Copy32(SecretKey, HashOffset + 32, Z, 0)
+	buffer.copy(SecretKey, HashOffset + 32, Z, 0, 32)
 	buffer.copy(Secret.Encoded, 0, SecretKey, 0, PkeSecretKeyLength)
 
 	Public.IsValid = true
@@ -193,15 +200,15 @@ local function Encapsulate(Message: buffer, K: number, Eta1: number, Eta2: numbe
 
 	local GInput = G_INPUT
 	local GOutput = G_OUTPUT
-	Copy32(GInput, 0, Message, 0)
-	Copy32(GInput, 32, Known.Hashed, PublicKeyLength)
+	buffer.copy(GInput, 0, Message, 0, 32)
+	buffer.copy(GInput, 32, Known.Hashed, PublicKeyLength, 32)
 	SHA3.SHA3_512_Into(GInput, 0, 64, GOutput, 0)
 
 	local Ciphertext = buffer.create(32 * (K * Du + Dv))
 	Pke.Encrypt(K, Eta1, Eta2, Du, Dv, Known.T, PublicKey, K * 384, Message, GOutput, 32, Ciphertext)
 
 	local SharedSecret = buffer.create(32)
-	Copy32(SharedSecret, 0, GOutput, 0)
+	buffer.copy(SharedSecret, 0, GOutput, 0, 32)
 
 	return Ciphertext, SharedSecret
 end
@@ -213,7 +220,7 @@ local function Decapsulate(Ciphertext: buffer, K: number, Eta1: number, Eta2: nu
 	local ZOffset = HashOffset + 32
 
 	local Known = KnownPublicKey(K, SecretKey, PublicKeyOffset, PublicKeyLength)
-	if not SameBytes(SecretKey, HashOffset, Known.Hashed, PublicKeyLength, 32) then
+	if CtDiff32(SecretKey, HashOffset, Known.Hashed, PublicKeyLength, 32) ~= 0 then
 		error("Invalid secret key, the hash it stores does not match its public key", 3)
 	end
 
@@ -229,14 +236,14 @@ local function Decapsulate(Ciphertext: buffer, K: number, Eta1: number, Eta2: nu
 		JInput = buffer.create(32 + CiphertextLength)
 		DECAP_J_INPUT = JInput
 	end
-	Copy32(JInput, 0, SecretKey, ZOffset)
+	buffer.copy(JInput, 0, SecretKey, ZOffset, 32)
 	buffer.copy(JInput, 32, Ciphertext, 0, CiphertextLength)
 
 	local RejectionSecret = DECAP_REJECTION
 	SHA3.SHAKE256_Into(JInput, 0, 32 + CiphertextLength, RejectionSecret, 0, 32)
 
 	local GOutput = G_OUTPUT
-	local ValidMask = 0x00000000
+	local CiphertextDiff = 1
 
 	local MPrime = DECAP_MESSAGE
 	local Secret = KnownSecretKey(K, SecretKey)
@@ -244,8 +251,8 @@ local function Decapsulate(Ciphertext: buffer, K: number, Eta1: number, Eta2: nu
 		Pke.Decrypt(K, Du, Dv, Secret.S, Ciphertext, MPrime)
 
 		local GInput = G_INPUT
-		Copy32(GInput, 0, MPrime, 0)
-		Copy32(GInput, 32, SecretKey, HashOffset)
+		buffer.copy(GInput, 0, MPrime, 0, 32)
+		buffer.copy(GInput, 32, SecretKey, HashOffset, 32)
 		SHA3.SHA3_512_Into(GInput, 0, 64, GOutput, 0)
 
 		if Known.IsValid then
@@ -257,12 +264,12 @@ local function Decapsulate(Ciphertext: buffer, K: number, Eta1: number, Eta2: nu
 				DECAP_CIPHERTEXT = CiphertextPrime
 			end
 			Pke.Encrypt(K, Eta1, Eta2, Du, Dv, Known.T, SecretKey, PublicKeyOffset + K * 384, MPrime, GOutput, 32, CiphertextPrime)
-			ValidMask = CtCompareMask(Ciphertext, CiphertextPrime, CiphertextLength)
+			CiphertextDiff = CtDiff32(Ciphertext, 0, CiphertextPrime, 0, CiphertextLength)
 		end
 	end
 
 	local SharedSecret = buffer.create(32)
-	CtSelectBuffer(ValidMask, SharedSecret, GOutput, RejectionSecret, 32)
+	CtSelect32(CiphertextDiff, SharedSecret, GOutput, RejectionSecret)
 
 	return SharedSecret
 end
@@ -309,7 +316,7 @@ local function ValidateDecapsulationKey(K: number, SecretKey: buffer): boolean
 	if VALIDATE_VECTOR then
 		ValidateVector = VALIDATE_VECTOR
 	else
-		ValidateVector = buffer.create(4 * 512)
+		ValidateVector = buffer.create(4 * POLY_SIZE)
 		VALIDATE_VECTOR = ValidateVector
 	end
 
@@ -318,7 +325,7 @@ local function ValidateDecapsulationKey(K: number, SecretKey: buffer): boolean
 		return false
 	end
 
-	return SameBytes(SecretKey, PkeSecretKeyLength + PublicKeyLength, Known.Hashed, PublicKeyLength, 32)
+	return CtDiff32(SecretKey, PkeSecretKeyLength + PublicKeyLength, Known.Hashed, PublicKeyLength, 32) == 0
 end
 
 local Dependencies = Lazy.Attach({}, {

@@ -2,10 +2,10 @@
 	ML-KEM Sampling Module
 
 	Provides cryptographic sampling functions for ML-KEM:
-	- SampleNtt: Rejection sampling for uniform polynomials in NTT domain
-	- SamplePolyCbd: Centered binomial distribution sampling for noise polynomials
-	- GenerateMatrix: Generates k x k matrix A from seed rho using SHAKE128
-	- GenerateVector: Generates noise vector from seed using SHAKE256
+	- SampleNttFromState: Rejection sampling for uniform polynomials in NTT domain
+	- SamplePolyCbd2/3FromState: Direct-from-Keccak-state SWAR CBD writing signed f64
+	- GenerateMatrix: Generates k x k transposed [coeff][i][j] f64 matrix A from rho
+	- GenerateKeyGenVectors / GenerateEncryptVectors: Fused noise vector sampling
 --]=]
 
 --!strict
@@ -15,43 +15,53 @@ local SHA3 = require("../../Hashing/SHA3")
 local Permute = SHA3.Permute_Internal
 local Extract = SHA3.Extract_Internal
 
-local POLY_SIZE = 512
-local Q = 3329
-
 local STATE: buffer = buffer.create(200)
-local SAMPLE_NTT_CHUNK: buffer = buffer.create(172)
-local SAMPLE_NTT_OVERRUN = 224
-local GEN_VECTOR_PRF_OUTPUT: buffer = buffer.create(192)
+local SEED_BUF: buffer = buffer.create(32)
+local WORK_CHUNK: buffer = buffer.create(196)
 
-local MATRIX_CACHE_RHO: { buffer } = { buffer.create(32), buffer.create(32) }
-local MATRIX_CACHE_K = { 0, 0 }
-local MATRIX_CACHE_VALUE = {} :: { buffer }
+local COMP_MASK: buffer = buffer.create(17 * 4)
+buffer.writeu32(COMP_MASK, 1 * 4, 0xFFFFFFFF)
+buffer.writeu32(COMP_MASK, 2 * 4, 0xFFFFFFFF)
+buffer.writeu32(COMP_MASK, 8 * 4, 0xFFFFFFFF)
+buffer.writeu32(COMP_MASK, 12 * 4, 0xFFFFFFFF)
+
+local MATRIX_CACHE_RHO: buffer = buffer.create(32)
+local MATRIX_CACHE_K = 0
+local MATRIX_CACHE_VALUE: buffer? = nil
 
 @native
-local function InterleaveLane(Lo: number, Hi: number): (number, number)
-	local T: number
-	T = bit32.band(bit32.bxor(bit32.rshift(Lo, 1), Lo), 0x22222222)
-	Lo = bit32.bxor(Lo, T, bit32.lshift(T, 1))
-	T = bit32.band(bit32.bxor(bit32.rshift(Lo, 2), Lo), 0x0C0C0C0C)
-	Lo = bit32.bxor(Lo, T, bit32.lshift(T, 2))
-	T = bit32.band(bit32.bxor(bit32.rshift(Lo, 4), Lo), 0x00F000F0)
-	Lo = bit32.bxor(Lo, T, bit32.lshift(T, 4))
-	T = bit32.band(bit32.bxor(bit32.rshift(Lo, 8), Lo), 0x0000FF00)
-	Lo = bit32.bxor(Lo, T, bit32.lshift(T, 8))
-	T = bit32.band(bit32.bxor(bit32.rshift(Hi, 1), Hi), 0x22222222)
-	Hi = bit32.bxor(Hi, T, bit32.lshift(T, 1))
-	T = bit32.band(bit32.bxor(bit32.rshift(Hi, 2), Hi), 0x0C0C0C0C)
-	Hi = bit32.bxor(Hi, T, bit32.lshift(T, 2))
-	T = bit32.band(bit32.bxor(bit32.rshift(Hi, 4), Hi), 0x00F000F0)
-	Hi = bit32.bxor(Hi, T, bit32.lshift(T, 4))
-	T = bit32.band(bit32.bxor(bit32.rshift(Hi, 8), Hi), 0x0000FF00)
-	Hi = bit32.bxor(Hi, T, bit32.lshift(T, 8))
-	return bit32.bor(bit32.band(Lo, 0xFFFF), bit32.lshift(Hi, 16)),
-		bit32.bor(bit32.rshift(Lo, 16), bit32.band(Hi, 0xFFFF0000))
+local function InterleaveSeed32(Src: buffer, SrcOffset: number, Dst: buffer): ()
+	for Lane = 0, 3 do
+		local Lo = buffer.readu32(Src, SrcOffset + Lane * 8)
+		local Hi = buffer.readu32(Src, SrcOffset + Lane * 8 + 4)
+		local T: number
+		T = bit32.band(bit32.bxor(bit32.rshift(Lo, 1), Lo), 0x22222222)
+		Lo = bit32.bxor(Lo, T, bit32.lshift(T, 1))
+		T = bit32.band(bit32.bxor(bit32.rshift(Lo, 2), Lo), 0x0C0C0C0C)
+		Lo = bit32.bxor(Lo, T, bit32.lshift(T, 2))
+		T = bit32.band(bit32.bxor(bit32.rshift(Lo, 4), Lo), 0x00F000F0)
+		Lo = bit32.bxor(Lo, T, bit32.lshift(T, 4))
+		T = bit32.band(bit32.bxor(bit32.rshift(Lo, 8), Lo), 0x0000FF00)
+		Lo = bit32.bxor(Lo, T, bit32.lshift(T, 8))
+		T = bit32.band(bit32.bxor(bit32.rshift(Hi, 1), Hi), 0x22222222)
+		Hi = bit32.bxor(Hi, T, bit32.lshift(T, 1))
+		T = bit32.band(bit32.bxor(bit32.rshift(Hi, 2), Hi), 0x0C0C0C0C)
+		Hi = bit32.bxor(Hi, T, bit32.lshift(T, 2))
+		T = bit32.band(bit32.bxor(bit32.rshift(Hi, 4), Hi), 0x00F000F0)
+		Hi = bit32.bxor(Hi, T, bit32.lshift(T, 4))
+		T = bit32.band(bit32.bxor(bit32.rshift(Hi, 8), Hi), 0x0000FF00)
+		Hi = bit32.bxor(Hi, T, bit32.lshift(T, 8))
+		buffer.writeu32(Dst, Lane * 4, bit32.bor(bit32.band(Lo, 0xFFFF), bit32.lshift(Hi, 16)))
+		buffer.writeu32(Dst, 16 + Lane * 4, bit32.bor(bit32.rshift(Lo, 16), bit32.band(Hi, 0xFFFF0000)))
+	end
+	buffer.writeu32(Dst, 4, bit32.bnot(buffer.readu32(Dst, 4)))
+	buffer.writeu32(Dst, 20, bit32.bnot(buffer.readu32(Dst, 20)))
+	buffer.writeu32(Dst, 8, bit32.bnot(buffer.readu32(Dst, 8)))
+	buffer.writeu32(Dst, 24, bit32.bnot(buffer.readu32(Dst, 24)))
 end
 
 @native
-local function ZeroTailState(State: buffer, Lane16Odd: number, Lane20Odd: number)
+local function ZeroTailState(State: buffer, Lane16Odd: number, Lane20Odd: number): ()
 	buffer.writef64(State, 20, 0); buffer.writeu32(State, 28, 0); buffer.writeu32(State, 32, 0xFFFFFFFF); buffer.writef64(State, 36, 0)
 	buffer.writeu32(State, 44, 0); buffer.writeu32(State, 48, 0xFFFFFFFF); buffer.writef64(State, 52, 0); buffer.writef64(State, 60, 0)
 	buffer.writeu32(State, 68, 0xFFFFFFFF); buffer.writef64(State, 72, 0); buffer.writeu32(State, 80, 0xFFFFFFFF); buffer.writef64(State, 84, 0); buffer.writef64(State, 92, 0)
@@ -60,277 +70,262 @@ local function ZeroTailState(State: buffer, Lane16Odd: number, Lane20Odd: number
 	buffer.writeu32(State, 168, 0xFFFFFFFF); buffer.writef64(State, 172, 0); buffer.writeu32(State, 180, Lane20Odd); buffer.writef64(State, 184, 0); buffer.writef64(State, 192, 0)
 end
 
+-- Direct-from-Keccak-state SWAR CBD2 (16 lanes = 128 bytes = 256 coeffs, skipping SHA3.Extract):
+-- In SHA3's bit-interleaved state, bit 2k of lane L is bit k of A (State[L*4]) and
+-- bit 2k+1 is bit k of B (State[100+L*4]). Thus (b4j + b4j+1) - (b4j+2 + b4j+3) is
+-- computed directly across all 16 coefficients of a lane without de-interleaving.
 @native
-local function SamplePolyCbd2(Prf: buffer, Poly: buffer, BaseOffset: number)
-	local Modulus = Q
-	for In = 0, 124, 4 do
-		local Word = buffer.readu32(Prf, In)
-		local Counts = bit32.bor(bit32.band(Word, 0x55555555) + bit32.band(bit32.rshift(Word, 1), 0x55555555), 0)
-		local Out = BaseOffset + In * 4
+local function SamplePolyCbd2FromState(State: buffer, Poly: buffer, BaseOffset: number): ()
+	local Comp = COMP_MASK
+	for Lane = 0, 15 do
+		local Mask = buffer.readu32(Comp, Lane * 4)
+		local A = bit32.bxor(buffer.readu32(State, Lane * 4), Mask)
+		local B = bit32.bxor(buffer.readu32(State, 100 + Lane * 4), Mask)
+		local Sa = bit32.bor(bit32.band(A, 0x55555555) + bit32.band(B, 0x55555555), 0)
+		local Sb = bit32.bor(bit32.band(bit32.rshift(A, 1), 0x55555555) + bit32.band(bit32.rshift(B, 1), 0x55555555), 0)
+		local De = bit32.bor(bit32.bor(bit32.band(Sa, 0x33333333) + 0x22222222, 0) - bit32.band(Sb, 0x33333333), 0)
+		local Do = bit32.bor(bit32.bor(bit32.band(bit32.rshift(Sa, 2), 0x33333333) + 0x22222222, 0) - bit32.band(bit32.rshift(Sb, 2), 0x33333333), 0)
+		local Out = BaseOffset + Lane * 128
+		local _ = buffer.readf64(Poly, Out)
+		local _ = buffer.readf64(Poly, Out + 120)
+		buffer.writef64(Poly, Out + 0, bit32.band(De, 7) - 2)
+		buffer.writef64(Poly, Out + 8, bit32.band(Do, 7) - 2)
+		buffer.writef64(Poly, Out + 16, bit32.band(bit32.rshift(De, 4), 7) - 2)
+		buffer.writef64(Poly, Out + 24, bit32.band(bit32.rshift(Do, 4), 7) - 2)
+		buffer.writef64(Poly, Out + 32, bit32.band(bit32.rshift(De, 8), 7) - 2)
+		buffer.writef64(Poly, Out + 40, bit32.band(bit32.rshift(Do, 8), 7) - 2)
+		buffer.writef64(Poly, Out + 48, bit32.band(bit32.rshift(De, 12), 7) - 2)
+		buffer.writef64(Poly, Out + 56, bit32.band(bit32.rshift(Do, 12), 7) - 2)
+		buffer.writef64(Poly, Out + 64, bit32.band(bit32.rshift(De, 16), 7) - 2)
+		buffer.writef64(Poly, Out + 72, bit32.band(bit32.rshift(Do, 16), 7) - 2)
+		buffer.writef64(Poly, Out + 80, bit32.band(bit32.rshift(De, 20), 7) - 2)
+		buffer.writef64(Poly, Out + 88, bit32.band(bit32.rshift(Do, 20), 7) - 2)
+		buffer.writef64(Poly, Out + 96, bit32.band(bit32.rshift(De, 24), 7) - 2)
+		buffer.writef64(Poly, Out + 104, bit32.band(bit32.rshift(Do, 24), 7) - 2)
+		buffer.writef64(Poly, Out + 112, bit32.rshift(De, 28) - 2)
+		buffer.writef64(Poly, Out + 120, bit32.rshift(Do, 28) - 2)
+	end
+end
+
+@native
+local function SamplePolyCbd3FromState(State: buffer, Poly: buffer, BaseOffset: number): ()
+	local Comp = COMP_MASK
+	local Lanes = WORK_CHUNK
+	for Lane = 0, 16 do
+		local Off = Lane * 4
+		local Mask = buffer.readu32(Comp, Off)
+		buffer.writeu32(Lanes, Off, bit32.bxor(buffer.readu32(State, Off), Mask))
+		buffer.writeu32(Lanes, 96 + Off, bit32.bxor(buffer.readu32(State, 100 + Off), Mask))
+	end
+	Permute(State)
+	for Lane = 0, 6 do
+		local Off = Lane * 4
+		local Mask = buffer.readu32(Comp, Off)
+		buffer.writeu32(Lanes, 68 + Off, bit32.bxor(buffer.readu32(State, Off), Mask))
+		buffer.writeu32(Lanes, 164 + Off, bit32.bxor(buffer.readu32(State, 100 + Off), Mask))
+	end
+	for Group = 0, 15 do
+		local In = Group * 6
+		local Out = BaseOffset + Group * 128
+		local _ = buffer.readf64(Poly, Out)
+		local _ = buffer.readf64(Poly, Out + 120)
 		do
-			local Low = bit32.bor(bit32.band(Counts, 3) - bit32.band(bit32.rshift(Counts, 2), 3), 0)
-			local High = bit32.bor(bit32.band(bit32.rshift(Counts, 4), 3) - bit32.band(bit32.rshift(Counts, 6), 3), 0)
-			buffer.writeu32(Poly, Out, bit32.bor(bit32.bor(Low + bit32.band(Modulus, bit32.arshift(Low, 31)), 0), bit32.lshift(bit32.bor(High + bit32.band(Modulus, bit32.arshift(High, 31)), 0), 16)))
+			local E = bit32.band(buffer.readu32(Lanes, In), 0xFFFFFF)
+			local O = bit32.band(buffer.readu32(Lanes, 96 + In), 0xFFFFFF)
+			local Sa = bit32.bor(bit32.bor(bit32.band(E, 0x249249) + bit32.band(O, 0x249249), 0) + bit32.band(bit32.rshift(E, 1), 0x249249), 0)
+			local Sb = bit32.bor(bit32.bor(bit32.band(bit32.rshift(O, 1), 0x249249) + bit32.band(bit32.rshift(E, 2), 0x249249), 0) + bit32.band(bit32.rshift(O, 2), 0x249249), 0)
+			local De = bit32.bor(bit32.bor(bit32.band(Sa, 0x1C71C7) + 0x0C30C3, 0) - bit32.band(Sb, 0x1C71C7), 0)
+			local Do = bit32.bor(bit32.bor(bit32.band(bit32.rshift(Sa, 3), 0x1C71C7) + 0x0C30C3, 0) - bit32.band(bit32.rshift(Sb, 3), 0x1C71C7), 0)
+			buffer.writef64(Poly, Out + 0, bit32.band(De, 7) - 3)
+			buffer.writef64(Poly, Out + 8, bit32.band(Do, 7) - 3)
+			buffer.writef64(Poly, Out + 16, bit32.band(bit32.rshift(De, 6), 7) - 3)
+			buffer.writef64(Poly, Out + 24, bit32.band(bit32.rshift(Do, 6), 7) - 3)
+			buffer.writef64(Poly, Out + 32, bit32.band(bit32.rshift(De, 12), 7) - 3)
+			buffer.writef64(Poly, Out + 40, bit32.band(bit32.rshift(Do, 12), 7) - 3)
+			buffer.writef64(Poly, Out + 48, bit32.rshift(De, 18) - 3)
+			buffer.writef64(Poly, Out + 56, bit32.rshift(Do, 18) - 3)
 		end
 		do
-			local Low = bit32.bor(bit32.band(bit32.rshift(Counts, 8), 3) - bit32.band(bit32.rshift(Counts, 10), 3), 0)
-			local High = bit32.bor(bit32.band(bit32.rshift(Counts, 12), 3) - bit32.band(bit32.rshift(Counts, 14), 3), 0)
-			buffer.writeu32(Poly, Out + 4, bit32.bor(bit32.bor(Low + bit32.band(Modulus, bit32.arshift(Low, 31)), 0), bit32.lshift(bit32.bor(High + bit32.band(Modulus, bit32.arshift(High, 31)), 0), 16)))
-		end
-		do
-			local Low = bit32.bor(bit32.band(bit32.rshift(Counts, 16), 3) - bit32.band(bit32.rshift(Counts, 18), 3), 0)
-			local High = bit32.bor(bit32.band(bit32.rshift(Counts, 20), 3) - bit32.band(bit32.rshift(Counts, 22), 3), 0)
-			buffer.writeu32(Poly, Out + 8, bit32.bor(bit32.bor(Low + bit32.band(Modulus, bit32.arshift(Low, 31)), 0), bit32.lshift(bit32.bor(High + bit32.band(Modulus, bit32.arshift(High, 31)), 0), 16)))
-		end
-		do
-			local Low = bit32.bor(bit32.band(bit32.rshift(Counts, 24), 3) - bit32.band(bit32.rshift(Counts, 26), 3), 0)
-			local High = bit32.bor(bit32.band(bit32.rshift(Counts, 28), 3) - bit32.band(bit32.rshift(Counts, 30), 3), 0)
-			buffer.writeu32(Poly, Out + 12, bit32.bor(bit32.bor(Low + bit32.band(Modulus, bit32.arshift(Low, 31)), 0), bit32.lshift(bit32.bor(High + bit32.band(Modulus, bit32.arshift(High, 31)), 0), 16)))
+			local E = bit32.band(buffer.readu32(Lanes, In + 3), 0xFFFFFF)
+			local O = bit32.band(buffer.readu32(Lanes, 99 + In), 0xFFFFFF)
+			local Sa = bit32.bor(bit32.bor(bit32.band(E, 0x249249) + bit32.band(O, 0x249249), 0) + bit32.band(bit32.rshift(E, 1), 0x249249), 0)
+			local Sb = bit32.bor(bit32.bor(bit32.band(bit32.rshift(O, 1), 0x249249) + bit32.band(bit32.rshift(E, 2), 0x249249), 0) + bit32.band(bit32.rshift(O, 2), 0x249249), 0)
+			local De = bit32.bor(bit32.bor(bit32.band(Sa, 0x1C71C7) + 0x0C30C3, 0) - bit32.band(Sb, 0x1C71C7), 0)
+			local Do = bit32.bor(bit32.bor(bit32.band(bit32.rshift(Sa, 3), 0x1C71C7) + 0x0C30C3, 0) - bit32.band(bit32.rshift(Sb, 3), 0x1C71C7), 0)
+			buffer.writef64(Poly, Out + 64, bit32.band(De, 7) - 3)
+			buffer.writef64(Poly, Out + 72, bit32.band(Do, 7) - 3)
+			buffer.writef64(Poly, Out + 80, bit32.band(bit32.rshift(De, 6), 7) - 3)
+			buffer.writef64(Poly, Out + 88, bit32.band(bit32.rshift(Do, 6), 7) - 3)
+			buffer.writef64(Poly, Out + 96, bit32.band(bit32.rshift(De, 12), 7) - 3)
+			buffer.writef64(Poly, Out + 104, bit32.band(bit32.rshift(Do, 12), 7) - 3)
+			buffer.writef64(Poly, Out + 112, bit32.rshift(De, 18) - 3)
+			buffer.writef64(Poly, Out + 120, bit32.rshift(Do, 18) - 3)
 		end
 	end
 end
 
 @native
-local function SamplePolyCbd3(Prf: buffer, Poly: buffer, BaseOffset: number)
-	local Modulus = Q
-	for In = 0, 180, 12 do
-		local W0 = buffer.readu32(Prf, In)
-		local W1 = buffer.readu32(Prf, In + 4)
-		local W2 = buffer.readu32(Prf, In + 8)
-		local Out = BaseOffset + In * 8 / 3
-		do
-			local Bits = bit32.band(W0, 0xFFFFFF)
-			local Counts = bit32.bor(bit32.bor(bit32.band(Bits, 0x249249) + bit32.band(bit32.rshift(Bits, 1), 0x249249), 0) + bit32.band(bit32.rshift(Bits, 2), 0x249249), 0)
-			do
-				local Low = bit32.bor(bit32.band(Counts, 7) - bit32.band(bit32.rshift(Counts, 3), 7), 0)
-				local High = bit32.bor(bit32.band(bit32.rshift(Counts, 6), 7) - bit32.band(bit32.rshift(Counts, 9), 7), 0)
-				buffer.writeu32(Poly, Out, bit32.bor(bit32.bor(Low + bit32.band(Modulus, bit32.arshift(Low, 31)), 0), bit32.lshift(bit32.bor(High + bit32.band(Modulus, bit32.arshift(High, 31)), 0), 16)))
-			end
-			do
-				local Low = bit32.bor(bit32.band(bit32.rshift(Counts, 12), 7) - bit32.band(bit32.rshift(Counts, 15), 7), 0)
-				local High = bit32.bor(bit32.band(bit32.rshift(Counts, 18), 7) - bit32.band(bit32.rshift(Counts, 21), 7), 0)
-				buffer.writeu32(Poly, Out + 4, bit32.bor(bit32.bor(Low + bit32.band(Modulus, bit32.arshift(Low, 31)), 0), bit32.lshift(bit32.bor(High + bit32.band(Modulus, bit32.arshift(High, 31)), 0), 16)))
-			end
-		end
-		do
-			local Bits = bit32.bor(bit32.rshift(W0, 24), bit32.lshift(bit32.band(W1, 0xFFFF), 8))
-			local Counts = bit32.bor(bit32.bor(bit32.band(Bits, 0x249249) + bit32.band(bit32.rshift(Bits, 1), 0x249249), 0) + bit32.band(bit32.rshift(Bits, 2), 0x249249), 0)
-			do
-				local Low = bit32.bor(bit32.band(Counts, 7) - bit32.band(bit32.rshift(Counts, 3), 7), 0)
-				local High = bit32.bor(bit32.band(bit32.rshift(Counts, 6), 7) - bit32.band(bit32.rshift(Counts, 9), 7), 0)
-				buffer.writeu32(Poly, Out + 8, bit32.bor(bit32.bor(Low + bit32.band(Modulus, bit32.arshift(Low, 31)), 0), bit32.lshift(bit32.bor(High + bit32.band(Modulus, bit32.arshift(High, 31)), 0), 16)))
-			end
-			do
-				local Low = bit32.bor(bit32.band(bit32.rshift(Counts, 12), 7) - bit32.band(bit32.rshift(Counts, 15), 7), 0)
-				local High = bit32.bor(bit32.band(bit32.rshift(Counts, 18), 7) - bit32.band(bit32.rshift(Counts, 21), 7), 0)
-				buffer.writeu32(Poly, Out + 12, bit32.bor(bit32.bor(Low + bit32.band(Modulus, bit32.arshift(Low, 31)), 0), bit32.lshift(bit32.bor(High + bit32.band(Modulus, bit32.arshift(High, 31)), 0), 16)))
-			end
-		end
-		do
-			local Bits = bit32.bor(bit32.rshift(W1, 16), bit32.lshift(bit32.band(W2, 0xFF), 16))
-			local Counts = bit32.bor(bit32.bor(bit32.band(Bits, 0x249249) + bit32.band(bit32.rshift(Bits, 1), 0x249249), 0) + bit32.band(bit32.rshift(Bits, 2), 0x249249), 0)
-			do
-				local Low = bit32.bor(bit32.band(Counts, 7) - bit32.band(bit32.rshift(Counts, 3), 7), 0)
-				local High = bit32.bor(bit32.band(bit32.rshift(Counts, 6), 7) - bit32.band(bit32.rshift(Counts, 9), 7), 0)
-				buffer.writeu32(Poly, Out + 16, bit32.bor(bit32.bor(Low + bit32.band(Modulus, bit32.arshift(Low, 31)), 0), bit32.lshift(bit32.bor(High + bit32.band(Modulus, bit32.arshift(High, 31)), 0), 16)))
-			end
-			do
-				local Low = bit32.bor(bit32.band(bit32.rshift(Counts, 12), 7) - bit32.band(bit32.rshift(Counts, 15), 7), 0)
-				local High = bit32.bor(bit32.band(bit32.rshift(Counts, 18), 7) - bit32.band(bit32.rshift(Counts, 21), 7), 0)
-				buffer.writeu32(Poly, Out + 20, bit32.bor(bit32.bor(Low + bit32.band(Modulus, bit32.arshift(Low, 31)), 0), bit32.lshift(bit32.bor(High + bit32.band(Modulus, bit32.arshift(High, 31)), 0), 16)))
-			end
-		end
-		do
-			local Bits = bit32.rshift(W2, 8)
-			local Counts = bit32.bor(bit32.bor(bit32.band(Bits, 0x249249) + bit32.band(bit32.rshift(Bits, 1), 0x249249), 0) + bit32.band(bit32.rshift(Bits, 2), 0x249249), 0)
-			do
-				local Low = bit32.bor(bit32.band(Counts, 7) - bit32.band(bit32.rshift(Counts, 3), 7), 0)
-				local High = bit32.bor(bit32.band(bit32.rshift(Counts, 6), 7) - bit32.band(bit32.rshift(Counts, 9), 7), 0)
-				buffer.writeu32(Poly, Out + 24, bit32.bor(bit32.bor(Low + bit32.band(Modulus, bit32.arshift(Low, 31)), 0), bit32.lshift(bit32.bor(High + bit32.band(Modulus, bit32.arshift(High, 31)), 0), 16)))
-			end
-			do
-				local Low = bit32.bor(bit32.band(bit32.rshift(Counts, 12), 7) - bit32.band(bit32.rshift(Counts, 15), 7), 0)
-				local High = bit32.bor(bit32.band(bit32.rshift(Counts, 18), 7) - bit32.band(bit32.rshift(Counts, 21), 7), 0)
-				buffer.writeu32(Poly, Out + 28, bit32.bor(bit32.bor(Low + bit32.band(Modulus, bit32.arshift(Low, 31)), 0), bit32.lshift(bit32.bor(High + bit32.band(Modulus, bit32.arshift(High, 31)), 0), 16)))
-			end
-		end
-	end
-end
-
-@native
-local function SampleNttFromState(State: buffer, Poly: buffer, PolyBase: number)
-	local LQ = Q
-	local Chunk = SAMPLE_NTT_CHUNK
+local function SampleNttFromState(State: buffer, Mat: buffer, PolyBase: number, Stride: number): ()
+	local Chunk = WORK_CHUNK
 	local Out = PolyBase
-	local Last = PolyBase + POLY_SIZE
-
+	local Last = PolyBase + 256 * Stride
 	while true do
 		Permute(State)
 		Extract(State, Chunk, 0, 168)
+		local OutInt = bit32.bor(Out, 0)
+		local S = bit32.bor(Stride, 0)
 		for Offset = 0, 144, 24 do
+			local P = bit32.bor(OutInt, 0)
 			do
-				local W = buffer.readu32(Chunk, Offset)
+				local W = buffer.readu32(Chunk, Offset + 0)
 				local D1, D2 = bit32.band(W, 0xFFF), bit32.band(bit32.rshift(W, 12), 0xFFF)
-				buffer.writeu16(Poly, Out, D1)
-				Out += bit32.lshift(bit32.rshift(D1 - LQ, 31), 1)
-				buffer.writeu16(Poly, Out, D2)
-				Out += bit32.lshift(bit32.rshift(D2 - LQ, 31), 1)
+				buffer.writef64(Mat, P, D1)
+				P = bit32.bor(P + bit32.band(bit32.arshift(D1 - 3329, 31), S), 0)
+				buffer.writef64(Mat, P, D2)
+				P = bit32.bor(P + bit32.band(bit32.arshift(D2 - 3329, 31), S), 0)
 			end
 			do
 				local W = buffer.readu32(Chunk, Offset + 3)
 				local D1, D2 = bit32.band(W, 0xFFF), bit32.band(bit32.rshift(W, 12), 0xFFF)
-				buffer.writeu16(Poly, Out, D1)
-				Out += bit32.lshift(bit32.rshift(D1 - LQ, 31), 1)
-				buffer.writeu16(Poly, Out, D2)
-				Out += bit32.lshift(bit32.rshift(D2 - LQ, 31), 1)
+				buffer.writef64(Mat, P, D1)
+				P = bit32.bor(P + bit32.band(bit32.arshift(D1 - 3329, 31), S), 0)
+				buffer.writef64(Mat, P, D2)
+				P = bit32.bor(P + bit32.band(bit32.arshift(D2 - 3329, 31), S), 0)
 			end
 			do
 				local W = buffer.readu32(Chunk, Offset + 6)
 				local D1, D2 = bit32.band(W, 0xFFF), bit32.band(bit32.rshift(W, 12), 0xFFF)
-				buffer.writeu16(Poly, Out, D1)
-				Out += bit32.lshift(bit32.rshift(D1 - LQ, 31), 1)
-				buffer.writeu16(Poly, Out, D2)
-				Out += bit32.lshift(bit32.rshift(D2 - LQ, 31), 1)
+				buffer.writef64(Mat, P, D1)
+				P = bit32.bor(P + bit32.band(bit32.arshift(D1 - 3329, 31), S), 0)
+				buffer.writef64(Mat, P, D2)
+				P = bit32.bor(P + bit32.band(bit32.arshift(D2 - 3329, 31), S), 0)
 			end
 			do
 				local W = buffer.readu32(Chunk, Offset + 9)
 				local D1, D2 = bit32.band(W, 0xFFF), bit32.band(bit32.rshift(W, 12), 0xFFF)
-				buffer.writeu16(Poly, Out, D1)
-				Out += bit32.lshift(bit32.rshift(D1 - LQ, 31), 1)
-				buffer.writeu16(Poly, Out, D2)
-				Out += bit32.lshift(bit32.rshift(D2 - LQ, 31), 1)
+				buffer.writef64(Mat, P, D1)
+				P = bit32.bor(P + bit32.band(bit32.arshift(D1 - 3329, 31), S), 0)
+				buffer.writef64(Mat, P, D2)
+				P = bit32.bor(P + bit32.band(bit32.arshift(D2 - 3329, 31), S), 0)
 			end
 			do
 				local W = buffer.readu32(Chunk, Offset + 12)
 				local D1, D2 = bit32.band(W, 0xFFF), bit32.band(bit32.rshift(W, 12), 0xFFF)
-				buffer.writeu16(Poly, Out, D1)
-				Out += bit32.lshift(bit32.rshift(D1 - LQ, 31), 1)
-				buffer.writeu16(Poly, Out, D2)
-				Out += bit32.lshift(bit32.rshift(D2 - LQ, 31), 1)
+				buffer.writef64(Mat, P, D1)
+				P = bit32.bor(P + bit32.band(bit32.arshift(D1 - 3329, 31), S), 0)
+				buffer.writef64(Mat, P, D2)
+				P = bit32.bor(P + bit32.band(bit32.arshift(D2 - 3329, 31), S), 0)
 			end
 			do
 				local W = buffer.readu32(Chunk, Offset + 15)
 				local D1, D2 = bit32.band(W, 0xFFF), bit32.band(bit32.rshift(W, 12), 0xFFF)
-				buffer.writeu16(Poly, Out, D1)
-				Out += bit32.lshift(bit32.rshift(D1 - LQ, 31), 1)
-				buffer.writeu16(Poly, Out, D2)
-				Out += bit32.lshift(bit32.rshift(D2 - LQ, 31), 1)
+				buffer.writef64(Mat, P, D1)
+				P = bit32.bor(P + bit32.band(bit32.arshift(D1 - 3329, 31), S), 0)
+				buffer.writef64(Mat, P, D2)
+				P = bit32.bor(P + bit32.band(bit32.arshift(D2 - 3329, 31), S), 0)
 			end
 			do
 				local W = buffer.readu32(Chunk, Offset + 18)
 				local D1, D2 = bit32.band(W, 0xFFF), bit32.band(bit32.rshift(W, 12), 0xFFF)
-				buffer.writeu16(Poly, Out, D1)
-				Out += bit32.lshift(bit32.rshift(D1 - LQ, 31), 1)
-				buffer.writeu16(Poly, Out, D2)
-				Out += bit32.lshift(bit32.rshift(D2 - LQ, 31), 1)
+				buffer.writef64(Mat, P, D1)
+				P = bit32.bor(P + bit32.band(bit32.arshift(D1 - 3329, 31), S), 0)
+				buffer.writef64(Mat, P, D2)
+				P = bit32.bor(P + bit32.band(bit32.arshift(D2 - 3329, 31), S), 0)
 			end
 			do
 				local W = buffer.readu32(Chunk, Offset + 21)
 				local D1, D2 = bit32.band(W, 0xFFF), bit32.band(bit32.rshift(W, 12), 0xFFF)
-				buffer.writeu16(Poly, Out, D1)
-				Out += bit32.lshift(bit32.rshift(D1 - LQ, 31), 1)
-				buffer.writeu16(Poly, Out, D2)
-				Out += bit32.lshift(bit32.rshift(D2 - LQ, 31), 1)
+				buffer.writef64(Mat, P, D1)
+				P = bit32.bor(P + bit32.band(bit32.arshift(D1 - 3329, 31), S), 0)
+				buffer.writef64(Mat, P, D2)
+				P = bit32.bor(P + bit32.band(bit32.arshift(D2 - 3329, 31), S), 0)
+			end
+			OutInt = P
+			if P >= Last then
+				return
 			end
 		end
-		if Out >= Last then
-			break
-		end
+		Out = OutInt
 	end
 end
-
-local Sampling = {}
 
 @native
 local function SeedMatches(Cached: buffer, Rho: buffer, RhoOffset: number): boolean
-	return buffer.readu32(Cached, 0) == buffer.readu32(Rho, RhoOffset)
-		and buffer.readu32(Cached, 4) == buffer.readu32(Rho, RhoOffset + 4)
-		and buffer.readu32(Cached, 8) == buffer.readu32(Rho, RhoOffset + 8)
-		and buffer.readu32(Cached, 12) == buffer.readu32(Rho, RhoOffset + 12)
-		and buffer.readu32(Cached, 16) == buffer.readu32(Rho, RhoOffset + 16)
-		and buffer.readu32(Cached, 20) == buffer.readu32(Rho, RhoOffset + 20)
-		and buffer.readu32(Cached, 24) == buffer.readu32(Rho, RhoOffset + 24)
-		and buffer.readu32(Cached, 28) == buffer.readu32(Rho, RhoOffset + 28)
+	if buffer.readu32(Cached, 0) ~= buffer.readu32(Rho, RhoOffset) then
+		return false
+	end
+	local D0 = bit32.bor(
+		bit32.bxor(buffer.readu32(Cached, 4), buffer.readu32(Rho, RhoOffset + 4)),
+		bit32.bxor(buffer.readu32(Cached, 8), buffer.readu32(Rho, RhoOffset + 8)),
+		bit32.bxor(buffer.readu32(Cached, 12), buffer.readu32(Rho, RhoOffset + 12))
+	)
+	local D1 = bit32.bor(
+		bit32.bxor(buffer.readu32(Cached, 16), buffer.readu32(Rho, RhoOffset + 16)),
+		bit32.bxor(buffer.readu32(Cached, 20), buffer.readu32(Rho, RhoOffset + 20)),
+		bit32.bxor(buffer.readu32(Cached, 24), buffer.readu32(Rho, RhoOffset + 24)),
+		bit32.bxor(buffer.readu32(Cached, 28), buffer.readu32(Rho, RhoOffset + 28))
+	)
+	return bit32.bor(D0, D1) == 0
 end
 
 @native
-function Sampling.GenerateMatrix(K: number, Rho: buffer, RhoOffset: number, Transpose: boolean): buffer
-	local Slot = if Transpose then 2 else 1
-	local Cached = MATRIX_CACHE_VALUE[Slot]
-	if Cached and MATRIX_CACHE_K[Slot] == K and SeedMatches(MATRIX_CACHE_RHO[Slot], Rho, RhoOffset) then
+local function GenerateMatrix(K: number, Rho: buffer, RhoOffset: number): buffer
+	local Cached = MATRIX_CACHE_VALUE
+	if Cached and MATRIX_CACHE_K == K and SeedMatches(MATRIX_CACHE_RHO, Rho, RhoOffset) then
 		return Cached
 	end
 
-	local PolySize = POLY_SIZE
-	local Needed = K * K * PolySize + SAMPLE_NTT_OVERRUN
-	local Matrix = if Cached and buffer.len(Cached) >= Needed then Cached else buffer.create(Needed)
-	local Other = 3 - Slot
-	local OtherMatrix = MATRIX_CACHE_VALUE[Other]
-
-	if OtherMatrix and MATRIX_CACHE_K[Other] == K and SeedMatches(MATRIX_CACHE_RHO[Other], Rho, RhoOffset) then
-		for I = 0, K - 1 do
-			for J = 0, K - 1 do
-				buffer.copy(Matrix, (I * K + J) * PolySize, OtherMatrix, (J * K + I) * PolySize, PolySize)
-			end
-		end
+	local Stride = K * K * 8
+	local Needed = 272 * Stride
+	local Matrix: buffer
+	if Cached and buffer.len(Cached) >= Needed then
+		Matrix = Cached
 	else
-		local State = STATE
-		local RA0, RB0 = InterleaveLane(buffer.readu32(Rho, RhoOffset), buffer.readu32(Rho, RhoOffset + 4))
-		local RA1, RB1 = InterleaveLane(buffer.readu32(Rho, RhoOffset + 8), buffer.readu32(Rho, RhoOffset + 12))
-		local RA2, RB2 = InterleaveLane(buffer.readu32(Rho, RhoOffset + 16), buffer.readu32(Rho, RhoOffset + 20))
-		local RA3, RB3 = InterleaveLane(buffer.readu32(Rho, RhoOffset + 24), buffer.readu32(Rho, RhoOffset + 28))
-		RA1 = bit32.bnot(RA1)
-		RB1 = bit32.bnot(RB1)
-		RA2 = bit32.bnot(RA2)
-		RB2 = bit32.bnot(RB2)
+		Matrix = buffer.create(Needed)
+	end
 
-		for I = 0, K - 1 do
-			for J = 0, K - 1 do
-				local B0 = if Transpose then I else J
-				local B1 = if Transpose then J else I
+	local State = STATE
+	local SeedBuf = SEED_BUF
+	InterleaveSeed32(Rho, RhoOffset, SeedBuf)
+	local RA0, RA1 = buffer.readu32(SeedBuf, 0), buffer.readu32(SeedBuf, 4)
+	local RA2, RA3 = buffer.readu32(SeedBuf, 8), buffer.readu32(SeedBuf, 12)
+	local RB0, RB1 = buffer.readu32(SeedBuf, 16), buffer.readu32(SeedBuf, 20)
+	local RB2, RB3 = buffer.readu32(SeedBuf, 24), buffer.readu32(SeedBuf, 28)
 
-				buffer.writeu32(State, 0, RA0)
-				buffer.writeu32(State, 100, RB0)
-				buffer.writeu32(State, 4, RA1)
-				buffer.writeu32(State, 104, RB1)
-				buffer.writeu32(State, 8, RA2)
-				buffer.writeu32(State, 108, RB2)
-				buffer.writeu32(State, 12, RA3)
-				buffer.writeu32(State, 112, RB3)
-				buffer.writeu32(State, 16, bit32.bor(0x700, bit32.band(B0, 1), bit32.lshift(bit32.band(B1, 1), 4)))
-				buffer.writeu32(State, 116, bit32.bor(0x300, bit32.rshift(B0, 1), bit32.lshift(bit32.rshift(B1, 1), 4)))
-				ZeroTailState(State, 0, 0x7FFFFFFF)
-
-				SampleNttFromState(State, Matrix, (I * K + J) * PolySize)
-			end
+	for I = 0, K - 1 do
+		local IA = bit32.bor(0x700, bit32.lshift(bit32.band(I, 1), 4))
+		local IB = bit32.bor(0x300, bit32.lshift(bit32.rshift(I, 1), 4))
+		for J = 0, K - 1 do
+			buffer.writeu32(State, 0, RA0); buffer.writeu32(State, 100, RB0)
+			buffer.writeu32(State, 4, RA1); buffer.writeu32(State, 104, RB1)
+			buffer.writeu32(State, 8, RA2); buffer.writeu32(State, 108, RB2)
+			buffer.writeu32(State, 12, RA3); buffer.writeu32(State, 112, RB3)
+			buffer.writeu32(State, 16, bit32.bor(IA, bit32.band(J, 1)))
+			buffer.writeu32(State, 116, bit32.bor(IB, bit32.rshift(J, 1)))
+			ZeroTailState(State, 0, 0x7FFFFFFF)
+			SampleNttFromState(State, Matrix, (I * K + J) * 8, Stride)
 		end
 	end
 
-	local CacheRho = MATRIX_CACHE_RHO[Slot]
+	local CacheRho = MATRIX_CACHE_RHO
 	buffer.writef64(CacheRho, 0, buffer.readf64(Rho, RhoOffset))
 	buffer.writef64(CacheRho, 8, buffer.readf64(Rho, RhoOffset + 8))
 	buffer.writef64(CacheRho, 16, buffer.readf64(Rho, RhoOffset + 16))
 	buffer.writef64(CacheRho, 24, buffer.readf64(Rho, RhoOffset + 24))
-	MATRIX_CACHE_K[Slot] = K
-	MATRIX_CACHE_VALUE[Slot] = Matrix
+	MATRIX_CACHE_K = K
+	MATRIX_CACHE_VALUE = Matrix
 
 	return Matrix
 end
 
 @native
-function Sampling.GenerateVector(K: number, Eta: number, Seed: buffer, SeedOffset: number, Nonce: number, Output: buffer): ()
+local function GenerateVectorWithSeed(K: number, Eta: number, Nonce: number, Output: buffer): ()
 	local State = STATE
-	local PrfOutput = GEN_VECTOR_PRF_OUTPUT
-	local PolySize = POLY_SIZE
-
-	local RA0, RB0 = InterleaveLane(buffer.readu32(Seed, SeedOffset), buffer.readu32(Seed, SeedOffset + 4))
-	local RA1, RB1 = InterleaveLane(buffer.readu32(Seed, SeedOffset + 8), buffer.readu32(Seed, SeedOffset + 12))
-	local RA2, RB2 = InterleaveLane(buffer.readu32(Seed, SeedOffset + 16), buffer.readu32(Seed, SeedOffset + 20))
-	local RA3, RB3 = InterleaveLane(buffer.readu32(Seed, SeedOffset + 24), buffer.readu32(Seed, SeedOffset + 28))
-	RA1 = bit32.bnot(RA1)
-	RB1 = bit32.bnot(RB1)
-	RA2 = bit32.bnot(RA2)
-	RB2 = bit32.bnot(RB2)
+	local SeedBuf = SEED_BUF
+	local RA0, RA1 = buffer.readu32(SeedBuf, 0), buffer.readu32(SeedBuf, 4)
+	local RA2, RA3 = buffer.readu32(SeedBuf, 8), buffer.readu32(SeedBuf, 12)
+	local RB0, RB1 = buffer.readu32(SeedBuf, 16), buffer.readu32(SeedBuf, 20)
+	local RB2, RB3 = buffer.readu32(SeedBuf, 24), buffer.readu32(SeedBuf, 28)
 
 	for I = 0, K - 1 do
 		local NonceBits = Nonce + I
@@ -339,37 +334,46 @@ function Sampling.GenerateVector(K: number, Eta: number, Seed: buffer, SeedOffse
 		T = bit32.band(bit32.bxor(bit32.rshift(NonceBits, 2), NonceBits), 0x0C)
 		NonceBits = bit32.bxor(NonceBits, T, bit32.lshift(T, 2))
 
-		buffer.writeu32(State, 0, RA0)
-		buffer.writeu32(State, 100, RB0)
-		buffer.writeu32(State, 4, RA1)
-		buffer.writeu32(State, 104, RB1)
-		buffer.writeu32(State, 8, RA2)
-		buffer.writeu32(State, 108, RB2)
-		buffer.writeu32(State, 12, RA3)
-		buffer.writeu32(State, 112, RB3)
+		buffer.writeu32(State, 0, RA0); buffer.writeu32(State, 100, RB0)
+		buffer.writeu32(State, 4, RA1); buffer.writeu32(State, 104, RB1)
+		buffer.writeu32(State, 8, RA2); buffer.writeu32(State, 108, RB2)
+		buffer.writeu32(State, 12, RA3); buffer.writeu32(State, 112, RB3)
 		buffer.writeu32(State, 16, bit32.bor(0x70, bit32.band(NonceBits, 0xF)))
 		buffer.writeu32(State, 116, bit32.bor(0x30, bit32.rshift(NonceBits, 4)))
 		ZeroTailState(State, 0x80000000, 0xFFFFFFFF)
 
 		Permute(State)
 		if Eta == 2 then
-			Extract(State, PrfOutput, 0, 128)
-			SamplePolyCbd2(PrfOutput, Output, I * PolySize)
+			SamplePolyCbd2FromState(State, Output, I * 2048)
 		else
-			Extract(State, PrfOutput, 0, 136)
-			Permute(State)
-			Extract(State, PrfOutput, 136, 56)
-			SamplePolyCbd3(PrfOutput, Output, I * PolySize)
+			SamplePolyCbd3FromState(State, Output, I * 2048)
 		end
 	end
 end
 
+local Sampling = {
+	GenerateMatrix = GenerateMatrix,
+}
+
+function Sampling.GenerateKeyGenVectors(K: number, Eta1: number, Seed: buffer, SeedOffset: number, S: buffer, E: buffer): ()
+	InterleaveSeed32(Seed, SeedOffset, SEED_BUF)
+	GenerateVectorWithSeed(K, Eta1, 0, S)
+	GenerateVectorWithSeed(K, Eta1, K, E)
+end
+
+function Sampling.GenerateEncryptVectors(K: number, Eta1: number, Eta2: number, Seed: buffer, SeedOffset: number, R: buffer, E1: buffer, E2: buffer): ()
+	InterleaveSeed32(Seed, SeedOffset, SEED_BUF)
+	GenerateVectorWithSeed(K, Eta1, 0, R)
+	GenerateVectorWithSeed(K, Eta2, K, E1)
+	GenerateVectorWithSeed(1, Eta2, 2 * K, E2)
+end
+
 function Sampling.ClearCaches(): ()
 	buffer.fill(STATE, 0, 0)
-	buffer.fill(SAMPLE_NTT_CHUNK, 0, 0)
-	buffer.fill(GEN_VECTOR_PRF_OUTPUT, 0, 0)
-	MATRIX_CACHE_K[1] = 0
-	MATRIX_CACHE_K[2] = 0
+	buffer.fill(SEED_BUF, 0, 0)
+	buffer.fill(WORK_CHUNK, 0, 0)
+	buffer.fill(MATRIX_CACHE_RHO, 0, 0)
+	MATRIX_CACHE_K = 0
 end
 
 return table.freeze(Sampling)
