@@ -54,18 +54,8 @@ local HASH_IN_SIZE = 4096
 local HASH_IN_SCRATCH: buffer = buffer.create(HASH_IN_SIZE)
 local HASH_OUT_SCRATCH: buffer = buffer.create(64)
 
-local SMALL_ORDER: buffer = buffer.fromstring(
-	"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
-		.. "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
-		.. "\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
-		.. "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
-		.. "\x26\xE8\x95\x8F\xC2\xB2\x27\xB0\x45\xC3\xF4\x89\xF2\xEF\x98\xF0"
-		.. "\xD5\xDF\xAC\x05\xD3\xC6\x33\x39\xB1\x38\x02\x88\x6D\x53\xFC\x05"
-		.. "\xC7\x17\x6A\x70\x3D\x4D\xD8\x4F\xBA\x3C\x0B\x76\x0D\x10\x67\x0F"
-		.. "\x2A\x20\x53\xFA\x2C\x39\xCC\xC6\x4E\xC7\xFD\x77\x92\xAC\x03\x7A"
-		.. "\xEC\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF"
-		.. "\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x7F"
-)
+-- stylua: ignore
+local SMALL_ORDER: buffer = buffer.fromstring("\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x26\xE8\x95\x8F\xC2\xB2\x27\xB0\x45\xC3\xF4\x89\xF2\xEF\x98\xF0\xD5\xDF\xAC\x05\xD3\xC6\x33\x39\xB1\x38\x02\x88\x6D\x53\xFC\x05\xC7\x17\x6A\x70\x3D\x4D\xD8\x4F\xBA\x3C\x0B\x76\x0D\x10\x67\x0F\x2A\x20\x53\xFA\x2C\x39\xCC\xC6\x4E\xC7\xFD\x77\x92\xAC\x03\x7A\xEC\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x7F")
 
 local function Hash2(A: buffer, AOff: number, ALen: number, B: buffer, BLen: number): buffer
 	local Total = ALen + BLen
@@ -90,19 +80,8 @@ end
 
 @native
 local function Differs(BytesA: buffer, OffsetA: number, BytesB: buffer, OffsetB: number): number
-	return bit32.bor(
-		bit32.bor(
-			bit32.bxor(buffer.readu32(BytesA, OffsetA), buffer.readu32(BytesB, OffsetB)),
-			bit32.bxor(buffer.readu32(BytesA, OffsetA + 4), buffer.readu32(BytesB, OffsetB + 4)),
-			bit32.bxor(buffer.readu32(BytesA, OffsetA + 8), buffer.readu32(BytesB, OffsetB + 8)),
-			bit32.bxor(buffer.readu32(BytesA, OffsetA + 12), buffer.readu32(BytesB, OffsetB + 12))
-		),
-		bit32.bor(
-			bit32.bxor(buffer.readu32(BytesA, OffsetA + 16), buffer.readu32(BytesB, OffsetB + 16)),
-			bit32.bxor(buffer.readu32(BytesA, OffsetA + 20), buffer.readu32(BytesB, OffsetB + 20)),
-			bit32.bxor(buffer.readu32(BytesA, OffsetA + 24), buffer.readu32(BytesB, OffsetB + 24)),
-			bit32.bxor(buffer.readu32(BytesA, OffsetA + 28), buffer.readu32(BytesB, OffsetB + 28))
-		)
+	-- stylua: ignore
+	return bit32.bor(bit32.bor( bit32.bxor(buffer.readu32(BytesA, OffsetA), buffer.readu32(BytesB, OffsetB)), bit32.bxor(buffer.readu32(BytesA, OffsetA + 4), buffer.readu32(BytesB, OffsetB + 4)), bit32.bxor(buffer.readu32(BytesA, OffsetA + 8), buffer.readu32(BytesB, OffsetB + 8)), bit32.bxor(buffer.readu32(BytesA, OffsetA + 12), buffer.readu32(BytesB, OffsetB + 12))), bit32.bor( bit32.bxor(buffer.readu32(BytesA, OffsetA + 16), buffer.readu32(BytesB, OffsetB + 16)), bit32.bxor(buffer.readu32(BytesA, OffsetA + 20), buffer.readu32(BytesB, OffsetB + 20)), bit32.bxor(buffer.readu32(BytesA, OffsetA + 24), buffer.readu32(BytesB, OffsetB + 24)), bit32.bxor(buffer.readu32(BytesA, OffsetA + 28), buffer.readu32(BytesB, OffsetB + 28)))
 	)
 end
 
@@ -118,19 +97,8 @@ local function IsSmallOrder(Encoded: buffer): boolean
 		bit32.band(buffer.readu32(Encoded, 28), 0x7FFFFFFF)
 
 	for Offset = 0, 128, 32 do
-		local Difference = bit32.bor(
-			bit32.bor(
-				bit32.bxor(Word7, buffer.readu32(Table, Offset + 28)),
-				bit32.bxor(Word0, buffer.readu32(Table, Offset)),
-				bit32.bxor(Word1, buffer.readu32(Table, Offset + 4)),
-				bit32.bxor(Word2, buffer.readu32(Table, Offset + 8))
-			),
-			bit32.bor(
-				bit32.bxor(Word3, buffer.readu32(Table, Offset + 12)),
-				bit32.bxor(Word4, buffer.readu32(Table, Offset + 16)),
-				bit32.bxor(Word5, buffer.readu32(Table, Offset + 20)),
-				bit32.bxor(Word6, buffer.readu32(Table, Offset + 24))
-			)
+		-- stylua: ignore
+		local Difference = bit32.bor(bit32.bor( bit32.bxor(Word7, buffer.readu32(Table, Offset + 28)), bit32.bxor(Word0, buffer.readu32(Table, Offset)), bit32.bxor(Word1, buffer.readu32(Table, Offset + 4)), bit32.bxor(Word2, buffer.readu32(Table, Offset + 8))), bit32.bor( bit32.bxor(Word3, buffer.readu32(Table, Offset + 12)), bit32.bxor(Word4, buffer.readu32(Table, Offset + 16)), bit32.bxor(Word5, buffer.readu32(Table, Offset + 20)), bit32.bxor(Word6, buffer.readu32(Table, Offset + 24)))
 		)
 		if Difference == 0 then
 			return true
@@ -307,18 +275,8 @@ local function Verify(Message: buffer, PublicKey: buffer, Signature: buffer): bo
 	local ActiveTable = if ActiveKnown.IsAffine then ActiveKnown.AffineTable else ActiveKnown.Table
 	local ActiveWidth = if ActiveKnown.IsAffine then 6 else 4
 	Edwards25519.WindowedNAFTable(POINT_A, 4, VERIFY_R_TABLE)
-	return Edwards25519.VerifyCheckWithTables(
-		VERIFY_R_TABLE,
-		4,
-		120,
-		ActiveTable,
-		ActiveWidth,
-		96,
-		ActiveKnown.IsAffine,
-		Halves,
-		Negative,
-		VERIFY_B_SCALARS
-	)
+	-- stylua: ignore
+	return Edwards25519.VerifyCheckWithTables(VERIFY_R_TABLE, 4, 120, ActiveTable, ActiveWidth, 96, ActiveKnown.IsAffine, Halves, Negative, VERIFY_B_SCALARS)
 end
 
 local function ClearCaches(): ()

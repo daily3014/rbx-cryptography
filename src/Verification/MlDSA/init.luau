@@ -139,13 +139,8 @@ end
 local function ScratchFor(K: number, L: number, W1Bw: number, CTildaSize: number): Scratch
 	local Existing = SCRATCH
 	local ChallengeLen = 64 + K * W1Bw * 32
-	if
-		Existing
-		and Existing.MaxK >= K
-		and Existing.MaxL >= L
-		and buffer.len(Existing.CTilda) >= CTildaSize
-		and buffer.len(Existing.ChallengeInput) >= ChallengeLen
-	then
+	-- stylua: ignore
+	if Existing and Existing.MaxK >= K and Existing.MaxL >= L and buffer.len(Existing.CTilda) >= CTildaSize and buffer.len(Existing.ChallengeInput) >= ChallengeLen then
 		return Existing
 	end
 	if Existing then
@@ -173,14 +168,8 @@ local function ScratchFor(K: number, L: number, W1Bw: number, CTildaSize: number
 	return Created
 end
 
-local function HashMessageInto(
-	Tr: buffer,
-	TrOffset: number,
-	Ctx: buffer,
-	Msg: buffer,
-	Output: buffer,
-	OutputOffset: number
-): ()
+-- stylua: ignore
+local function HashMessageInto(Tr: buffer, TrOffset: number, Ctx: buffer, Msg: buffer, Output: buffer, OutputOffset: number): ()
 	local ContextLength: number = buffer.len(Ctx)
 	local MsgLength: number = buffer.len(Msg)
 	local Prefix = MU_PREFIX
@@ -270,18 +259,8 @@ local function VerifyKeySetup(PubKey: buffer, K: number): (buffer, buffer)
 	return T1, Tr
 end
 
-local function Keygen(
-	Seed: buffer,
-	PubKey: buffer,
-	SecKey: buffer,
-	K: number,
-	L: number,
-	D: number,
-	Eta: number,
-	W1Bw: number,
-	CTildaSize: number,
-	PubKeyByteLen: number
-): ()
+-- stylua: ignore
+local function Keygen(Seed: buffer, PubKey: buffer, SecKey: buffer, K: number, L: number, D: number, Eta: number, W1Bw: number, CTildaSize: number, PubKeyByteLen: number): ()
 	local EtaBw = BitWidth(2 * Eta)
 	local S1Offset = 128
 	local S2Offset = S1Offset + L * EtaBw * 32
@@ -319,24 +298,8 @@ local function Keygen(
 	BitPack.EncodeCentered(T0, 0, K * N, bit32.lshift(1, D - 1), D, SecKey, T0Offset)
 end
 
-local function SignMuCore(
-	Mu: buffer,
-	Rnd: buffer,
-	SecKey: buffer,
-	Sig: buffer,
-	K: number,
-	L: number,
-	D: number,
-	Eta: number,
-	Gamma1: number,
-	Gamma2: number,
-	Tau: number,
-	Beta: number,
-	Omega: number,
-	W1Bw: number,
-	CTildaSize: number,
-	Gamma1Bw: number
-): boolean
+-- stylua: ignore
+local function SignMuCore(Mu: buffer, Rnd: buffer, SecKey: buffer, Sig: buffer, K: number, L: number, D: number, Eta: number, Gamma1: number, Gamma2: number, Tau: number, Beta: number, Omega: number, W1Bw: number, CTildaSize: number, Gamma1Bw: number): boolean
 	local Key = SignKeySetup(SecKey, K, L, D, Eta)
 	if not Key then
 		return false
@@ -409,24 +372,8 @@ local function SignMuCore(
 	return HasSigned
 end
 
-local function VerifyCore(
-	Msg: buffer,
-	PubKey: buffer,
-	Ctx: buffer,
-	Sig: buffer,
-	K: number,
-	L: number,
-	Gamma1: number,
-	Gamma2: number,
-	Tau: number,
-	Beta: number,
-	Omega: number,
-	W1Bw: number,
-	CTildaSize: number,
-	Gamma1Bw: number,
-	PubKeyByteLen: number,
-	SigByteLen: number
-): boolean
+-- stylua: ignore
+local function VerifyCore(Msg: buffer, PubKey: buffer, Ctx: buffer, Sig: buffer, K: number, L: number, Gamma1: number, Gamma2: number, Tau: number, Beta: number, Omega: number, W1Bw: number, CTildaSize: number, Gamma1Bw: number, PubKeyByteLen: number, SigByteLen: number): boolean
 	if typeof(Ctx) ~= "buffer" then
 		error(`Context must be a buffer, got {typeof(Ctx)}`, 3)
 	end
@@ -482,18 +429,8 @@ local Dependencies = Lazy.Attach({}, {
 	end,
 })
 
-local function MakeScheme(
-	K: number,
-	L: number,
-	D: number,
-	Eta: number,
-	Gamma1: number,
-	Gamma2: number,
-	Tau: number,
-	Beta: number,
-	Omega: number,
-	Lambda: number
-)
+-- stylua: ignore
+local function MakeScheme(K: number, L: number, D: number, Eta: number, Gamma1: number, Gamma2: number, Tau: number, Beta: number, Omega: number, Lambda: number)
 	local PubKeyByteLen = PubKeyLen(K, D)
 	local SecKeyByteLen = SecKeyLen(K, L, Eta, D)
 	local SigByteLen = SigLen(K, L, Gamma1, Omega, Lambda)
@@ -572,24 +509,8 @@ local function MakeScheme(
 			end
 
 			HashMessageInto(SecretKey, 64, Context, Message, MU_OUT, 0)
-			return SignMuCore(
-				MU_OUT,
-				Rnd,
-				SecretKey,
-				Signature,
-				K,
-				L,
-				D,
-				Eta,
-				Gamma1,
-				Gamma2,
-				Tau,
-				Beta,
-				Omega,
-				W1Bw,
-				CTildaSize,
-				Gamma1Bw
-			)
+			-- stylua: ignore
+			return SignMuCore(MU_OUT, Rnd, SecretKey, Signature, K, L, D, Eta, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw)
 		end,
 
 		SignInternal = function(MPrime: buffer, Rnd: buffer, SecretKey: buffer, Signature: buffer): boolean
@@ -616,24 +537,8 @@ local function MakeScheme(
 			end
 
 			SHA3.SHAKE256_TwoPart_Into(SecretKey, 64, 64, MPrime, 0, buffer.len(MPrime), MU_OUT, 0, 64)
-			return SignMuCore(
-				MU_OUT,
-				Rnd,
-				SecretKey,
-				Signature,
-				K,
-				L,
-				D,
-				Eta,
-				Gamma1,
-				Gamma2,
-				Tau,
-				Beta,
-				Omega,
-				W1Bw,
-				CTildaSize,
-				Gamma1Bw
-			)
+			-- stylua: ignore
+			return SignMuCore(MU_OUT, Rnd, SecretKey, Signature, K, L, D, Eta, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw)
 		end,
 
 		SignMu = function(Mu: buffer, Rnd: buffer, SecretKey: buffer, Signature: buffer): boolean
@@ -662,45 +567,13 @@ local function MakeScheme(
 				error(`Signature must be exactly {SigByteLen} bytes long, got {buffer.len(Signature)} bytes`, 2)
 			end
 
-			return SignMuCore(
-				Mu,
-				Rnd,
-				SecretKey,
-				Signature,
-				K,
-				L,
-				D,
-				Eta,
-				Gamma1,
-				Gamma2,
-				Tau,
-				Beta,
-				Omega,
-				W1Bw,
-				CTildaSize,
-				Gamma1Bw
-			)
+			-- stylua: ignore
+			return SignMuCore(Mu, Rnd, SecretKey, Signature, K, L, D, Eta, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw)
 		end,
 
 		Verify = function(Message: buffer, PublicKey: buffer, Context: buffer, Signature: buffer): boolean
-			return VerifyCore(
-				Message,
-				PublicKey,
-				Context,
-				Signature,
-				K,
-				L,
-				Gamma1,
-				Gamma2,
-				Tau,
-				Beta,
-				Omega,
-				W1Bw,
-				CTildaSize,
-				Gamma1Bw,
-				PubKeyByteLen,
-				SigByteLen
-			)
+			-- stylua: ignore
+			return VerifyCore(Message, PublicKey, Context, Signature, K, L, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw, PubKeyByteLen, SigByteLen)
 		end,
 
 		GenerateKeys = function(): (buffer, buffer)

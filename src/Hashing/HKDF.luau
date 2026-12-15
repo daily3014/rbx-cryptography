@@ -35,15 +35,8 @@ local INPUT_SCRATCH = buffer.create(INPUT_SCRATCH_SIZE)
 
 local HKDF = {}
 
-local function DeriveWithParts(
-	Parts: StateParts,
-	BlockBytes: number,
-	HashLength: number,
-	IKM: buffer,
-	Salt: buffer,
-	Info: buffer?,
-	Length: number
-): buffer
+-- stylua: ignore
+local function DeriveWithParts(Parts: StateParts, BlockBytes: number, HashLength: number, IKM: buffer, Salt: buffer, Info: buffer?, Length: number): buffer
 	ComputeWithParts(Parts, BlockBytes, HashLength, IKM, Salt, PRK_SCRATCH)
 
 	local OKM = buffer.create(Length)

@@ -437,15 +437,8 @@ local function GetRandomString(Length: number, CharacterSet: buffer?, AsBuffer: 
 						local P4 = (P3 - C3 * TWO_POW_32) * SetLen
 						C4 = math.floor(P4 * INV_2_32)
 					until P4 - C4 * TWO_POW_32 >= BatchThreshold
-					buffer.writeu32(
-						Characters,
-						Index,
-						bit32.bor(
-							buffer.readu8(CharacterSet, C1),
-							bit32.lshift(buffer.readu8(CharacterSet, C2), 8),
-							bit32.lshift(buffer.readu8(CharacterSet, C3), 16),
-							bit32.lshift(buffer.readu8(CharacterSet, C4), 24)
-						)
+					-- stylua: ignore
+					buffer.writeu32(Characters, Index, bit32.bor( buffer.readu8(CharacterSet, C1), bit32.lshift(buffer.readu8(CharacterSet, C2), 8), bit32.lshift(buffer.readu8(CharacterSet, C3), 16), bit32.lshift(buffer.readu8(CharacterSet, C4), 24))
 					)
 				end
 				Start = MainEnd
@@ -494,11 +487,8 @@ local function GetRandomString(Length: number, CharacterSet: buffer?, AsBuffer: 
 				local P4 = (P3 - C3 * TWO_POW_32) * 87
 				C4 = math.floor(P4 * INV_2_32)
 			until P4 - C4 * TWO_POW_32 >= DEFAULT_BATCH4_THRESHOLD
-			buffer.writeu32(
-				Characters,
-				Index,
-				bit32.bor(36 + C1, bit32.lshift(36 + C2, 8), bit32.lshift(36 + C3, 16), bit32.lshift(36 + C4, 24))
-			)
+			-- stylua: ignore
+			buffer.writeu32(Characters, Index, bit32.bor(36 + C1, bit32.lshift(36 + C2, 8), bit32.lshift(36 + C3, 16), bit32.lshift(36 + C4, 24)))
 		end
 
 		for Index = MainEnd, Length - 1 do
@@ -527,17 +517,8 @@ function CSPRNG.RandomInt(Min: number, Max: number?): number
 	local Range: number
 
 	if Max ~= nil then
-		if
-			not (
-				type(Min) == "number"
-				and type(Max) == "number"
-				and Min >= -MAX_SAFE_INTEGER
-				and Max <= MAX_SAFE_INTEGER
-				and Max > Min
-				and math.floor(Min) == Min
-				and math.floor(Max) == Max
-			)
-		then
+		-- stylua: ignore
+		if not (type(Min) == "number" and type(Max) == "number" and Min >= -MAX_SAFE_INTEGER and Max <= MAX_SAFE_INTEGER and Max > Min and math.floor(Min) == Min and math.floor(Max) == Max) then
 			error(RandomIntError(Min, Max), 2)
 		end
 
@@ -647,13 +628,8 @@ end
 
 @native
 local function RandomString(Length: number, AsBuffer: boolean?): string | buffer
-	if
-		type(Length) ~= "number"
-		or Length <= 0
-		or Length > MAX_SAFE_INTEGER
-		or math.floor(Length) ~= Length
-		or (AsBuffer ~= nil and type(AsBuffer) ~= "boolean")
-	then
+	-- stylua: ignore
+	if type(Length) ~= "number" or Length <= 0 or Length > MAX_SAFE_INTEGER or math.floor(Length) ~= Length or (AsBuffer ~= nil and type(AsBuffer) ~= "boolean") then
 		error(RandomStringError(Length, AsBuffer), 2)
 	end
 
@@ -675,13 +651,8 @@ function CSPRNG.MakeRandomString(CharacterSet: string | buffer): RandomStringSig
 	return (
 		(
 			@native function(Length: number, AsBuffer: boolean?): string | buffer
-				if
-					type(Length) ~= "number"
-					or Length <= 0
-					or Length > MAX_SAFE_INTEGER
-					or math.floor(Length) ~= Length
-					or (AsBuffer ~= nil and type(AsBuffer) ~= "boolean")
-				then
+				-- stylua: ignore
+				if type(Length) ~= "number" or Length <= 0 or Length > MAX_SAFE_INTEGER or math.floor(Length) ~= Length or (AsBuffer ~= nil and type(AsBuffer) ~= "boolean") then
 					error(RandomStringError(Length, AsBuffer), 2)
 				end
 

@@ -101,27 +101,16 @@ end
 -- stylua: ignore start
 @native
 function ScalarSplit.Split(K: buffer, Out: buffer): boolean
-	local _ = buffer.readf64(Out, 136)
-	local AB, BB, SB, UB, P2 = A_BUF, B_BUF, S_BUF, U_BUF, POW2
-
-	buffer.writef64(AB, 0, 16110573); buffer.writef64(AB, 8, 6494812); buffer.writef64(AB, 16, 14047250); buffer.writef64(AB, 24, 10680220); buffer.writef64(AB, 32, 14612958); buffer.writef64(AB, 40, 20)
-	buffer.writef64(AB, 48, 0); buffer.writef64(AB, 56, 0); buffer.writef64(AB, 64, 0); buffer.writef64(AB, 72, 0); buffer.writef64(AB, 80, 4096)
-
+	local _ = buffer.readf64(Out, 136); local AB, BB, SB, UB, P2 = A_BUF, B_BUF, S_BUF, U_BUF, POW2
+	buffer.writef64(AB, 0, 16110573); buffer.writef64(AB, 8, 6494812); buffer.writef64(AB, 16, 14047250); buffer.writef64(AB, 24, 10680220); buffer.writef64(AB, 32, 14612958); buffer.writef64(AB, 40, 20); buffer.writef64(AB, 48, 0); buffer.writef64(AB, 56, 0); buffer.writef64(AB, 64, 0); buffer.writef64(AB, 72, 0); buffer.writef64(AB, 80, 4096)
 	for Off = 0, 80, 8 do
 		buffer.writef64(BB, Off, buffer.readf64(K, Off))
 	end
 	for Off = 0, 40, 8 do
-		buffer.writef64(SB, Off, 0)
-		buffer.writef64(UB, Off, 0)
+		buffer.writef64(SB, Off, 0); buffer.writef64(UB, Off, 0)
 	end
 	buffer.writef64(UB, 0, 1)
-
-	local Top = 10
-	local Negative = false
-	local Inv24 = 2 ^ -24
-	local Radix = 16777216
-	local Cap = 67108864
-
+	local Top = 10; local Negative = false; local Inv24 = 2 ^ -24; local Radix = 16777216; local Cap = 67108864
 	while true do
 		while Top > 0 and buffer.readf64(AB, Top * 8) == 0 do
 			Top -= 1
@@ -136,38 +125,20 @@ function ScalarSplit.Split(K: buffer, Out: buffer): boolean
 		if AnyHi == 0 and buffer.readf64(BB, 40) < 64 then
 			break
 		end
-
-		local ATop = buffer.readf64(AB, Top * 8)
-		local A1 = buffer.readf64(AB, (Top - 1) * 8)
-		local A2 = buffer.readf64(AB, (Top - 2) * 8)
-		local BTop = buffer.readf64(BB, Top * 8)
-		local B1 = buffer.readf64(BB, (Top - 1) * 8)
-		local B2 = buffer.readf64(BB, (Top - 2) * 8)
-
+		local ATop = buffer.readf64(AB, Top * 8); local A1 = buffer.readf64(AB, (Top - 1) * 8); local A2 = buffer.readf64(AB, (Top - 2) * 8); local BTop = buffer.readf64(BB, Top * 8); local B1 = buffer.readf64(BB, (Top - 1) * 8); local B2 = buffer.readf64(BB, (Top - 2) * 8)
 		local Shift = 28 - bit32.countlz(ATop)
 		if Shift < 0 then
 			Shift = 0
 		end
-		local InvS = buffer.readf64(P2, (32 - Shift) * 8)
-		local MulHi = buffer.readf64(P2, (80 - Shift) * 8)
-		local AVal = ATop * MulHi + math.floor((A1 * Radix + A2) * InvS)
-		local BVal = BTop * MulHi + math.floor((B1 * Radix + B2) * InvS)
-
-		local Exp = 24 * (Top - 2) + Shift
-		local StopB = if Exp < 126 then buffer.readf64(P2, (158 - Exp) * 8) else 1
-
-		local R0, R1 = AVal, BVal
-		local U0, V0, U1, V1 = 1, 0, 0, 1
-		local Even = true
-		local Steps = 0
-
+		local InvS = buffer.readf64(P2, (32 - Shift) * 8); local MulHi = buffer.readf64(P2, (80 - Shift) * 8); local AVal = ATop * MulHi + math.floor((A1 * Radix + A2) * InvS); local BVal = BTop * MulHi + math.floor((B1 * Radix + B2) * InvS)
+		local Exp = 24 * (Top - 2) + Shift; local StopB = if Exp < 126 then buffer.readf64(P2, (158 - Exp) * 8) else 1
+		local R0, R1 = AVal, BVal; local U0, V0, U1, V1 = 1, 0, 0, 1; local Even = true; local Steps = 0
 		while true do
 			local DenLo = R1 - U1
 			if DenLo <= StopB then
 				break
 			end
-			local R2 = R0 - R1
-			local Q: number
+			local R2 = R0 - R1; local Q: number
 			if R2 < R1 then
 				if R2 < V0 + V1 or R0 + U0 >= DenLo + DenLo then
 					break
@@ -180,16 +151,11 @@ function ScalarSplit.Split(K: buffer, Out: buffer): boolean
 				end
 				R2 = R0 - Q * R1
 			end
-			local NU = U0 + Q * U1
-			local NV = V0 + Q * V1
+			local NU = U0 + Q * U1; local NV = V0 + Q * V1
 			if NU >= Cap or NV >= Cap then
 				break
 			end
-			R0, R1 = R1, R2
-			U0, V0, U1, V1 = U1, V1, NU, NV
-			Even = false
-			Steps += 1
-
+			R0, R1 = R1, R2; U0, V0, U1, V1 = U1, V1, NU, NV; Even = false; Steps += 1
 			DenLo = R1 - V1
 			if DenLo <= StopB then
 				break
@@ -207,65 +173,36 @@ function ScalarSplit.Split(K: buffer, Out: buffer): boolean
 				end
 				R2 = R0 - Q * R1
 			end
-			NU = U0 + Q * U1
-			NV = V0 + Q * V1
+			NU = U0 + Q * U1; NV = V0 + Q * V1
 			if NU >= Cap or NV >= Cap then
 				break
 			end
-			R0, R1 = R1, R2
-			U0, V0, U1, V1 = U1, V1, NU, NV
-			Even = true
-			Steps += 1
+			R0, R1 = R1, R2; U0, V0, U1, V1 = U1, V1, NU, NV; Even = true; Steps += 1
 		end
-
 		if Steps > 0 then
 			local SU0: number, SV0: number, SU1: number, SV1: number
 			if Even then
 				SU0, SV0, SU1, SV1 = U0, -V0, -U1, V1
 			else
-				SU0, SV0, SU1, SV1 = -U0, V0, U1, -V1
-				Negative = not Negative
+				SU0, SV0, SU1, SV1 = -U0, V0, U1, -V1; Negative = not Negative
 			end
 			local CA, CB = 0, 0
 			for Index = 0, Top do
-				local Off = Index * 8
-				local Ai = buffer.readf64(AB, Off)
-				local Bi = buffer.readf64(BB, Off)
-				local NA = SU0 * Ai + SV0 * Bi + CA
-				CA = math.floor(NA * Inv24)
-				buffer.writef64(AB, Off, NA - CA * Radix)
-				local NB = SU1 * Ai + SV1 * Bi + CB
-				CB = math.floor(NB * Inv24)
+				local Off = Index * 8; local Ai = buffer.readf64(AB, Off); local Bi = buffer.readf64(BB, Off); local NA = SU0 * Ai + SV0 * Bi + CA; CA = math.floor(NA * Inv24); buffer.writef64(AB, Off, NA - CA * Radix); local NB = SU1 * Ai + SV1 * Bi + CB; CB = math.floor(NB * Inv24)
 				buffer.writef64(BB, Off, NB - CB * Radix)
 			end
 			local CS, CU = 0, 0
 			for Index = 0, 5 do
-				local Off = Index * 8
-				local Si = buffer.readf64(SB, Off)
-				local Ui = buffer.readf64(UB, Off)
-				local NS = U0 * Si + V0 * Ui + CS
-				CS = math.floor(NS * Inv24)
-				buffer.writef64(SB, Off, NS - CS * Radix)
-				local NU = U1 * Si + V1 * Ui + CU
-				CU = math.floor(NU * Inv24)
+				local Off = Index * 8; local Si = buffer.readf64(SB, Off); local Ui = buffer.readf64(UB, Off); local NS = U0 * Si + V0 * Ui + CS; CS = math.floor(NS * Inv24); buffer.writef64(SB, Off, NS - CS * Radix); local NU = U1 * Si + V1 * Ui + CU; CU = math.floor(NU * Inv24)
 				buffer.writef64(UB, Off, NU - CU * Radix)
 			end
 		else
-			SlowStep(AB, BB, SB, UB, Top)
-			Negative = not Negative
+			SlowStep(AB, BB, SB, UB, Top); Negative = not Negative
 		end
 	end
-
-	local B0, B1, B2, B3, B4, B5 = buffer.readf64(BB, 0), buffer.readf64(BB, 8), buffer.readf64(BB, 16), buffer.readf64(BB, 24), buffer.readf64(BB, 32), buffer.readf64(BB, 40)
-	local U0, U1, U2, U3, U4, U5 = buffer.readf64(UB, 0), buffer.readf64(UB, 8), buffer.readf64(UB, 16), buffer.readf64(UB, 24), buffer.readf64(UB, 32), buffer.readf64(UB, 40)
-	buffer.writef64(Out, 0, B0); buffer.writef64(Out, 8, B1); buffer.writef64(Out, 16, B2)
-	buffer.writef64(Out, 24, B3); buffer.writef64(Out, 32, B4); buffer.writef64(Out, 40, B5)
-	buffer.writef64(Out, 48, U0); buffer.writef64(Out, 56, U1); buffer.writef64(Out, 64, U2)
-	buffer.writef64(Out, 72, U3); buffer.writef64(Out, 80, U4); buffer.writef64(Out, 88, U5)
-	buffer.writeu32(Out, 96, B0); buffer.writeu32(Out, 99, B1); buffer.writeu32(Out, 102, B2)
-	buffer.writeu32(Out, 105, B3); buffer.writeu32(Out, 108, B4); buffer.writeu32(Out, 111, B5)
-	buffer.writeu32(Out, 120, U0); buffer.writeu32(Out, 123, U1); buffer.writeu32(Out, 126, U2)
-	buffer.writeu32(Out, 129, U3); buffer.writeu32(Out, 132, U4); buffer.writeu32(Out, 135, U5)
+	local B0, B1, B2, B3, B4, B5 = buffer.readf64(BB, 0), buffer.readf64(BB, 8), buffer.readf64(BB, 16), buffer.readf64(BB, 24), buffer.readf64(BB, 32), buffer.readf64(BB, 40); local U0, U1, U2, U3, U4, U5 = buffer.readf64(UB, 0), buffer.readf64(UB, 8), buffer.readf64(UB, 16), buffer.readf64(UB, 24), buffer.readf64(UB, 32), buffer.readf64(UB, 40)
+	buffer.writef64(Out, 0, B0); buffer.writef64(Out, 8, B1); buffer.writef64(Out, 16, B2); buffer.writef64(Out, 24, B3); buffer.writef64(Out, 32, B4); buffer.writef64(Out, 40, B5); buffer.writef64(Out, 48, U0); buffer.writef64(Out, 56, U1); buffer.writef64(Out, 64, U2); buffer.writef64(Out, 72, U3); buffer.writef64(Out, 80, U4); buffer.writef64(Out, 88, U5)
+	buffer.writeu32(Out, 96, B0); buffer.writeu32(Out, 99, B1); buffer.writeu32(Out, 102, B2); buffer.writeu32(Out, 105, B3); buffer.writeu32(Out, 108, B4); buffer.writeu32(Out, 111, B5); buffer.writeu32(Out, 120, U0); buffer.writeu32(Out, 123, U1); buffer.writeu32(Out, 126, U2); buffer.writeu32(Out, 129, U3); buffer.writeu32(Out, 132, U4); buffer.writeu32(Out, 135, U5)
 	return Negative
 end
 -- stylua: ignore end

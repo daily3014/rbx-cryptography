@@ -48,15 +48,8 @@ function Blake3.Digest(Message: buffer, Length: number?, AsHex: boolean?): buffe
 	if typeof(Message) ~= "buffer" then
 		error(`Message must be a buffer, got {typeof(Message)}`, 2)
 	end
-	if
-		Length ~= nil
-		and (
-			type(Length) ~= "number"
-			or Length ~= math.floor(Length)
-			or Length < BLAKE3_MIN_OUTPUT_BYTES
-			or Length > BLAKE3_MAX_OUTPUT_BYTES
-		)
-	then
+	-- stylua: ignore
+	if Length ~= nil and (type(Length) ~= "number" or Length ~= math.floor(Length) or Length < BLAKE3_MIN_OUTPUT_BYTES or Length > BLAKE3_MAX_OUTPUT_BYTES) then
 		error(
 			`Length must be a whole number from {BLAKE3_MIN_OUTPUT_BYTES} to {BLAKE3_MAX_OUTPUT_BYTES}, got {Length}`,
 			2
@@ -91,15 +84,8 @@ function Blake3.DigestKeyed(Message: buffer, Key: buffer, Length: number?, AsHex
 	if buffer.len(Key) ~= BLAKE3_KEY_SIZE then
 		error(`Key must be exactly {BLAKE3_KEY_SIZE} bytes long, got {buffer.len(Key)} bytes`, 2)
 	end
-	if
-		Length ~= nil
-		and (
-			type(Length) ~= "number"
-			or Length ~= math.floor(Length)
-			or Length < BLAKE3_MIN_OUTPUT_BYTES
-			or Length > BLAKE3_MAX_OUTPUT_BYTES
-		)
-	then
+	-- stylua: ignore
+	if Length ~= nil and (type(Length) ~= "number" or Length ~= math.floor(Length) or Length < BLAKE3_MIN_OUTPUT_BYTES or Length > BLAKE3_MAX_OUTPUT_BYTES) then
 		error(
 			`Length must be a whole number from {BLAKE3_MIN_OUTPUT_BYTES} to {BLAKE3_MAX_OUTPUT_BYTES}, got {Length}`,
 			2
@@ -129,15 +115,8 @@ function Blake3.DeriveKey(Context: buffer): (Material: buffer, Length: number?, 
 		if typeof(Material) ~= "buffer" then
 			error(`Material must be a buffer, got {typeof(Material)}`, 2)
 		end
-		if
-			Length ~= nil
-			and (
-				type(Length) ~= "number"
-				or Length ~= math.floor(Length)
-				or Length < BLAKE3_MIN_OUTPUT_BYTES
-				or Length > BLAKE3_MAX_OUTPUT_BYTES
-			)
-		then
+		-- stylua: ignore
+		if Length ~= nil and (type(Length) ~= "number" or Length ~= math.floor(Length) or Length < BLAKE3_MIN_OUTPUT_BYTES or Length > BLAKE3_MAX_OUTPUT_BYTES) then
 			error(
 				`Length must be a whole number from {BLAKE3_MIN_OUTPUT_BYTES} to {BLAKE3_MAX_OUTPUT_BYTES}, got {Length}`,
 				2

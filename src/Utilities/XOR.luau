@@ -29,64 +29,21 @@ local function XorBlocks(StringBuffer: buffer, Key: buffer, OutputBuffer: buffer
 		local Words = Chunk - Chunk % 4
 		local Blocks = Chunk - Chunk % 32
 
+		-- stylua: ignore start
 		for Index = 0, Blocks - 32, 32 do
-			local Position = Offset + Index
-			buffer.writeu32(
-				OutputBuffer,
-				Position,
-				bit32.bxor(buffer.readu32(StringBuffer, Position), buffer.readu32(Key, Index))
-			)
-			buffer.writeu32(
-				OutputBuffer,
-				Position + 4,
-				bit32.bxor(buffer.readu32(StringBuffer, Position + 4), buffer.readu32(Key, Index + 4))
-			)
-			buffer.writeu32(
-				OutputBuffer,
-				Position + 8,
-				bit32.bxor(buffer.readu32(StringBuffer, Position + 8), buffer.readu32(Key, Index + 8))
-			)
-			buffer.writeu32(
-				OutputBuffer,
-				Position + 12,
-				bit32.bxor(buffer.readu32(StringBuffer, Position + 12), buffer.readu32(Key, Index + 12))
-			)
-			buffer.writeu32(
-				OutputBuffer,
-				Position + 16,
-				bit32.bxor(buffer.readu32(StringBuffer, Position + 16), buffer.readu32(Key, Index + 16))
-			)
-			buffer.writeu32(
-				OutputBuffer,
-				Position + 20,
-				bit32.bxor(buffer.readu32(StringBuffer, Position + 20), buffer.readu32(Key, Index + 20))
-			)
-			buffer.writeu32(
-				OutputBuffer,
-				Position + 24,
-				bit32.bxor(buffer.readu32(StringBuffer, Position + 24), buffer.readu32(Key, Index + 24))
-			)
-			buffer.writeu32(
-				OutputBuffer,
-				Position + 28,
-				bit32.bxor(buffer.readu32(StringBuffer, Position + 28), buffer.readu32(Key, Index + 28))
-			)
+			local Position = Offset + Index; buffer.writeu32(OutputBuffer, Position, bit32.bxor(buffer.readu32(StringBuffer, Position), buffer.readu32(Key, Index))); buffer.writeu32(OutputBuffer, Position + 4, bit32.bxor(buffer.readu32(StringBuffer, Position + 4), buffer.readu32(Key, Index + 4))); buffer.writeu32(OutputBuffer, Position + 8, bit32.bxor(buffer.readu32(StringBuffer, Position + 8), buffer.readu32(Key, Index + 8))); buffer.writeu32(OutputBuffer, Position + 12, bit32.bxor(buffer.readu32(StringBuffer, Position + 12), buffer.readu32(Key, Index + 12)))
+			buffer.writeu32(OutputBuffer, Position + 16, bit32.bxor(buffer.readu32(StringBuffer, Position + 16), buffer.readu32(Key, Index + 16))); buffer.writeu32(OutputBuffer, Position + 20, bit32.bxor(buffer.readu32(StringBuffer, Position + 20), buffer.readu32(Key, Index + 20))); buffer.writeu32(OutputBuffer, Position + 24, bit32.bxor(buffer.readu32(StringBuffer, Position + 24), buffer.readu32(Key, Index + 24))); buffer.writeu32(OutputBuffer, Position + 28, bit32.bxor(buffer.readu32(StringBuffer, Position + 28), buffer.readu32(Key, Index + 28)))
 		end
+		-- stylua: ignore end
 
 		for Index = Blocks, Words - 4, 4 do
-			buffer.writeu32(
-				OutputBuffer,
-				Offset + Index,
-				bit32.bxor(buffer.readu32(StringBuffer, Offset + Index), buffer.readu32(Key, Index))
-			)
+			-- stylua: ignore
+			buffer.writeu32(OutputBuffer, Offset + Index, bit32.bxor(buffer.readu32(StringBuffer, Offset + Index), buffer.readu32(Key, Index)))
 		end
 
 		for Index = Words, Chunk - 1 do
-			buffer.writeu8(
-				OutputBuffer,
-				Offset + Index,
-				bit32.bxor(buffer.readu8(StringBuffer, Offset + Index), buffer.readu8(Key, Index))
-			)
+			-- stylua: ignore
+			buffer.writeu8(OutputBuffer, Offset + Index, bit32.bxor(buffer.readu8(StringBuffer, Offset + Index), buffer.readu8(Key, Index)))
 		end
 
 		Offset += Chunk

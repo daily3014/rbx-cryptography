@@ -40,15 +40,8 @@ end
 
 local Pke = {}
 
-function Pke.KeyGen(
-	K: number,
-	Eta1: number,
-	Seed: buffer,
-	PublicKey: buffer,
-	SecretKey: buffer,
-	T: buffer,
-	S: buffer
-): ()
+-- stylua: ignore
+function Pke.KeyGen(K: number, Eta1: number, Seed: buffer, PublicKey: buffer, SecretKey: buffer, T: buffer, S: buffer): ()
 	local GInput = KEYGEN_G_INPUT
 	Copy32(GInput, 0, Seed, 0)
 	buffer.writeu8(GInput, 32, K)
@@ -70,20 +63,8 @@ function Pke.KeyGen(
 	Packing.Encode12(S, Coefficients, SecretKey, 0)
 end
 
-function Pke.Encrypt(
-	K: number,
-	Eta1: number,
-	Eta2: number,
-	Du: number,
-	Dv: number,
-	T: buffer,
-	Rho: buffer,
-	RhoOffset: number,
-	Message: buffer,
-	Randomness: buffer,
-	RandomnessOffset: number,
-	Ciphertext: buffer
-): ()
+-- stylua: ignore
+function Pke.Encrypt(K: number, Eta1: number, Eta2: number, Du: number, Dv: number, T: buffer, Rho: buffer, RhoOffset: number, Message: buffer, Randomness: buffer, RandomnessOffset: number, Ciphertext: buffer): ()
 	local Coefficients = K * N
 	local A = Sampling.GenerateMatrix(K, Rho, RhoOffset)
 	local R = WORK_R

@@ -107,66 +107,34 @@ end
 -- stylua: ignore start
 @native
 local function AbsorbPartial(State: buffer, Input: buffer, Length: number): ()
-	local Lanes = bit32.rshift(Length, 3)
-	local Pos = 0
-	local StateOff = 0
-	local EndAll = bit32.lshift(Lanes, 2)
-
+	local Lanes = bit32.rshift(Length, 3); local Pos = 0; local StateOff = 0; local EndAll = bit32.lshift(Lanes, 2)
 	while StateOff < EndAll do
-		local Lo = buffer.readu32(Input, Pos)
-		local Hi = buffer.readu32(Input, Pos + 4)
-		local T: number
-		T = bit32.band(bit32.bxor(bit32.rshift(Lo, 1), Lo), 0x22222222); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 1))
-		T = bit32.band(bit32.bxor(bit32.rshift(Lo, 2), Lo), 0x0C0C0C0C); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 2))
-		T = bit32.band(bit32.bxor(bit32.rshift(Lo, 4), Lo), 0x00F000F0); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 4))
-		T = bit32.band(bit32.bxor(bit32.rshift(Lo, 8), Lo), 0x0000FF00); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 8))
-		T = bit32.band(bit32.bxor(bit32.rshift(Hi, 1), Hi), 0x22222222); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 1))
-		T = bit32.band(bit32.bxor(bit32.rshift(Hi, 2), Hi), 0x0C0C0C0C); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 2))
-		T = bit32.band(bit32.bxor(bit32.rshift(Hi, 4), Hi), 0x00F000F0); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 4))
-		T = bit32.band(bit32.bxor(bit32.rshift(Hi, 8), Hi), 0x0000FF00); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 8))
-		buffer.writeu32(State, StateOff, bit32.bxor(buffer.readu32(State, StateOff), bit32.band(Lo, 0xFFFF), bit32.lshift(Hi, 16)))
-		buffer.writeu32(State, StateOff + 100, bit32.bxor(buffer.readu32(State, StateOff + 100), bit32.rshift(Lo, 16), bit32.band(Hi, 0xFFFF0000)))
-		Pos += 8
-		StateOff += 4
+		local Lo = buffer.readu32(Input, Pos); local Hi = buffer.readu32(Input, Pos + 4); local T: number; T = bit32.band(bit32.bxor(bit32.rshift(Lo, 1), Lo), 0x22222222); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 1)); T = bit32.band(bit32.bxor(bit32.rshift(Lo, 2), Lo), 0x0C0C0C0C); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 2)); T = bit32.band(bit32.bxor(bit32.rshift(Lo, 4), Lo), 0x00F000F0); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 4)); T = bit32.band(bit32.bxor(bit32.rshift(Lo, 8), Lo), 0x0000FF00); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 8))
+		T = bit32.band(bit32.bxor(bit32.rshift(Hi, 1), Hi), 0x22222222); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 1)); T = bit32.band(bit32.bxor(bit32.rshift(Hi, 2), Hi), 0x0C0C0C0C); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 2)); T = bit32.band(bit32.bxor(bit32.rshift(Hi, 4), Hi), 0x00F000F0); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 4)); T = bit32.band(bit32.bxor(bit32.rshift(Hi, 8), Hi), 0x0000FF00); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 8))
+		buffer.writeu32(State, StateOff, bit32.bxor(buffer.readu32(State, StateOff), bit32.band(Lo, 0xFFFF), bit32.lshift(Hi, 16))); buffer.writeu32(State, StateOff + 100, bit32.bxor(buffer.readu32(State, StateOff + 100), bit32.rshift(Lo, 16), bit32.band(Hi, 0xFFFF0000))); Pos += 8; StateOff += 4
 	end
-
 	local Rem = Length - Lanes * 8
 	if Rem == 0 then
 		return
 	end
-
-	local Lo = 0
-	local Hi = 0
+	local Lo = 0; local Hi = 0
 	if Rem >= 4 then
-		Lo = buffer.readu32(Input, Pos)
-		local Shift = 0
+		Lo = buffer.readu32(Input, Pos); local Shift = 0
 		for Index = 4, Rem - 1 do
-			Hi = bit32.bor(Hi, bit32.lshift(buffer.readu8(Input, Pos + Index), Shift))
-			Shift += 8
+			Hi = bit32.bor(Hi, bit32.lshift(buffer.readu8(Input, Pos + Index), Shift)); Shift += 8
 		end
 	else
 		local Shift = 0
 		for Index = 0, Rem - 1 do
-			Lo = bit32.bor(Lo, bit32.lshift(buffer.readu8(Input, Pos + Index), Shift))
-			Shift += 8
+			Lo = bit32.bor(Lo, bit32.lshift(buffer.readu8(Input, Pos + Index), Shift)); Shift += 8
 		end
 	end
-
-	local T: number
-	T = bit32.band(bit32.bxor(bit32.rshift(Lo, 1), Lo), 0x22222222); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 1))
-	T = bit32.band(bit32.bxor(bit32.rshift(Lo, 2), Lo), 0x0C0C0C0C); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 2))
-	T = bit32.band(bit32.bxor(bit32.rshift(Lo, 4), Lo), 0x00F000F0); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 4))
-	T = bit32.band(bit32.bxor(bit32.rshift(Lo, 8), Lo), 0x0000FF00); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 8))
+	local T: number; T = bit32.band(bit32.bxor(bit32.rshift(Lo, 1), Lo), 0x22222222); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 1)); T = bit32.band(bit32.bxor(bit32.rshift(Lo, 2), Lo), 0x0C0C0C0C); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 2)); T = bit32.band(bit32.bxor(bit32.rshift(Lo, 4), Lo), 0x00F000F0); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 4)); T = bit32.band(bit32.bxor(bit32.rshift(Lo, 8), Lo), 0x0000FF00); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 8))
 	if Rem > 4 then
-		T = bit32.band(bit32.bxor(bit32.rshift(Hi, 1), Hi), 0x22222222); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 1))
-		T = bit32.band(bit32.bxor(bit32.rshift(Hi, 2), Hi), 0x0C0C0C0C); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 2))
-		T = bit32.band(bit32.bxor(bit32.rshift(Hi, 4), Hi), 0x00F000F0); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 4))
-		T = bit32.band(bit32.bxor(bit32.rshift(Hi, 8), Hi), 0x0000FF00); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 8))
-		buffer.writeu32(State, EndAll, bit32.bxor(buffer.readu32(State, EndAll), bit32.band(Lo, 0xFFFF), bit32.lshift(Hi, 16)))
-		buffer.writeu32(State, EndAll + 100, bit32.bxor(buffer.readu32(State, EndAll + 100), bit32.rshift(Lo, 16), bit32.band(Hi, 0xFFFF0000)))
+		T = bit32.band(bit32.bxor(bit32.rshift(Hi, 1), Hi), 0x22222222); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 1)); T = bit32.band(bit32.bxor(bit32.rshift(Hi, 2), Hi), 0x0C0C0C0C); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 2)); T = bit32.band(bit32.bxor(bit32.rshift(Hi, 4), Hi), 0x00F000F0); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 4)); T = bit32.band(bit32.bxor(bit32.rshift(Hi, 8), Hi), 0x0000FF00); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 8))
+		buffer.writeu32(State, EndAll, bit32.bxor(buffer.readu32(State, EndAll), bit32.band(Lo, 0xFFFF), bit32.lshift(Hi, 16))); buffer.writeu32(State, EndAll + 100, bit32.bxor(buffer.readu32(State, EndAll + 100), bit32.rshift(Lo, 16), bit32.band(Hi, 0xFFFF0000)))
 	else
-		buffer.writeu32(State, EndAll, bit32.bxor(buffer.readu32(State, EndAll), bit32.band(Lo, 0xFFFF)))
-		buffer.writeu32(State, EndAll + 100, bit32.bxor(buffer.readu32(State, EndAll + 100), bit32.rshift(Lo, 16)))
+		buffer.writeu32(State, EndAll, bit32.bxor(buffer.readu32(State, EndAll), bit32.band(Lo, 0xFFFF))); buffer.writeu32(State, EndAll + 100, bit32.bxor(buffer.readu32(State, EndAll + 100), bit32.rshift(Lo, 16)))
 	end
 end
 -- stylua: ignore end
@@ -189,15 +157,9 @@ end
 local EMPTY_CUSTOM_STATE_128: buffer = BuildEmptyCustomState(168)
 local EMPTY_CUSTOM_STATE_256: buffer = BuildEmptyCustomState(136)
 
+-- stylua: ignore
 @native
-local function KMACCore(
-	Data: buffer,
-	Key: buffer,
-	Output: buffer,
-	CustomBuffer: buffer?,
-	RateBytes: number,
-	EmptyCustomState: buffer
-): ()
+local function KMACCore(Data: buffer, Key: buffer, Output: buffer, CustomBuffer: buffer?, RateBytes: number, EmptyCustomState: buffer): ()
 	local State = STATE
 	local PadBlock = PAD_BLOCK
 	local OutputBytes: number = buffer.len(Output)

@@ -58,12 +58,8 @@ local function GetEncode12(): buffer
 	local Built = buffer.create(8192)
 	local Alphabet: buffer = ALPHABET_BYTES
 	for Pair = 0, 4095 do
-		buffer.writeu16(
-			Built,
-			Pair * 2,
-			buffer.readu8(Alphabet, bit32.rshift(Pair, 6))
-				+ bit32.lshift(buffer.readu8(Alphabet, bit32.band(Pair, 63)), 8)
-		)
+		-- stylua: ignore
+		buffer.writeu16(Built, Pair * 2, buffer.readu8(Alphabet, bit32.rshift(Pair, 6)) + bit32.lshift(buffer.readu8(Alphabet, bit32.band(Pair, 63)), 8))
 	end
 
 	ENCODE_12 = Built
@@ -98,12 +94,8 @@ local function GetDecodeTables(): (buffer, buffer)
 			local Char0 = buffer.readu8(Alphabet, Sextet0)
 			local Key = Row + Char0 * 4
 			buffer.writeu32(BuiltHigh, Key, Sextet0 * 4 + HighS1)
-			buffer.writeu32(
-				BuiltLow,
-				Key,
-				bit32.lshift(bit32.rshift(Sextet0, 2), 8)
-					+ bit32.lshift(bit32.lshift(bit32.band(Sextet0, 3), 6) + Sextet1, 16)
-			)
+			-- stylua: ignore
+			buffer.writeu32(BuiltLow, Key, bit32.lshift(bit32.rshift(Sextet0, 2), 8) + bit32.lshift(bit32.lshift(bit32.band(Sextet0, 3), 6) + Sextet1, 16))
 		end
 	end
 
@@ -132,49 +124,19 @@ local function Encode(Input: buffer): buffer
 	local UnrollStop = InputLength - 97
 	-- stylua: ignore start
 	while InputIndex <= UnrollStop do
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex)); buffer.writeu16(Output, OutputIndex, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 2, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 3)); buffer.writeu16(Output, OutputIndex + 4, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 6, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 6)); buffer.writeu16(Output, OutputIndex + 8, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 10, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 9)); buffer.writeu16(Output, OutputIndex + 12, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 14, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 12)); buffer.writeu16(Output, OutputIndex + 16, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 18, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 15)); buffer.writeu16(Output, OutputIndex + 20, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 22, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 18)); buffer.writeu16(Output, OutputIndex + 24, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 26, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 21)); buffer.writeu16(Output, OutputIndex + 28, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 30, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 24)); buffer.writeu16(Output, OutputIndex + 32, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 34, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 27)); buffer.writeu16(Output, OutputIndex + 36, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 38, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 30)); buffer.writeu16(Output, OutputIndex + 40, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 42, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 33)); buffer.writeu16(Output, OutputIndex + 44, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 46, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 36)); buffer.writeu16(Output, OutputIndex + 48, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 50, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 39)); buffer.writeu16(Output, OutputIndex + 52, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 54, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 42)); buffer.writeu16(Output, OutputIndex + 56, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 58, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 45)); buffer.writeu16(Output, OutputIndex + 60, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 62, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 48)); buffer.writeu16(Output, OutputIndex + 64, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 66, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 51)); buffer.writeu16(Output, OutputIndex + 68, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 70, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 54)); buffer.writeu16(Output, OutputIndex + 72, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 74, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 57)); buffer.writeu16(Output, OutputIndex + 76, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 78, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 60)); buffer.writeu16(Output, OutputIndex + 80, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 82, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 63)); buffer.writeu16(Output, OutputIndex + 84, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 86, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 66)); buffer.writeu16(Output, OutputIndex + 88, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 90, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 69)); buffer.writeu16(Output, OutputIndex + 92, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 94, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 72)); buffer.writeu16(Output, OutputIndex + 96, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 98, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 75)); buffer.writeu16(Output, OutputIndex + 100, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 102, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 78)); buffer.writeu16(Output, OutputIndex + 104, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 106, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 81)); buffer.writeu16(Output, OutputIndex + 108, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 110, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 84)); buffer.writeu16(Output, OutputIndex + 112, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 114, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 87)); buffer.writeu16(Output, OutputIndex + 116, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 118, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 90)); buffer.writeu16(Output, OutputIndex + 120, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 122, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 93)); buffer.writeu16(Output, OutputIndex + 124, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 126, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		InputIndex += 96
-		OutputIndex += 128
+		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex)); buffer.writeu16(Output, OutputIndex, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 2, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 3)); buffer.writeu16(Output, OutputIndex + 4, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 6, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 6)); buffer.writeu16(Output, OutputIndex + 8, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 10, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 9)); buffer.writeu16(Output, OutputIndex + 12, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 14, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
+		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 12)); buffer.writeu16(Output, OutputIndex + 16, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 18, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 15)); buffer.writeu16(Output, OutputIndex + 20, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 22, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 18)); buffer.writeu16(Output, OutputIndex + 24, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 26, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 21)); buffer.writeu16(Output, OutputIndex + 28, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 30, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
+		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 24)); buffer.writeu16(Output, OutputIndex + 32, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 34, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 27)); buffer.writeu16(Output, OutputIndex + 36, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 38, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 30)); buffer.writeu16(Output, OutputIndex + 40, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 42, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 33)); buffer.writeu16(Output, OutputIndex + 44, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 46, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
+		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 36)); buffer.writeu16(Output, OutputIndex + 48, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 50, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 39)); buffer.writeu16(Output, OutputIndex + 52, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 54, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 42)); buffer.writeu16(Output, OutputIndex + 56, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 58, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 45)); buffer.writeu16(Output, OutputIndex + 60, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 62, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
+		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 48)); buffer.writeu16(Output, OutputIndex + 64, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 66, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 51)); buffer.writeu16(Output, OutputIndex + 68, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 70, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 54)); buffer.writeu16(Output, OutputIndex + 72, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 74, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 57)); buffer.writeu16(Output, OutputIndex + 76, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 78, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
+		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 60)); buffer.writeu16(Output, OutputIndex + 80, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 82, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 63)); buffer.writeu16(Output, OutputIndex + 84, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 86, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 66)); buffer.writeu16(Output, OutputIndex + 88, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 90, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 69)); buffer.writeu16(Output, OutputIndex + 92, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 94, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
+		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 72)); buffer.writeu16(Output, OutputIndex + 96, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 98, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 75)); buffer.writeu16(Output, OutputIndex + 100, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 102, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 78)); buffer.writeu16(Output, OutputIndex + 104, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 106, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 81)); buffer.writeu16(Output, OutputIndex + 108, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 110, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
+		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 84)); buffer.writeu16(Output, OutputIndex + 112, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 114, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 87)); buffer.writeu16(Output, OutputIndex + 116, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 118, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 90)); buffer.writeu16(Output, OutputIndex + 120, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 122, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 93)); buffer.writeu16(Output, OutputIndex + 124, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 126, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
+		InputIndex += 96; OutputIndex += 128
 	end
-
 	while InputIndex <= InputLength - 13 do
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex)); buffer.writeu16(Output, OutputIndex, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 2, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 3)); buffer.writeu16(Output, OutputIndex + 4, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 6, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 6)); buffer.writeu16(Output, OutputIndex + 8, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 10, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 9)); buffer.writeu16(Output, OutputIndex + 12, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 14, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
-		InputIndex += 12
-		OutputIndex += 16
+		do local S = bit32.byteswap(buffer.readu32(Input, InputIndex)); buffer.writeu16(Output, OutputIndex, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 2, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 3)); buffer.writeu16(Output, OutputIndex + 4, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 6, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 6)); buffer.writeu16(Output, OutputIndex + 8, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 10, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end; do local S = bit32.byteswap(buffer.readu32(Input, InputIndex + 9)); buffer.writeu16(Output, OutputIndex + 12, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe))); buffer.writeu16(Output, OutputIndex + 14, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe))) end
+		InputIndex += 12; OutputIndex += 16
 	end
 	-- stylua: ignore end
 
@@ -188,11 +150,8 @@ local function Encode(Input: buffer): buffer
 
 	local Remainder = InputLength - InputIndex
 	if Remainder == 3 then
-		local S = bit32.bor(
-			bit32.lshift(buffer.readu8(Input, InputIndex), 24),
-			bit32.lshift(buffer.readu8(Input, InputIndex + 1), 16),
-			bit32.lshift(buffer.readu8(Input, InputIndex + 2), 8)
-		)
+		-- stylua: ignore
+		local S = bit32.bor(bit32.lshift(buffer.readu8(Input, InputIndex), 24), bit32.lshift(buffer.readu8(Input, InputIndex + 1), 16), bit32.lshift(buffer.readu8(Input, InputIndex + 2), 8))
 		buffer.writeu16(Output, OutputIndex, buffer.readu16(Table, bit32.band(bit32.rshift(S, 19), 0x1ffe)))
 		buffer.writeu16(Output, OutputIndex + 2, buffer.readu16(Table, bit32.band(bit32.rshift(S, 7), 0x1ffe)))
 	elseif Remainder == 2 then
@@ -212,36 +171,20 @@ local function Encode(Input: buffer): buffer
 	return Output
 end
 
+-- stylua: ignore
 @native
-local function DecodeQuartetHL(
-	Input: buffer,
-	Output: buffer,
-	High: buffer,
-	Low: buffer,
-	InOff: number,
-	OutOff: number
-): number
-	local Bytes = bit32.bor(
-		buffer.readu32(High, bit32.lshift(buffer.readu16(Input, InOff), 2)),
-		buffer.readu32(Low, bit32.lshift(buffer.readu16(Input, InOff + 2), 2))
-	)
+local function DecodeQuartetHL(Input: buffer, Output: buffer, High: buffer, Low: buffer, InOff: number, OutOff: number): number
+	-- stylua: ignore
+	local Bytes = bit32.bor(buffer.readu32(High, bit32.lshift(buffer.readu16(Input, InOff), 2)), buffer.readu32(Low, bit32.lshift(buffer.readu16(Input, InOff + 2), 2)))
 	buffer.writeu32(Output, OutOff, Bytes)
 	return Bytes
 end
 
+-- stylua: ignore
 @native
-local function DecodeQuartetLH(
-	Input: buffer,
-	Output: buffer,
-	High: buffer,
-	Low: buffer,
-	InOff: number,
-	OutOff: number
-): number
-	local Bytes = bit32.bor(
-		buffer.readu32(Low, bit32.lshift(buffer.readu16(Input, InOff + 2), 2)),
-		buffer.readu32(High, bit32.lshift(buffer.readu16(Input, InOff), 2))
-	)
+local function DecodeQuartetLH(Input: buffer, Output: buffer, High: buffer, Low: buffer, InOff: number, OutOff: number): number
+	-- stylua: ignore
+	local Bytes = bit32.bor(buffer.readu32(Low, bit32.lshift(buffer.readu16(Input, InOff + 2), 2)), buffer.readu32(High, bit32.lshift(buffer.readu16(Input, InOff), 2)))
 	buffer.writeu32(Output, OutOff, Bytes)
 	return Bytes
 end
@@ -250,39 +193,14 @@ end
 local function DecodeBlocks(Input: buffer, Output: buffer, High: buffer, Low: buffer, StopIn: number): boolean
 	-- stylua: ignore start
 	for InputIndex = 0, StopIn, 128 do
-		local OutputIndex = InputIndex * 0.75
-		local Invalid = DecodeQuartetHL(Input, Output, High, Low, InputIndex + 0, OutputIndex + 0)
-		Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 4, OutputIndex + 3))
-		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 8, OutputIndex + 6))
-		Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 12, OutputIndex + 9))
-		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 16, OutputIndex + 12))
-		Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 20, OutputIndex + 15))
-		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 24, OutputIndex + 18))
-		Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 28, OutputIndex + 21))
-		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 32, OutputIndex + 24))
-		Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 36, OutputIndex + 27))
-		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 40, OutputIndex + 30))
-		Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 44, OutputIndex + 33))
-		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 48, OutputIndex + 36))
-		Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 52, OutputIndex + 39))
-		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 56, OutputIndex + 42))
-		Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 60, OutputIndex + 45))
-		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 64, OutputIndex + 48))
-		Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 68, OutputIndex + 51))
-		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 72, OutputIndex + 54))
-		Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 76, OutputIndex + 57))
-		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 80, OutputIndex + 60))
-		Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 84, OutputIndex + 63))
-		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 88, OutputIndex + 66))
-		Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 92, OutputIndex + 69))
-		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 96, OutputIndex + 72))
-		Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 100, OutputIndex + 75))
-		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 104, OutputIndex + 78))
-		Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 108, OutputIndex + 81))
-		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 112, OutputIndex + 84))
-		Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 116, OutputIndex + 87))
-		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 120, OutputIndex + 90))
-		Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 124, OutputIndex + 93))
+		local OutputIndex = InputIndex * 0.75; local Invalid = DecodeQuartetHL(Input, Output, High, Low, InputIndex + 0, OutputIndex + 0); Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 4, OutputIndex + 3)); Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 8, OutputIndex + 6)); Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 12, OutputIndex + 9))
+		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 16, OutputIndex + 12)); Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 20, OutputIndex + 15)); Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 24, OutputIndex + 18)); Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 28, OutputIndex + 21))
+		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 32, OutputIndex + 24)); Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 36, OutputIndex + 27)); Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 40, OutputIndex + 30)); Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 44, OutputIndex + 33))
+		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 48, OutputIndex + 36)); Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 52, OutputIndex + 39)); Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 56, OutputIndex + 42)); Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 60, OutputIndex + 45))
+		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 64, OutputIndex + 48)); Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 68, OutputIndex + 51)); Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 72, OutputIndex + 54)); Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 76, OutputIndex + 57))
+		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 80, OutputIndex + 60)); Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 84, OutputIndex + 63)); Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 88, OutputIndex + 66)); Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 92, OutputIndex + 69))
+		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 96, OutputIndex + 72)); Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 100, OutputIndex + 75)); Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 104, OutputIndex + 78)); Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 108, OutputIndex + 81))
+		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 112, OutputIndex + 84)); Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 116, OutputIndex + 87)); Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 120, OutputIndex + 90)); Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 124, OutputIndex + 93))
 		if bit32.btest(Invalid, INVALID_ENTRY) then
 			return false
 		end
@@ -304,12 +222,7 @@ local function DecodeBodyLarge(Input: buffer, Output: buffer, High: buffer, Low:
 
 	-- stylua: ignore start
 	while InputIndex <= BodyEnd - 16 do
-		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 0, OutputIndex + 0))
-		Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 4, OutputIndex + 3))
-		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 8, OutputIndex + 6))
-		Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 12, OutputIndex + 9))
-		InputIndex += 16
-		OutputIndex += 12
+		Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 0, OutputIndex + 0)); Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 4, OutputIndex + 3)); Invalid = bit32.bor(Invalid, DecodeQuartetHL(Input, Output, High, Low, InputIndex + 8, OutputIndex + 6)); Invalid = bit32.bor(Invalid, DecodeQuartetLH(Input, Output, High, Low, InputIndex + 12, OutputIndex + 9)); InputIndex += 16; OutputIndex += 12
 	end
 	-- stylua: ignore end
 
@@ -368,21 +281,15 @@ local function Decode(Input: buffer): buffer?
 			local HighBits = 0
 			-- stylua: ignore start
 			while InputIndex <= BodyEnd - 16 do
-				do local Word = buffer.readu32(Input, InputIndex); HighBits = bit32.bor(HighBits, Word); local Bytes = bit32.bor(buffer.readu32(HighTable, bit32.lshift(bit32.band(Word, 0x7f7f), 2)), buffer.readu32(LowTable, bit32.band(bit32.rshift(Word, 14), 0x1fdfc))); buffer.writeu32(Output, OutputIndex, Bytes); Invalid = bit32.bor(Invalid, Bytes) end
-				do local Word = buffer.readu32(Input, InputIndex + 4); HighBits = bit32.bor(HighBits, Word); local Bytes = bit32.bor(buffer.readu32(LowTable, bit32.band(bit32.rshift(Word, 14), 0x1fdfc)), buffer.readu32(HighTable, bit32.lshift(bit32.band(Word, 0x7f7f), 2))); buffer.writeu32(Output, OutputIndex + 3, Bytes); Invalid = bit32.bor(Invalid, Bytes) end
-				do local Word = buffer.readu32(Input, InputIndex + 8); HighBits = bit32.bor(HighBits, Word); local Bytes = bit32.bor(buffer.readu32(HighTable, bit32.lshift(bit32.band(Word, 0x7f7f), 2)), buffer.readu32(LowTable, bit32.band(bit32.rshift(Word, 14), 0x1fdfc))); buffer.writeu32(Output, OutputIndex + 6, Bytes); Invalid = bit32.bor(Invalid, Bytes) end
-				do local Word = buffer.readu32(Input, InputIndex + 12); HighBits = bit32.bor(HighBits, Word); local Bytes = bit32.bor(buffer.readu32(LowTable, bit32.band(bit32.rshift(Word, 14), 0x1fdfc)), buffer.readu32(HighTable, bit32.lshift(bit32.band(Word, 0x7f7f), 2))); buffer.writeu32(Output, OutputIndex + 9, Bytes); Invalid = bit32.bor(Invalid, Bytes) end
-				InputIndex += 16
-				OutputIndex += 12
+				do local Word = buffer.readu32(Input, InputIndex); HighBits = bit32.bor(HighBits, Word); local Bytes = bit32.bor(buffer.readu32(HighTable, bit32.lshift(bit32.band(Word, 0x7f7f), 2)), buffer.readu32(LowTable, bit32.band(bit32.rshift(Word, 14), 0x1fdfc))); buffer.writeu32(Output, OutputIndex, Bytes); Invalid = bit32.bor(Invalid, Bytes) end; do local Word = buffer.readu32(Input, InputIndex + 4); HighBits = bit32.bor(HighBits, Word); local Bytes = bit32.bor(buffer.readu32(LowTable, bit32.band(bit32.rshift(Word, 14), 0x1fdfc)), buffer.readu32(HighTable, bit32.lshift(bit32.band(Word, 0x7f7f), 2))); buffer.writeu32(Output, OutputIndex + 3, Bytes); Invalid = bit32.bor(Invalid, Bytes) end; do local Word = buffer.readu32(Input, InputIndex + 8); HighBits = bit32.bor(HighBits, Word); local Bytes = bit32.bor(buffer.readu32(HighTable, bit32.lshift(bit32.band(Word, 0x7f7f), 2)), buffer.readu32(LowTable, bit32.band(bit32.rshift(Word, 14), 0x1fdfc))); buffer.writeu32(Output, OutputIndex + 6, Bytes); Invalid = bit32.bor(Invalid, Bytes) end; do local Word = buffer.readu32(Input, InputIndex + 12); HighBits = bit32.bor(HighBits, Word); local Bytes = bit32.bor(buffer.readu32(LowTable, bit32.band(bit32.rshift(Word, 14), 0x1fdfc)), buffer.readu32(HighTable, bit32.lshift(bit32.band(Word, 0x7f7f), 2))); buffer.writeu32(Output, OutputIndex + 9, Bytes); Invalid = bit32.bor(Invalid, Bytes) end
+				InputIndex += 16; OutputIndex += 12
 			end
 			-- stylua: ignore end
 			while InputIndex < BodyEnd do
 				local Word = buffer.readu32(Input, InputIndex)
 				HighBits = bit32.bor(HighBits, Word)
-				local Bytes = bit32.bor(
-					buffer.readu32(HighTable, bit32.lshift(bit32.band(Word, 0x7f7f), 2)),
-					buffer.readu32(LowTable, bit32.band(bit32.rshift(Word, 14), 0x1fdfc))
-				)
+				-- stylua: ignore
+				local Bytes = bit32.bor(buffer.readu32(HighTable, bit32.lshift(bit32.band(Word, 0x7f7f), 2)), buffer.readu32(LowTable, bit32.band(bit32.rshift(Word, 14), 0x1fdfc)))
 				buffer.writeu32(Output, OutputIndex, Bytes)
 				Invalid = bit32.bor(Invalid, Bytes)
 				InputIndex += 4

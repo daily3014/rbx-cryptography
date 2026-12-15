@@ -82,16 +82,9 @@ local function WritePaddedKey(Target: buffer, Key: buffer, KeyLength: number, Bl
 	end
 end
 
+-- stylua: ignore
 @native
-local function LoadKeyStates(
-	Parts: StateParts,
-	BlockBytes: number,
-	OutputBytes: number,
-	Key: buffer,
-	KeyLength: number,
-	InnerState: buffer,
-	OuterState: buffer
-): ()
+local function LoadKeyStates(Parts: StateParts, BlockBytes: number, OutputBytes: number, Key: buffer, KeyLength: number, InnerState: buffer, OuterState: buffer): ()
 	local InitialState = Parts.IV
 	local BlockKey = Key
 	local BlockKeyLength = KeyLength
@@ -112,42 +105,20 @@ local function LoadKeyStates(
 	Compress(Block, 0, BlockBytes, OuterState)
 end
 
+-- stylua: ignore
 @native
-local function ComputeWithStates(
-	Parts: StateParts,
-	BlockBytes: number,
-	OutputBytes: number,
-	Message: buffer,
-	MessageLength: number,
-	InnerState: buffer,
-	OuterState: buffer,
-	Output: buffer?
-): buffer
+local function ComputeWithStates(Parts: StateParts, BlockBytes: number, OutputBytes: number, Message: buffer, MessageLength: number, InnerState: buffer, OuterState: buffer, Output: buffer?): buffer
 	local Digest = Parts.Digest
 	Digest(Message, InnerState, OutputBytes, BlockBytes, INNER_DIGEST_SCRATCH, MessageLength)
 	return Digest(INNER_DIGEST_SCRATCH, OuterState, OutputBytes, BlockBytes, Output, OutputBytes)
 end
 
+-- stylua: ignore
 @native
-local function ComputeWithParts(
-	Parts: StateParts,
-	BlockBytes: number,
-	OutputBytes: number,
-	Message: buffer,
-	Key: buffer,
-	Output: buffer?
-): buffer
+local function ComputeWithParts(Parts: StateParts, BlockBytes: number, OutputBytes: number, Message: buffer, Key: buffer, Output: buffer?): buffer
 	LoadKeyStates(Parts, BlockBytes, OutputBytes, Key, buffer.len(Key), INNER_SCRATCH, OUTER_SCRATCH)
-	return ComputeWithStates(
-		Parts,
-		BlockBytes,
-		OutputBytes,
-		Message,
-		buffer.len(Message),
-		INNER_SCRATCH,
-		OUTER_SCRATCH,
-		Output
-	)
+	-- stylua: ignore
+	return ComputeWithStates(Parts, BlockBytes, OutputBytes, Message, buffer.len(Message), INNER_SCRATCH, OUTER_SCRATCH, Output)
 end
 
 local function BlockKeyOf(Hash: HashFunction, BlockBytes: number, Key: buffer): (buffer, number)

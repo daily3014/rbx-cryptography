@@ -46,13 +46,8 @@ local AEAD = {
 }
 
 local FormatEncryptError: (unknown, unknown, unknown, unknown, unknown) -> string
-FormatEncryptError = function(
-	Plaintext: unknown,
-	Key: unknown,
-	Nonce: unknown,
-	AAD: unknown,
-	UseXChaCha20: unknown
-): string
+-- stylua: ignore
+FormatEncryptError = function(Plaintext: unknown, Key: unknown, Nonce: unknown, AAD: unknown, UseXChaCha20: unknown): string
 	if Plaintext == nil then
 		return "Plaintext cannot be nil"
 	end
@@ -100,25 +95,13 @@ FormatXChaChaError = function(UseXChaCha20: unknown): string
 	return `UseXChaCha20 must be a boolean or nil, got {typeof(UseXChaCha20)}`
 end
 
+-- stylua: ignore
 @native
-function AEAD.Encrypt(
-	Plaintext: buffer,
-	Key: buffer,
-	Nonce: buffer,
-	AAD: buffer?,
-	UseXChaCha20: boolean?
-): (buffer, buffer)
+function AEAD.Encrypt(Plaintext: buffer, Key: buffer, Nonce: buffer, AAD: buffer?, UseXChaCha20: boolean?): (buffer, buffer)
 	local XChaCha = UseXChaCha20 == true
 	local NonceSize = if XChaCha then XCHACHA20_NONCE_SIZE else CHACHA20_NONCE_SIZE
-	if
-		typeof(Plaintext) ~= "buffer"
-		or typeof(Key) ~= "buffer"
-		or typeof(Nonce) ~= "buffer"
-		or (UseXChaCha20 ~= nil and type(UseXChaCha20) ~= "boolean")
-		or (AAD ~= nil and typeof(AAD) ~= "buffer")
-		or buffer.len(Key) ~= CHACHA20_KEY_SIZE
-		or buffer.len(Nonce) ~= NonceSize
-	then
+	-- stylua: ignore
+	if typeof(Plaintext) ~= "buffer" or typeof(Key) ~= "buffer" or typeof(Nonce) ~= "buffer" or (UseXChaCha20 ~= nil and type(UseXChaCha20) ~= "boolean") or (AAD ~= nil and typeof(AAD) ~= "buffer") or buffer.len(Key) ~= CHACHA20_KEY_SIZE or buffer.len(Nonce) ~= NonceSize then
 		error(FormatEncryptError(Plaintext, Key, Nonce, AAD, UseXChaCha20), 2)
 	end
 
@@ -128,25 +111,15 @@ function AEAD.Encrypt(
 	return Ciphertext, Tag
 end
 
+-- stylua: ignore
 @native
-function AEAD.Decrypt(
-	Ciphertext: buffer,
-	Key: buffer,
-	Nonce: buffer,
-	Tag: buffer,
-	AAD: buffer?,
-	UseXChaCha20: boolean?
-): buffer?
+function AEAD.Decrypt(Ciphertext: buffer, Key: buffer, Nonce: buffer, Tag: buffer, AAD: buffer?, UseXChaCha20: boolean?): buffer?
 	if typeof(Key) ~= "buffer" or buffer.len(Key) ~= CHACHA20_KEY_SIZE then
 		error(FormatKeyError(Key), 2)
 	end
 
-	if
-		typeof(Ciphertext) ~= "buffer"
-		or typeof(Nonce) ~= "buffer"
-		or typeof(Tag) ~= "buffer"
-		or (AAD ~= nil and typeof(AAD) ~= "buffer")
-	then
+	-- stylua: ignore
+	if typeof(Ciphertext) ~= "buffer" or typeof(Nonce) ~= "buffer" or typeof(Tag) ~= "buffer" or (AAD ~= nil and typeof(AAD) ~= "buffer") then
 		return nil
 	end
 

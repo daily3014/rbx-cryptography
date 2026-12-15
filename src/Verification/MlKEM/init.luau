@@ -53,38 +53,21 @@ local VALIDATE_VECTOR: buffer? = nil
 
 local PUBLIC_KEYS: { [number]: PublicKeyCache } = {}
 local SECRET_KEYS: { [number]: SecretKeyCache } = {}
+-- stylua: ignore
 @native
-local function CtDiff32(
-	Source: buffer,
-	SourceOffset: number,
-	Checked: buffer,
-	CheckedOffset: number,
-	Length: number
-): number
+local function CtDiff32(Source: buffer, SourceOffset: number, Checked: buffer, CheckedOffset: number, Length: number): number
 	local D0, D1, D2, D3 = 0, 0, 0, 0
 	for Index = 0, Length - 32, 32 do
 		local At = SourceOffset + Index
 		local CheckedAt = CheckedOffset + Index
-		D0 = bit32.bor(
-			D0,
-			bit32.bxor(buffer.readu32(Source, At + 0), buffer.readu32(Checked, CheckedAt + 0)),
-			bit32.bxor(buffer.readu32(Source, At + 16), buffer.readu32(Checked, CheckedAt + 16))
-		)
-		D1 = bit32.bor(
-			D1,
-			bit32.bxor(buffer.readu32(Source, At + 4), buffer.readu32(Checked, CheckedAt + 4)),
-			bit32.bxor(buffer.readu32(Source, At + 20), buffer.readu32(Checked, CheckedAt + 20))
-		)
-		D2 = bit32.bor(
-			D2,
-			bit32.bxor(buffer.readu32(Source, At + 8), buffer.readu32(Checked, CheckedAt + 8)),
-			bit32.bxor(buffer.readu32(Source, At + 24), buffer.readu32(Checked, CheckedAt + 24))
-		)
-		D3 = bit32.bor(
-			D3,
-			bit32.bxor(buffer.readu32(Source, At + 12), buffer.readu32(Checked, CheckedAt + 12)),
-			bit32.bxor(buffer.readu32(Source, At + 28), buffer.readu32(Checked, CheckedAt + 28))
-		)
+		-- stylua: ignore
+		D0 = bit32.bor(D0, bit32.bxor(buffer.readu32(Source, At + 0), buffer.readu32(Checked, CheckedAt + 0)), bit32.bxor(buffer.readu32(Source, At + 16), buffer.readu32(Checked, CheckedAt + 16)))
+		-- stylua: ignore
+		D1 = bit32.bor(D1, bit32.bxor(buffer.readu32(Source, At + 4), buffer.readu32(Checked, CheckedAt + 4)), bit32.bxor(buffer.readu32(Source, At + 20), buffer.readu32(Checked, CheckedAt + 20)))
+		-- stylua: ignore
+		D2 = bit32.bor(D2, bit32.bxor(buffer.readu32(Source, At + 8), buffer.readu32(Checked, CheckedAt + 8)), bit32.bxor(buffer.readu32(Source, At + 24), buffer.readu32(Checked, CheckedAt + 24)))
+		-- stylua: ignore
+		D3 = bit32.bor(D3, bit32.bxor(buffer.readu32(Source, At + 12), buffer.readu32(Checked, CheckedAt + 12)), bit32.bxor(buffer.readu32(Source, At + 28), buffer.readu32(Checked, CheckedAt + 28)))
 	end
 	return bit32.bor(D0, D1, D2, D3)
 end
@@ -172,15 +155,8 @@ end
 
 local function KnownPublicKey(K: number, Source: buffer, SourceOffset: number, PublicKeyLength: number): PublicKeyCache
 	local Known = PUBLIC_KEYS[K]
-	if
-		Known
-		and Known.IsFilled
-		and buffer.readu32(Source, SourceOffset + PublicKeyLength - 4) == buffer.readu32(
-			Known.Hashed,
-			PublicKeyLength - 4
-		)
-		and CtDiff32(Source, SourceOffset, Known.Hashed, 0, PublicKeyLength) == 0
-	then
+	-- stylua: ignore
+	if Known and Known.IsFilled and buffer.readu32(Source, SourceOffset + PublicKeyLength - 4) == buffer.readu32(Known.Hashed, PublicKeyLength - 4) and CtDiff32(Source, SourceOffset, Known.Hashed, 0, PublicKeyLength) == 0 then
 		return Known
 	end
 
@@ -235,15 +211,8 @@ local function KeyGen(K: number, Eta1: number, D: buffer, Z: buffer): (buffer, b
 	return PublicKey, SecretKey
 end
 
-local function Encapsulate(
-	Message: buffer,
-	K: number,
-	Eta1: number,
-	Eta2: number,
-	Du: number,
-	Dv: number,
-	PublicKey: buffer
-): (buffer?, buffer?)
+-- stylua: ignore
+local function Encapsulate(Message: buffer, K: number, Eta1: number, Eta2: number, Du: number, Dv: number, PublicKey: buffer): (buffer?, buffer?)
 	local PublicKeyLength = K * 384 + 32
 	if typeof(PublicKey) ~= "buffer" or buffer.len(PublicKey) ~= PublicKeyLength then
 		return nil, nil
@@ -269,15 +238,8 @@ local function Encapsulate(
 	return Ciphertext, SharedSecret
 end
 
-local function Decapsulate(
-	Ciphertext: buffer,
-	K: number,
-	Eta1: number,
-	Eta2: number,
-	Du: number,
-	Dv: number,
-	SecretKey: buffer
-): (buffer?, boolean)
+-- stylua: ignore
+local function Decapsulate(Ciphertext: buffer, K: number, Eta1: number, Eta2: number, Du: number, Dv: number, SecretKey: buffer): (buffer?, boolean)
 	local PublicKeyOffset = K * 384
 	local PublicKeyLength = PublicKeyOffset + 32
 	local HashOffset = PublicKeyOffset + PublicKeyLength
@@ -317,20 +279,8 @@ local function Decapsulate(
 				CiphertextPrime = buffer.create(CiphertextLength)
 				DECAP_CIPHERTEXT = CiphertextPrime
 			end
-			Pke.Encrypt(
-				K,
-				Eta1,
-				Eta2,
-				Du,
-				Dv,
-				Known.T,
-				SecretKey,
-				PublicKeyOffset + K * 384,
-				MPrime,
-				GOutput,
-				32,
-				CiphertextPrime
-			)
+			-- stylua: ignore
+			Pke.Encrypt(K, Eta1, Eta2, Du, Dv, Known.T, SecretKey, PublicKeyOffset + K * 384, MPrime, GOutput, 32, CiphertextPrime)
 			CiphertextDiff = CtDiff32(Ciphertext, 0, CiphertextPrime, 0, CiphertextLength)
 		end
 	end
@@ -485,15 +435,8 @@ local MlKem = Lazy.Attach({
 		return KeyGen(K, Eta1, D, Z)
 	end,
 
-	Encapsulate_Internal = function(
-		Message: buffer,
-		K: number,
-		Eta1: number,
-		Eta2: number,
-		Du: number,
-		Dv: number,
-		PublicKey: buffer
-	): (buffer?, buffer?)
+	-- stylua: ignore
+	Encapsulate_Internal = function(Message: buffer, K: number, Eta1: number, Eta2: number, Du: number, Dv: number, PublicKey: buffer): (buffer?, buffer?)
 		if not CheckEncapParams(K, Eta1, Eta2, Du, Dv) then
 			error("Invalid encapsulation parameters", 2)
 		end
@@ -507,15 +450,8 @@ local MlKem = Lazy.Attach({
 		return Encapsulate(Message, K, Eta1, Eta2, Du, Dv, PublicKey)
 	end,
 
-	Decapsulate = function(
-		Ciphertext: buffer,
-		K: number,
-		Eta1: number,
-		Eta2: number,
-		Du: number,
-		Dv: number,
-		SecretKey: buffer
-	): buffer?
+	-- stylua: ignore
+	Decapsulate = function(Ciphertext: buffer, K: number, Eta1: number, Eta2: number, Du: number, Dv: number, SecretKey: buffer): buffer?
 		if not CheckEncapParams(K, Eta1, Eta2, Du, Dv) then
 			error("Invalid decapsulation parameters", 2)
 		end
