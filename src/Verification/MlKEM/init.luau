@@ -48,7 +48,6 @@ local G_OUTPUT: buffer = buffer.create(64)
 local DECAP_MESSAGE: buffer = buffer.create(32)
 local DECAP_REJECTION: buffer = buffer.create(32)
 
-local DECAP_J_INPUT: buffer? = nil
 local DECAP_CIPHERTEXT: buffer? = nil
 local VALIDATE_VECTOR: buffer? = nil
 
@@ -294,18 +293,8 @@ local function Decapsulate(
 		return nil, false
 	end
 
-	local JInput: buffer
-	if DECAP_J_INPUT and buffer.len(DECAP_J_INPUT) >= 32 + CiphertextLength then
-		JInput = DECAP_J_INPUT
-	else
-		JInput = buffer.create(32 + CiphertextLength)
-		DECAP_J_INPUT = JInput
-	end
-	buffer.copy(JInput, 0, SecretKey, ZOffset, 32)
-	buffer.copy(JInput, 32, Ciphertext, 0, CiphertextLength)
-
 	local RejectionSecret = DECAP_REJECTION
-	SHA3.SHAKE256_Into(JInput, 0, 32 + CiphertextLength, RejectionSecret, 0, 32)
+	SHA3.SHAKE256_TwoPart_Into(SecretKey, ZOffset, 32, Ciphertext, 0, CiphertextLength, RejectionSecret, 0, 32)
 
 	local GOutput = G_OUTPUT
 	local CiphertextDiff = 1
@@ -367,9 +356,6 @@ local function ClearCaches(): ()
 	buffer.fill(G_OUTPUT, 0, 0)
 	buffer.fill(DECAP_MESSAGE, 0, 0)
 	buffer.fill(DECAP_REJECTION, 0, 0)
-	if DECAP_J_INPUT then
-		buffer.fill(DECAP_J_INPUT, 0, 0)
-	end
 	if DECAP_CIPHERTEXT then
 		buffer.fill(DECAP_CIPHERTEXT, 0, 0)
 	end

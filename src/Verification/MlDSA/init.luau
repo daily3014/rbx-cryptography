@@ -68,8 +68,8 @@ local SEED_HASH: buffer = buffer.create(128)
 local RHO_PRIME_INPUT: buffer = buffer.create(128)
 local RHO_PRIME: buffer = buffer.create(64)
 local MU_OUT: buffer = buffer.create(64)
+local MU_PREFIX: buffer = buffer.create(321)
 
-local MU_INPUT: buffer? = nil
 local SIGN_KEY: SignKey? = nil
 local VERIFY_KEY: VerifyKey? = nil
 local SCRATCH: Scratch? = nil
@@ -117,17 +117,6 @@ local function BuffersEqual(A: buffer, B: buffer): boolean
 	return true
 end
 
-local function EnsureMuInput(Needed: number): buffer
-	local Buf = MU_INPUT
-	if Buf and buffer.len(Buf) >= Needed then
-		return Buf
-	end
-
-	local NewBuf = buffer.create(Needed)
-	MU_INPUT = NewBuf
-	return NewBuf
-end
-
 local function ZeroSignKey(Key: SignKey): ()
 	buffer.fill(Key.SecretKey, 0, 0)
 	buffer.fill(Key.S1, 0, 0)
@@ -170,11 +159,11 @@ local function ScratchFor(K: number, L: number, W1Bw: number, CTildaSize: number
 	local Created: Scratch = {
 		MaxK = K,
 		MaxL = L,
-		Y = buffer.create(VectorL + 32),
+		Y = buffer.create(VectorL + 64),
 		YHat = buffer.create(VectorLF64),
 		W = buffer.create(VectorKF64),
 		R = buffer.create(VectorK),
-		Product = buffer.create(VectorK + 32),
+		Product = buffer.create(VectorK + 64),
 		C = buffer.create(POLY_F64_SIZE),
 		Hints = buffer.create(K * N),
 		CTilda = buffer.create(CTildaSize),
@@ -194,14 +183,12 @@ local function HashMessageInto(
 ): ()
 	local ContextLength: number = buffer.len(Ctx)
 	local MsgLength: number = buffer.len(Msg)
-	local TotalLength = 66 + ContextLength + MsgLength
-	local MuInput = EnsureMuInput(TotalLength)
-	buffer.copy(MuInput, 0, Tr, TrOffset, 64)
-	buffer.writeu8(MuInput, 64, 0)
-	buffer.writeu8(MuInput, 65, ContextLength)
-	buffer.copy(MuInput, 66, Ctx, 0, ContextLength)
-	buffer.copy(MuInput, 66 + ContextLength, Msg, 0, MsgLength)
-	SHA3.SHAKE256_Into(MuInput, 0, TotalLength, Output, OutputOffset, 64)
+	local Prefix = MU_PREFIX
+	buffer.copy(Prefix, 0, Tr, TrOffset, 64)
+	buffer.writeu8(Prefix, 64, 0)
+	buffer.writeu8(Prefix, 65, ContextLength)
+	buffer.copy(Prefix, 66, Ctx, 0, ContextLength)
+	SHA3.SHAKE256_TwoPart_Into(Prefix, 0, 66 + ContextLength, Msg, 0, MsgLength, Output, OutputOffset, 64)
 end
 
 local function SignKeySetup(SecKey: buffer, K: number, L: number, D: number, Eta: number): SignKey?
@@ -376,11 +363,11 @@ local function SignMuCore(
 	local Hints = Work.Hints
 	local CTilda = Work.CTilda
 	local ChallengeInput = Work.ChallengeInput
-	local ChallengeLen = 64 + K * W1Bw * 32
-	buffer.copy(ChallengeInput, 0, Mu, 0, 64)
+	local W1Len = K * W1Bw * 32
 
 	local HasSigned = false
 	local Kappa = 0
+	buffer.copy(ChallengeInput, 0, Mu, 0, 64)
 	Sampling.PrepareMaskSeed(RHO_PRIME)
 
 	while not HasSigned do
@@ -393,22 +380,20 @@ local function SignMuCore(
 		PolyVec.MatrixMultiply(A, YHat, W, L)
 		PolyVec.InverseNTT(W, K)
 
-		PolyVec.HighBitsEncode(W, K, Gamma2, ChallengeInput, 64)
-		SHA3.SHAKE256_Into(ChallengeInput, 0, ChallengeLen, CTilda, 0, CTildaSize)
+		PolyVec.DecomposeEncode(W, K, Gamma2, ChallengeInput, 64)
+		SHA3.SHAKE256_Into(ChallengeInput, 0, 64 + W1Len, CTilda, 0, CTildaSize)
 
 		Sampling.SampleInBall(CTilda, 0, CTildaSize, C, Tau)
 		NTT.ForwardNTTVec(C, C, 1)
 
-		local Rejected = PolyVec.InverseNTTProductSubtractLowBitsExceeds(C, S2, W, R, K, Gamma2, Gamma2 - Beta)
+		local Rejected = PolyVec.InverseNTTProductSubtractLowBitsExceeds(C, S2, W, R, K, Gamma2 - Beta)
 
 		if not Rejected then
 			Rejected = PolyVec.InverseNTTProductAddExceeds(C, S1, Y, Z, L, Gamma1 - Beta)
 		end
 
 		if not Rejected then
-			PolyVec.InverseNTTProduct(C, T0, Product, K)
-			local Exceeds, Count = PolyVec.MakeHints(R, Product, Hints, K, Gamma2)
-			HasSigned = not Exceeds and Count <= Omega
+			HasSigned = PolyVec.InverseNTTProductMakeHints(C, T0, R, Product, ChallengeInput, 64, Hints, K, Gamma2, Omega)
 		end
 
 		Kappa += L
@@ -630,12 +615,7 @@ local function MakeScheme(
 				error(`Signature must be exactly {SigByteLen} bytes long, got {buffer.len(Signature)} bytes`, 2)
 			end
 
-			local MPrimeLength: number = buffer.len(MPrime)
-			local TotalLength = 64 + MPrimeLength
-			local MuInput = EnsureMuInput(TotalLength)
-			buffer.copy(MuInput, 0, SecretKey, 64, 64)
-			buffer.copy(MuInput, 64, MPrime, 0, MPrimeLength)
-			SHA3.SHAKE256_Into(MuInput, 0, TotalLength, MU_OUT, 0, 64)
+			SHA3.SHAKE256_TwoPart_Into(SecretKey, 64, 64, MPrime, 0, buffer.len(MPrime), MU_OUT, 0, 64)
 			return SignMuCore(
 				MU_OUT,
 				Rnd,
@@ -749,11 +729,7 @@ local function ClearCaches(): ()
 	buffer.fill(RHO_PRIME_INPUT, 0, 0)
 	buffer.fill(RHO_PRIME, 0, 0)
 	buffer.fill(MU_OUT, 0, 0)
-	local MuBuf = MU_INPUT
-	if MuBuf then
-		buffer.fill(MuBuf, 0, 0)
-		MU_INPUT = nil
-	end
+	buffer.fill(MU_PREFIX, 0, 0)
 
 	local Work = SCRATCH
 	if Work then

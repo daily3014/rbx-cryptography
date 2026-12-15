@@ -24,6 +24,10 @@ local function EncodeT1(
 	for Group = 0, Coefficients / 16 - 1 do
 		local In = VectorOffset + Group * 64
 		local Out = OutputOffset + Group * 20
+		local _ = buffer.readu32(Vector, In)
+		local _ = buffer.readu32(Vector, In + 60)
+		local _ = buffer.readu32(Output, Out)
+		local _ = buffer.readu32(Output, Out + 16)
 		local C0 = buffer.readu32(Vector, In)
 		local C1 = buffer.readu32(Vector, In + 4)
 		local C2 = buffer.readu32(Vector, In + 8)
@@ -75,6 +79,10 @@ local function DecodeT1(
 	for Group = 0, Coefficients / 16 - 1 do
 		local In = DataOffset + Group * 20
 		local Out = VectorOffset + Group * 64
+		local _ = buffer.readu32(Data, In)
+		local _ = buffer.readu32(Data, In + 16)
+		local _ = buffer.readu32(Vector, Out)
+		local _ = buffer.readu32(Vector, Out + 60)
 		local W0 = buffer.readu32(Data, In)
 		buffer.writeu32(Vector, Out, bit32.lshift(bit32.band(W0, 1023), 13))
 		buffer.writeu32(Vector, Out + 4, bit32.lshift(bit32.band(bit32.rshift(W0, 10), 1023), 13))
@@ -128,6 +136,8 @@ local function EncodeCentered3(
 		local XU = bit32.bor(X, 0)
 		local In = VectorOffset + Group * 32
 		local Out = OutputOffset + Group * 3
+		local _ = buffer.readu32(Vector, In)
+		local _ = buffer.readu32(Vector, In + 28)
 		local D = bit32.bor(XU - buffer.readu32(Vector, In), 0)
 		local WLo = bit32.bor(D + bit32.band(Q, bit32.arshift(D, 31)), 0)
 		D = bit32.bor(XU - buffer.readu32(Vector, In + 4), 0)
@@ -163,6 +173,8 @@ local function DecodeCentered3(
 		local XU = bit32.bor(X, 0)
 		local In = DataOffset + Group * 3
 		local Out = VectorOffset + Group * 32
+		local _ = buffer.readu32(Vector, Out)
+		local _ = buffer.readu32(Vector, Out + 28)
 		local W = bit32.bor(buffer.readu16(Data, In), bit32.lshift(buffer.readu8(Data, In + 2), 16))
 		local D = bit32.bor(XU - bit32.band(W, 7), 0)
 		buffer.writeu32(Vector, Out, bit32.bor(D + bit32.band(Q, bit32.arshift(D, 31)), 0))
@@ -196,6 +208,8 @@ local function EncodeCentered4(
 		local XU = bit32.bor(X, 0)
 		local In = VectorOffset + Group * 32
 		local Out = OutputOffset + Group * 4
+		local _ = buffer.readu32(Vector, In)
+		local _ = buffer.readu32(Vector, In + 28)
 		local D = bit32.bor(XU - buffer.readu32(Vector, In), 0)
 		local WLo = bit32.bor(D + bit32.band(Q, bit32.arshift(D, 31)), 0)
 		D = bit32.bor(XU - buffer.readu32(Vector, In + 4), 0)
@@ -229,6 +243,8 @@ local function DecodeCentered4(
 		local XU = bit32.bor(X, 0)
 		local In = DataOffset + Group * 4
 		local Out = VectorOffset + Group * 32
+		local _ = buffer.readu32(Vector, Out)
+		local _ = buffer.readu32(Vector, Out + 28)
 		local W0 = buffer.readu32(Data, In)
 		local D0 = bit32.bor(XU - bit32.band(W0, 15), 0)
 		buffer.writeu32(Vector, Out, bit32.bor(D0 + bit32.band(Q, bit32.arshift(D0, 31)), 0))
@@ -262,6 +278,10 @@ local function EncodeCentered13(
 		local XU = bit32.bor(X, 0)
 		local In = VectorOffset + Group * 32
 		local Out = OutputOffset + Group * 13
+		local _ = buffer.readu32(Vector, In)
+		local _ = buffer.readu32(Vector, In + 28)
+		local _ = buffer.readu32(Output, Out)
+		local _ = buffer.readu8(Output, Out + 12)
 		local D0 = bit32.bor(XU - buffer.readu32(Vector, In), 0)
 		local W0 = bit32.bor(D0 + bit32.band(Q, bit32.arshift(D0, 31)), 0)
 		local D1 = bit32.bor(XU - buffer.readu32(Vector, In + 4), 0)
@@ -300,6 +320,10 @@ local function DecodeCentered13(
 		local XU = bit32.bor(X, 0)
 		local In = DataOffset + Group * 13
 		local Out = VectorOffset + Group * 32
+		local _ = buffer.readu32(Data, In)
+		local _ = buffer.readu8(Data, In + 12)
+		local _ = buffer.readu32(Vector, Out)
+		local _ = buffer.readu32(Vector, Out + 28)
 		local W0 = buffer.readu32(Data, In)
 		local D0 = bit32.bor(XU - bit32.band(W0, 8191), 0)
 		buffer.writeu32(Vector, Out, bit32.bor(D0 + bit32.band(Q, bit32.arshift(D0, 31)), 0))
@@ -335,6 +359,10 @@ local function EncodeCentered18(
 		local XU = bit32.bor(X, 0)
 		local In = VectorOffset + Group * 64
 		local Out = OutputOffset + Group * 36
+		local _ = buffer.readu32(Vector, In)
+		local _ = buffer.readu32(Vector, In + 60)
+		local _ = buffer.readu32(Output, Out)
+		local _ = buffer.readu32(Output, Out + 32)
 		local D0 = bit32.bor(XU - buffer.readu32(Vector, In), 0)
 		local C0 = bit32.bor(D0 + bit32.band(Q, bit32.arshift(D0, 31)), 0)
 		local D1 = bit32.bor(XU - buffer.readu32(Vector, In + 4), 0)
@@ -392,6 +420,10 @@ local function DecodeCentered18(
 		local XU = bit32.bor(X, 0)
 		local In = DataOffset + Group * 36
 		local Out = VectorOffset + Group * 64
+		local _ = buffer.readu32(Data, In)
+		local _ = buffer.readu32(Data, In + 32)
+		local _ = buffer.readu32(Vector, Out)
+		local _ = buffer.readu32(Vector, Out + 60)
 		local W0 = buffer.readu32(Data, In)
 		local D0 = bit32.bor(XU - bit32.band(W0, 262143), 0)
 		buffer.writeu32(Vector, Out, bit32.bor(D0 + bit32.band(Q, bit32.arshift(D0, 31)), 0))
@@ -449,6 +481,10 @@ local function EncodeCentered20(
 		local XU = bit32.bor(X, 0)
 		local In = VectorOffset + Group * 32
 		local Out = OutputOffset + Group * 20
+		local _ = buffer.readu32(Vector, In)
+		local _ = buffer.readu32(Vector, In + 28)
+		local _ = buffer.readu32(Output, Out)
+		local _ = buffer.readu32(Output, Out + 16)
 		local D0 = bit32.bor(XU - buffer.readu32(Vector, In), 0)
 		local C0 = bit32.bor(D0 + bit32.band(Q, bit32.arshift(D0, 31)), 0)
 		local D1 = bit32.bor(XU - buffer.readu32(Vector, In + 4), 0)
@@ -486,6 +522,10 @@ local function DecodeCentered20(
 		local XU = bit32.bor(X, 0)
 		local In = DataOffset + Group * 20
 		local Out = VectorOffset + Group * 32
+		local _ = buffer.readu32(Data, In)
+		local _ = buffer.readu32(Data, In + 16)
+		local _ = buffer.readu32(Vector, Out)
+		local _ = buffer.readu32(Vector, Out + 28)
 		local W0 = buffer.readu32(Data, In)
 		local D0 = bit32.bor(XU - bit32.band(W0, 1048575), 0)
 		buffer.writeu32(Vector, Out, bit32.bor(D0 + bit32.band(Q, bit32.arshift(D0, 31)), 0))
@@ -519,6 +559,8 @@ local function IsCenteredInRange3(Data: buffer, DataOffset: number, Coefficients
 	local Carries = 0
 	for Group = 0, Coefficients / 32 - 1 do
 		local In = DataOffset + Group * 12
+		local _ = buffer.readu32(Data, In)
+		local _ = buffer.readu32(Data, In + 8)
 		local W0 = buffer.readu32(Data, In)
 		local W1 = buffer.readu32(Data, In + 4)
 		local W2 = buffer.readu32(Data, In + 8)
@@ -553,6 +595,8 @@ local function IsCenteredInRange4(Data: buffer, DataOffset: number, Coefficients
 	local Carries = 0
 	for Group = 0, Coefficients / 32 - 1 do
 		local In = DataOffset + Group * 16
+		local _ = buffer.readu32(Data, In)
+		local _ = buffer.readu32(Data, In + 12)
 		local W0 = buffer.readu32(Data, In)
 		local W1 = buffer.readu32(Data, In + 4)
 		local W2 = buffer.readu32(Data, In + 8)

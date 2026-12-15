@@ -47,6 +47,7 @@ buffer.writestring(
 )
 
 local STATE: buffer = buffer.create(200)
+local BRIDGE: buffer = buffer.create(136)
 
 -- stylua: ignore start
 @native
@@ -394,6 +395,87 @@ local function ProcessSpongeInto(Message: buffer, MessageOffset: number, Message
 		Permute(State)
 	end
 end
+
+@native
+local function FinishShake256Into(
+	State: buffer,
+	TailBuf: buffer,
+	Pos: number,
+	TailLength: number,
+	Output: buffer,
+	OutputOffset: number,
+	OutputBytes: number
+): ()
+	local TailLanes = bit32.rshift(TailLength, 3)
+	local StateOff = 0
+	local TailEnd = bit32.lshift(TailLanes, 2)
+	while StateOff < TailEnd do
+		do local Lo, Hi = buffer.readu32(TailBuf, Pos), buffer.readu32(TailBuf, Pos + 4); local T: number; T = bit32.band(bit32.bxor(bit32.rshift(Lo, 1), Lo), 0x22222222); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 1)); T = bit32.band(bit32.bxor(bit32.rshift(Lo, 2), Lo), 0x0C0C0C0C); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 2)); T = bit32.band(bit32.bxor(bit32.rshift(Lo, 4), Lo), 0x00F000F0); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 4)); T = bit32.band(bit32.bxor(bit32.rshift(Lo, 8), Lo), 0x0000FF00); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 8)); T = bit32.band(bit32.bxor(bit32.rshift(Hi, 1), Hi), 0x22222222); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 1)); T = bit32.band(bit32.bxor(bit32.rshift(Hi, 2), Hi), 0x0C0C0C0C); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 2)); T = bit32.band(bit32.bxor(bit32.rshift(Hi, 4), Hi), 0x00F000F0); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 4)); T = bit32.band(bit32.bxor(bit32.rshift(Hi, 8), Hi), 0x0000FF00); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 8)); buffer.writeu32(State, StateOff, bit32.bxor(buffer.readu32(State, StateOff), bit32.band(Lo, 0xFFFF), bit32.lshift(Hi, 16))); buffer.writeu32(State, StateOff + 100, bit32.bxor(buffer.readu32(State, StateOff + 100), bit32.rshift(Lo, 16), bit32.band(Hi, 0xFFFF0000))) end
+		Pos += 8
+		StateOff += 4
+	end
+
+	local Rem = TailLength - TailLanes * 8
+	if Rem == 0 then
+		buffer.writeu32(State, TailEnd, bit32.bxor(buffer.readu32(State, TailEnd), 7))
+		buffer.writeu32(State, TailEnd + 100, bit32.bxor(buffer.readu32(State, TailEnd + 100), 3))
+	else
+		local Lo = 0
+		local Hi = 0
+		if Rem >= 4 then
+			Lo = buffer.readu32(TailBuf, Pos)
+			local Shift = 0
+			for Index = 4, Rem - 1 do
+				Hi = bit32.bor(Hi, bit32.lshift(buffer.readu8(TailBuf, Pos + Index), Shift))
+				Shift += 8
+			end
+			Hi = bit32.bor(Hi, bit32.lshift(0x1F, Shift))
+		else
+			local Shift = 0
+			for Index = 0, Rem - 1 do
+				Lo = bit32.bor(Lo, bit32.lshift(buffer.readu8(TailBuf, Pos + Index), Shift))
+				Shift += 8
+			end
+			Lo = bit32.bor(Lo, bit32.lshift(0x1F, Shift))
+		end
+
+		local T: number
+		T = bit32.band(bit32.bxor(bit32.rshift(Lo, 1), Lo), 0x22222222); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 1))
+		T = bit32.band(bit32.bxor(bit32.rshift(Lo, 2), Lo), 0x0C0C0C0C); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 2))
+		T = bit32.band(bit32.bxor(bit32.rshift(Lo, 4), Lo), 0x00F000F0); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 4))
+		T = bit32.band(bit32.bxor(bit32.rshift(Lo, 8), Lo), 0x0000FF00); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 8))
+		if Rem >= 4 then
+			T = bit32.band(bit32.bxor(bit32.rshift(Hi, 1), Hi), 0x22222222); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 1))
+			T = bit32.band(bit32.bxor(bit32.rshift(Hi, 2), Hi), 0x0C0C0C0C); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 2))
+			T = bit32.band(bit32.bxor(bit32.rshift(Hi, 4), Hi), 0x00F000F0); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 4))
+			T = bit32.band(bit32.bxor(bit32.rshift(Hi, 8), Hi), 0x0000FF00); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 8))
+			buffer.writeu32(State, TailEnd, bit32.bxor(buffer.readu32(State, TailEnd), bit32.band(Lo, 0xFFFF), bit32.lshift(Hi, 16)))
+			buffer.writeu32(State, TailEnd + 100, bit32.bxor(buffer.readu32(State, TailEnd + 100), bit32.rshift(Lo, 16), bit32.band(Hi, 0xFFFF0000)))
+		else
+			buffer.writeu32(State, TailEnd, bit32.bxor(buffer.readu32(State, TailEnd), bit32.band(Lo, 0xFFFF)))
+			buffer.writeu32(State, TailEnd + 100, bit32.bxor(buffer.readu32(State, TailEnd + 100), bit32.rshift(Lo, 16)))
+		end
+	end
+
+	buffer.writeu32(State, 164, bit32.bxor(buffer.readu32(State, 164), 0x80000000))
+	Permute(State)
+
+	if OutputBytes <= 136 then
+		Extract(State, Output, OutputOffset, OutputBytes)
+		return
+	end
+
+	local Written = 0
+	while true do
+		local BytesThisRound = math.min(136, OutputBytes - Written)
+		Extract(State, Output, OutputOffset + Written, BytesThisRound)
+		Written += BytesThisRound
+		if Written >= OutputBytes then
+			break
+		end
+		Permute(State)
+	end
+end
 -- stylua: ignore end
 
 SHA3.ZeroState_Internal = ZeroState
@@ -422,6 +504,75 @@ function SHA3.SHAKE256_Into(
 	OutputBytes: number
 ): ()
 	ProcessSpongeInto(Message, Offset, Length, 136, Output, OutputOffset, OutputBytes, 0x1F)
+end
+
+function SHA3.SHAKE256_TwoPart_Into(
+	Part1: buffer,
+	Offset1: number,
+	Length1: number,
+	Part2: buffer,
+	Offset2: number,
+	Length2: number,
+	Output: buffer,
+	OutputOffset: number,
+	OutputBytes: number
+): ()
+	local Bridge = BRIDGE
+	if Length2 == 0 or Length1 == 0 or Length1 + Length2 < 136 then
+		local Src: buffer
+		local Off: number
+		local Len: number
+		if Length2 == 0 then
+			Src, Off, Len = Part1, Offset1, Length1
+		elseif Length1 == 0 then
+			Src, Off, Len = Part2, Offset2, Length2
+		else
+			buffer.copy(Bridge, 0, Part1, Offset1, Length1)
+			buffer.copy(Bridge, Length1, Part2, Offset2, Length2)
+			Src, Off, Len = Bridge, 0, Length1 + Length2
+		end
+		ProcessSpongeInto(Src, Off, Len, 136, Output, OutputOffset, OutputBytes, 0x1F)
+		return
+	end
+
+	local State = STATE
+	local Rem1 = Length1 % 136
+	local Full1 = Length1 - Rem1
+	if Full1 > 0 then
+		Keccak(State, Part1, Offset1, Full1, 136, true)
+	else
+		ZeroState(State)
+	end
+
+	local TailBuf: buffer
+	local TailPos: number
+	local TailLen: number
+	if Rem1 == 0 then
+		TailLen = Length2 % 136
+		local Full2 = Length2 - TailLen
+		if Full2 > 0 then
+			Keccak(State, Part2, Offset2, Full2, 136, false)
+		end
+		TailBuf, TailPos = Part2, Offset2 + Full2
+	elseif Rem1 + Length2 >= 136 then
+		local Need = 136 - Rem1
+		buffer.copy(Bridge, 0, Part1, Offset1 + Full1, Rem1)
+		buffer.copy(Bridge, Rem1, Part2, Offset2, Need)
+		Keccak(State, Bridge, 0, 136, 136, false)
+		local RemLen2 = Length2 - Need
+		TailLen = RemLen2 % 136
+		local Full2 = RemLen2 - TailLen
+		if Full2 > 0 then
+			Keccak(State, Part2, Offset2 + Need, Full2, 136, false)
+		end
+		TailBuf, TailPos = Part2, Offset2 + Need + Full2
+	else
+		buffer.copy(Bridge, 0, Part1, Offset1 + Full1, Rem1)
+		buffer.copy(Bridge, Rem1, Part2, Offset2, Length2)
+		TailBuf, TailPos, TailLen = Bridge, 0, Rem1 + Length2
+	end
+
+	FinishShake256Into(State, TailBuf, TailPos, TailLen, Output, OutputOffset, OutputBytes)
 end
 
 @native
@@ -526,6 +677,7 @@ end
 
 function SHA3.ClearCaches(): ()
 	buffer.fill(STATE, 0, 0)
+	buffer.fill(BRIDGE, 0, 0)
 	buffer.fill(WORK, 0, 0, 240)
 end
 

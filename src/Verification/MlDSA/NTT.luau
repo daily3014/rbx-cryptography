@@ -372,6 +372,8 @@ local function ForwardNTTCore(Src: buffer, SrcOffset: number, Dst: buffer, DstOf
 		for Group = 0, 15 do
 			local Base = PolySrc + Group * 4
 			local TBase = Group * 8
+			local _ = buffer.readu32(Src, Base)
+			local _ = buffer.readu32(Src, Base + 960)
 			local _ = buffer.readf64(TmpBuf, TBase) -- every "local _" read in this file places a bounds check up front
 			local _ = buffer.readf64(TmpBuf, TBase + 1920)
 			local A0, T0 = buffer.readu32(Src, Base + 0), MulModQLazyParam(buffer.readu32(Src, Base + 512), NZ01, NZ01_I, ModQVal); local C00, C08 = A0 + T0, A0 - T0
@@ -411,6 +413,10 @@ local function ForwardNTTCore(Src: buffer, SrcOffset: number, Dst: buffer, DstOf
 			local ZBase = Block * 352
 			local _ = buffer.readf64(Dst, Base)
 			local _ = buffer.readf64(Dst, Base + 120)
+			local _ = buffer.readf64(TmpBuf, TBase)
+			local _ = buffer.readf64(TmpBuf, TBase + 120)
+			local _ = buffer.readf64(Zeta, ZBase)
+			local _ = buffer.readf64(Zeta, ZBase + 344)
 			local Y0, Y0I = buffer.readf64(Zeta, ZBase + 0), buffer.readf64(Zeta, ZBase + 8)
 			local A0, T0 = buffer.readf64(TmpBuf, TBase + 0), MulModQLazyParam(buffer.readf64(TmpBuf, TBase + 64), Y0, Y0I, ModQVal); local C00, C08 = A0 + T0, A0 - T0
 			local A1, T1 = buffer.readf64(TmpBuf, TBase + 8), MulModQLazyParam(buffer.readf64(TmpBuf, TBase + 72), Y0, Y0I, ModQVal); local C01, C09 = A1 + T1, A1 - T1
@@ -457,8 +463,12 @@ local function InverseNTTCore(Poly: buffer, BaseOffset: number, Count: number, M
 			local Base = PolySrc + Block * 128
 			local TBase = Block * 128
 			local ZBase = Block * 240
+			local _ = buffer.readf64(Poly, Base)
+			local _ = buffer.readf64(Poly, Base + 120)
 			local _ = buffer.readf64(TmpBuf, TBase)
 			local _ = buffer.readf64(TmpBuf, TBase + 120)
+			local _ = buffer.readf64(Zeta, ZBase)
+			local _ = buffer.readf64(Zeta, ZBase + 232)
 			local A00, A01, A02, A03 = buffer.readf64(Poly, Base + 0), buffer.readf64(Poly, Base + 8), buffer.readf64(Poly, Base + 16), buffer.readf64(Poly, Base + 24)
 			local S00, D00, S01, D01 = A00 + A01, A00 - A01, A02 + A03, A02 - A03
 			local C00 = S00 + S01; local C01 = ModQLazyParam(D00 * buffer.readf64(Zeta, ZBase + 0) + D01 * buffer.readf64(Zeta, ZBase + 8), ModQVal, InvQVal); local C02 = MulModQLazyParam(S00 - S01, buffer.readf64(Zeta, ZBase + 64), buffer.readf64(Zeta, ZBase + 200), ModQVal); local C03 = ModQLazyParam(D00 * buffer.readf64(Zeta, ZBase + 96) - D01 * buffer.readf64(Zeta, ZBase + 104), ModQVal, InvQVal)
@@ -482,6 +492,8 @@ local function InverseNTTCore(Poly: buffer, BaseOffset: number, Count: number, M
 			local Base = PolyBase + Group * 4
 			local _ = buffer.readu32(Poly, Base)
 			local _ = buffer.readu32(Poly, Base + 960)
+			local _ = buffer.readf64(TmpBuf, TBase)
+			local _ = buffer.readf64(TmpBuf, TBase + 1920)
 			local A00, A01, A02, A03 = buffer.readf64(TmpBuf, TBase + 0), buffer.readf64(TmpBuf, TBase + 128), buffer.readf64(TmpBuf, TBase + 256), buffer.readf64(TmpBuf, TBase + 384)
 			local S00, D00, S01, D01 = A00 + A01, A00 - A01, A02 + A03, A02 - A03
 			local C00 = S00 + S01; local C01 = ModQLazyParam(D00 * IZ15 + D01 * IZ14, ModQVal, InvQVal); local C02 = MulModQLazyParam(S00 - S01, IZ07, IZ07_I, ModQVal); local C03 = ModQLazyParam(D00 * IZ11 - D01 * IZ10, ModQVal, InvQVal)
@@ -514,8 +526,14 @@ local function InverseNTTProductCore(Factor: buffer, FactorOffset: number, Sourc
 			local SourceBase = PolySrc + Block * 128
 			local TBase = Block * 128
 			local ZBase = Block * 240
+			local _ = buffer.readf64(Factor, FactorBase)
+			local _ = buffer.readf64(Factor, FactorBase + 120)
+			local _ = buffer.readf64(Source, SourceBase)
+			local _ = buffer.readf64(Source, SourceBase + 120)
 			local _ = buffer.readf64(TmpBuf, TBase)
 			local _ = buffer.readf64(TmpBuf, TBase + 120)
+			local _ = buffer.readf64(Zeta, ZBase)
+			local _ = buffer.readf64(Zeta, ZBase + 232)
 			local A00 = ModQLazyParam(buffer.readf64(Factor, FactorBase + 0) * buffer.readf64(Source, SourceBase + 0), ModQVal, InvQVal); local A01 = ModQLazyParam(buffer.readf64(Factor, FactorBase + 8) * buffer.readf64(Source, SourceBase + 8), ModQVal, InvQVal); local A02 = ModQLazyParam(buffer.readf64(Factor, FactorBase + 16) * buffer.readf64(Source, SourceBase + 16), ModQVal, InvQVal); local A03 = ModQLazyParam(buffer.readf64(Factor, FactorBase + 24) * buffer.readf64(Source, SourceBase + 24), ModQVal, InvQVal)
 			local S00, D00, S01, D01 = A00 + A01, A00 - A01, A02 + A03, A02 - A03
 			local C00 = S00 + S01; local C01 = ModQLazyParam(D00 * buffer.readf64(Zeta, ZBase + 0) + D01 * buffer.readf64(Zeta, ZBase + 8), ModQVal, InvQVal); local C02 = MulModQLazyParam(S00 - S01, buffer.readf64(Zeta, ZBase + 64), buffer.readf64(Zeta, ZBase + 200), ModQVal); local C03 = ModQLazyParam(D00 * buffer.readf64(Zeta, ZBase + 96) - D01 * buffer.readf64(Zeta, ZBase + 104), ModQVal, InvQVal)
@@ -539,6 +557,8 @@ local function InverseNTTProductCore(Factor: buffer, FactorOffset: number, Sourc
 			local Base = PolyBase + Group * 4
 			local _ = buffer.readu32(Poly, Base)
 			local _ = buffer.readu32(Poly, Base + 960)
+			local _ = buffer.readf64(TmpBuf, TBase)
+			local _ = buffer.readf64(TmpBuf, TBase + 1920)
 			local A00, A01, A02, A03 = buffer.readf64(TmpBuf, TBase + 0), buffer.readf64(TmpBuf, TBase + 128), buffer.readf64(TmpBuf, TBase + 256), buffer.readf64(TmpBuf, TBase + 384)
 			local S00, D00, S01, D01 = A00 + A01, A00 - A01, A02 + A03, A02 - A03
 			local C00 = S00 + S01; local C01 = ModQLazyParam(D00 * IZ15 + D01 * IZ14, ModQVal, InvQVal); local C02 = MulModQLazyParam(S00 - S01, IZ07, IZ07_I, ModQVal); local C03 = ModQLazyParam(D00 * IZ11 - D01 * IZ10, ModQVal, InvQVal)
@@ -580,6 +600,16 @@ function Ntt.InverseNTTProduct(
 	BaseOffset: number
 ): ()
 	InverseNTTProductCore(Factor, 0, Source, SourceOffset, Poly, BaseOffset, 1, Q, INV_Q, BIAS)
+end
+
+function Ntt.InverseNTTProductCentered(
+	Factor: buffer,
+	Source: buffer,
+	SourceOffset: number,
+	Poly: buffer,
+	BaseOffset: number
+): ()
+	InverseNTTProductCore(Factor, 0, Source, SourceOffset, Poly, BaseOffset, 1, Q, INV_Q, 0.5)
 end
 
 function Ntt.ClearCaches(): ()

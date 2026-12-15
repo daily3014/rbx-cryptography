@@ -31,6 +31,9 @@ buffer.writeu32(COMP_MASK, 12 * 4, 0xFFFFFFFF)
 local MATRIX_CACHE_RHO: buffer = buffer.create(32)
 local MATRIX_CACHE_K = 0
 local MATRIX_CACHE_VALUE: buffer? = nil
+local MATRIX_CACHE_RHO_2: buffer = buffer.create(32)
+local MATRIX_CACHE_K_2 = 0
+local MATRIX_CACHE_VALUE_2: buffer? = nil
 
 @native
 local function InterleaveSeed32(Src: buffer, SrcOffset: number, Dst: buffer): ()
@@ -277,44 +280,60 @@ end
 
 -- stylua: ignore start
 @native
-local function GenerateMatrix(K: number, Rho: buffer, RhoOffset: number): buffer
-	local Cached = MATRIX_CACHE_VALUE
-	if Cached and MATRIX_CACHE_K == K and SeedMatches(MATRIX_CACHE_RHO, Rho, RhoOffset) then
-		return Cached
-	end
-
-	local Stride = K * K * 8
-	local Needed = 272 * Stride
-	local Matrix: buffer
-	if Cached and buffer.len(Cached) >= Needed then
-		Matrix = Cached
-	else
-		Matrix = buffer.create(Needed)
-	end
-
+local function GenerateMatrixCore(K: number, Rho: buffer, RhoOffset: number, Matrix: buffer, Stride: number): ()
 	local State = STATE
 	local SeedBuf = SEED_BUF
 	InterleaveSeed32(Rho, RhoOffset, SeedBuf)
-	local RA0, RA1 = buffer.readu32(SeedBuf, 0), buffer.readu32(SeedBuf, 4)
-	local RA2, RA3 = buffer.readu32(SeedBuf, 8), buffer.readu32(SeedBuf, 12)
-	local RB0, RB1 = buffer.readu32(SeedBuf, 16), buffer.readu32(SeedBuf, 20)
-	local RB2, RB3 = buffer.readu32(SeedBuf, 24), buffer.readu32(SeedBuf, 28)
 
 	for I = 0, K - 1 do
 		local IA = bit32.bor(0x700, bit32.lshift(bit32.band(I, 1), 4))
 		local IB = bit32.bor(0x300, bit32.lshift(bit32.rshift(I, 1), 4))
 		for J = 0, K - 1 do
-			buffer.writeu32(State, 0, RA0); buffer.writeu32(State, 100, RB0)
-			buffer.writeu32(State, 4, RA1); buffer.writeu32(State, 104, RB1)
-			buffer.writeu32(State, 8, RA2); buffer.writeu32(State, 108, RB2)
-			buffer.writeu32(State, 12, RA3); buffer.writeu32(State, 112, RB3)
+			buffer.writef64(State, 0, buffer.readf64(SeedBuf, 0)); buffer.writef64(State, 100, buffer.readf64(SeedBuf, 16))
+			buffer.writef64(State, 8, buffer.readf64(SeedBuf, 8)); buffer.writef64(State, 108, buffer.readf64(SeedBuf, 24))
 			buffer.writeu32(State, 16, bit32.bor(IA, bit32.band(J, 1)))
 			buffer.writeu32(State, 116, bit32.bor(IB, bit32.rshift(J, 1)))
 			ZeroTailState(State, 0, 0x7FFFFFFF)
 			SampleNttFromState(State, Matrix, (I * K + J) * 8, Stride)
 		end
 	end
+end
 
+local function GenerateMatrix(K: number, Rho: buffer, RhoOffset: number): buffer
+	local Cached = MATRIX_CACHE_VALUE
+	if Cached and MATRIX_CACHE_K == K and SeedMatches(MATRIX_CACHE_RHO, Rho, RhoOffset) then
+		return Cached
+	end
+	local Cached2 = MATRIX_CACHE_VALUE_2
+	if Cached2 and MATRIX_CACHE_K_2 == K and SeedMatches(MATRIX_CACHE_RHO_2, Rho, RhoOffset) then
+		MATRIX_CACHE_RHO, MATRIX_CACHE_RHO_2 = MATRIX_CACHE_RHO_2, MATRIX_CACHE_RHO
+		MATRIX_CACHE_K, MATRIX_CACHE_K_2 = MATRIX_CACHE_K_2, MATRIX_CACHE_K
+		MATRIX_CACHE_VALUE, MATRIX_CACHE_VALUE_2 = Cached2, Cached
+		return Cached2
+	end
+
+	local Stride = K * K * 8
+	local Needed = 272 * Stride
+	local Matrix: buffer
+	if Cached and MATRIX_CACHE_K ~= 0 then
+		if Cached2 and buffer.len(Cached2) >= Needed then
+			Matrix = Cached2
+		else
+			Matrix = buffer.create(Needed)
+		end
+	elseif Cached and buffer.len(Cached) >= Needed then
+		Matrix = Cached
+	else
+		Matrix = buffer.create(Needed)
+	end
+
+	GenerateMatrixCore(K, Rho, RhoOffset, Matrix, Stride)
+
+	if Cached and MATRIX_CACHE_K ~= 0 then
+		MATRIX_CACHE_RHO, MATRIX_CACHE_RHO_2 = MATRIX_CACHE_RHO_2, MATRIX_CACHE_RHO
+		MATRIX_CACHE_K_2 = MATRIX_CACHE_K
+		MATRIX_CACHE_VALUE_2 = Cached
+	end
 	local CacheRho = MATRIX_CACHE_RHO
 	buffer.writef64(CacheRho, 0, buffer.readf64(Rho, RhoOffset))
 	buffer.writef64(CacheRho, 8, buffer.readf64(Rho, RhoOffset + 8))
@@ -399,6 +418,9 @@ function Sampling.ClearCaches(): ()
 	buffer.fill(WORK_CHUNK, 0, 0)
 	buffer.fill(MATRIX_CACHE_RHO, 0, 0)
 	MATRIX_CACHE_K = 0
+	buffer.fill(MATRIX_CACHE_RHO_2, 0, 0)
+	MATRIX_CACHE_K_2 = 0
+	MATRIX_CACHE_VALUE_2 = nil
 end
 
 return table.freeze(Sampling)
