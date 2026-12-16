@@ -51,8 +51,16 @@ local DECAP_REJECTION: buffer = buffer.create(32)
 local DECAP_CIPHERTEXT: buffer? = nil
 local VALIDATE_VECTOR: buffer? = nil
 
-local PUBLIC_KEYS: { [number]: PublicKeyCache } = {}
-local SECRET_KEYS: { [number]: SecretKeyCache } = {}
+local MAX_CACHED_KEYS = 8
+local PUBLIC_KEYS: { [number]: { PublicKeyCache } } = {}
+local SECRET_KEYS: { [number]: { SecretKeyCache } } = {}
+
+local function PromoteSlot<T>(Cache: { T }, Index: number, Slot: T): ()
+	for Position = Index, 2, -1 do
+		Cache[Position] = Cache[Position - 1]
+	end
+	Cache[1] = Slot
+end
 -- stylua: ignore
 @native
 local function CtDiff32(Source: buffer, SourceOffset: number, Checked: buffer, CheckedOffset: number, Length: number): number
@@ -121,43 +129,86 @@ local function CheckEncapParams(K: number, Eta1: number, Eta2: number, Du: numbe
 		or ((K == 4) and (Eta1 == 2) and (Eta2 == 2) and (Du == 11) and (Dv == 5))
 end
 
+local function PublicKeyList(K: number): { PublicKeyCache }
+	local List = PUBLIC_KEYS[K]
+	if not List then
+		List = {}
+		PUBLIC_KEYS[K] = List
+	end
+	return List
+end
+
+local function SecretKeyList(K: number): { SecretKeyCache }
+	local List = SECRET_KEYS[K]
+	if not List then
+		List = {}
+		SECRET_KEYS[K] = List
+	end
+	return List
+end
+
 local function PublicKeySlot(K: number, PublicKeyLength: number): PublicKeyCache
-	local Slot = PUBLIC_KEYS[K]
-	if not Slot then
+	local List = PublicKeyList(K)
+	local Count = #List
+	local Slot: PublicKeyCache
+	local TargetIndex: number
+	if Count >= MAX_CACHED_KEYS then
+		Slot = List[Count]
+		TargetIndex = Count
+	else
 		Slot = {
 			Hashed = buffer.create(PublicKeyLength + 32),
 			T = buffer.create(K * POLY_SIZE),
 			IsFilled = false,
 			IsValid = false,
 		}
-		PUBLIC_KEYS[K] = Slot
+		TargetIndex = Count + 1
 	end
 
 	Slot.IsFilled = false
+	PromoteSlot(List, TargetIndex, Slot)
 	return Slot
 end
 
 local function SecretKeySlot(K: number): SecretKeyCache
-	local Slot = SECRET_KEYS[K]
-	if not Slot then
+	local List = SecretKeyList(K)
+	local Count = #List
+	local Slot: SecretKeyCache
+	local TargetIndex: number
+	if Count >= MAX_CACHED_KEYS then
+		Slot = List[Count]
+		TargetIndex = Count
+	else
 		Slot = {
 			Encoded = buffer.create(K * 384),
 			S = buffer.create(K * POLY_SIZE),
 			IsFilled = false,
 			IsValid = false,
 		}
-		SECRET_KEYS[K] = Slot
+		TargetIndex = Count + 1
 	end
 
 	Slot.IsFilled = false
+	PromoteSlot(List, TargetIndex, Slot)
 	return Slot
 end
 
 local function KnownPublicKey(K: number, Source: buffer, SourceOffset: number, PublicKeyLength: number): PublicKeyCache
-	local Known = PUBLIC_KEYS[K]
+	local List = PublicKeyList(K)
+	local TailOff = PublicKeyLength - 4
+	local TailWord = buffer.readu32(Source, SourceOffset + TailOff)
+	local First = List[1]
 	-- stylua: ignore
-	if Known and Known.IsFilled and buffer.readu32(Source, SourceOffset + PublicKeyLength - 4) == buffer.readu32(Known.Hashed, PublicKeyLength - 4) and CtDiff32(Source, SourceOffset, Known.Hashed, 0, PublicKeyLength) == 0 then
-		return Known
+	if First and First.IsFilled and TailWord == buffer.readu32(First.Hashed, TailOff) and CtDiff32(Source, SourceOffset, First.Hashed, 0, PublicKeyLength) == 0 then
+		return First
+	end
+	for Index = 2, #List do
+		local Slot = List[Index]
+		-- stylua: ignore
+		if Slot.IsFilled and TailWord == buffer.readu32(Slot.Hashed, TailOff) and CtDiff32(Source, SourceOffset, Slot.Hashed, 0, PublicKeyLength) == 0 then
+			PromoteSlot(List, Index, Slot)
+			return Slot
+		end
 	end
 
 	local Slot = PublicKeySlot(K, PublicKeyLength)
@@ -172,9 +223,17 @@ end
 
 local function KnownSecretKey(K: number, SecretKey: buffer): SecretKeyCache
 	local EncodedLength = K * 384
-	local Known = SECRET_KEYS[K]
-	if Known and Known.IsFilled and CtDiff32(SecretKey, 0, Known.Encoded, 0, EncodedLength) == 0 then
-		return Known
+	local List = SecretKeyList(K)
+	local First = List[1]
+	if First and First.IsFilled and CtDiff32(SecretKey, 0, First.Encoded, 0, EncodedLength) == 0 then
+		return First
+	end
+	for Index = 2, #List do
+		local Slot = List[Index]
+		if Slot.IsFilled and CtDiff32(SecretKey, 0, Slot.Encoded, 0, EncodedLength) == 0 then
+			PromoteSlot(List, Index, Slot)
+			return Slot
+		end
 	end
 
 	local Slot = SecretKeySlot(K)
@@ -292,14 +351,20 @@ local function Decapsulate(Ciphertext: buffer, K: number, Eta1: number, Eta2: nu
 end
 
 local function ClearCaches(): ()
-	for _, Slot in SECRET_KEYS do
-		buffer.fill(Slot.Encoded, 0, 0)
-		buffer.fill(Slot.S, 0, 0)
-		Slot.IsFilled = false
+	for _, List in SECRET_KEYS do
+		for _, Slot in List do
+			buffer.fill(Slot.Encoded, 0, 0)
+			buffer.fill(Slot.S, 0, 0)
+			Slot.IsFilled = false
+		end
+		table.clear(List)
 	end
 
-	for _, Slot in PUBLIC_KEYS do
-		Slot.IsFilled = false
+	for _, List in PUBLIC_KEYS do
+		for _, Slot in List do
+			Slot.IsFilled = false
+		end
+		table.clear(List)
 	end
 
 	buffer.fill(G_INPUT, 0, 0)

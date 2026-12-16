@@ -14,7 +14,6 @@
 --!optimize 2
 
 local NTT = require("./NTT")
-local InverseNTTProduct = NTT.InverseNTTProduct
 local InverseNTTProductCentered = NTT.InverseNTTProductCentered
 
 local Q = 8380417
@@ -175,57 +174,16 @@ function PolyVec.InfinityNormExceeds(Vec: buffer, K: number, Bound: number): boo
 	end
 	return bit32.btest(Exceeds, 0x80000000)
 end
-
-@native
-local function AddExceedsPoly(Y: buffer, Z: buffer, PolyOffset: number, Lower: number, Upper: number): boolean
-	local Exceeds = 0
-	for Offset = PolyOffset, PolyOffset + POLY_SIZE - 32, 32 do
-		local _ = buffer.readu32(Y, Offset); local _ = buffer.readu32(Y, Offset + 28); local _ = buffer.readu32(Z, Offset); local _ = buffer.readu32(Z, Offset + 28); local LowerU = bit32.bor(Lower, 0); local UpperU = bit32.bor(Upper, 0)
-		local S = AddModQ(buffer.readu32(Y, Offset), buffer.readu32(Z, Offset)); buffer.writeu32(Z, Offset, S); local E = bit32.bxor(bit32.bor(S - LowerU, 0), bit32.bor(S - UpperU, 0)); S = AddModQ(buffer.readu32(Y, Offset + 4), buffer.readu32(Z, Offset + 4)); buffer.writeu32(Z, Offset + 4, S); E = bit32.bor(E, bit32.bxor(bit32.bor(S - LowerU, 0), bit32.bor(S - UpperU, 0))); S = AddModQ(buffer.readu32(Y, Offset + 8), buffer.readu32(Z, Offset + 8)); buffer.writeu32(Z, Offset + 8, S); E = bit32.bor(E, bit32.bxor(bit32.bor(S - LowerU, 0), bit32.bor(S - UpperU, 0))); S = AddModQ(buffer.readu32(Y, Offset + 12), buffer.readu32(Z, Offset + 12)); buffer.writeu32(Z, Offset + 12, S); E = bit32.bor(E, bit32.bxor(bit32.bor(S - LowerU, 0), bit32.bor(S - UpperU, 0)))
-		S = AddModQ(buffer.readu32(Y, Offset + 16), buffer.readu32(Z, Offset + 16)); buffer.writeu32(Z, Offset + 16, S); E = bit32.bor(E, bit32.bxor(bit32.bor(S - LowerU, 0), bit32.bor(S - UpperU, 0))); S = AddModQ(buffer.readu32(Y, Offset + 20), buffer.readu32(Z, Offset + 20)); buffer.writeu32(Z, Offset + 20, S); E = bit32.bor(E, bit32.bxor(bit32.bor(S - LowerU, 0), bit32.bor(S - UpperU, 0))); S = AddModQ(buffer.readu32(Y, Offset + 24), buffer.readu32(Z, Offset + 24)); buffer.writeu32(Z, Offset + 24, S); E = bit32.bor(E, bit32.bxor(bit32.bor(S - LowerU, 0), bit32.bor(S - UpperU, 0))); S = AddModQ(buffer.readu32(Y, Offset + 28), buffer.readu32(Z, Offset + 28)); buffer.writeu32(Z, Offset + 28, S); E = bit32.bor(E, bit32.bxor(bit32.bor(S - LowerU, 0), bit32.bor(S - UpperU, 0)))
-		Exceeds = bit32.bor(Exceeds, E)
-	end
-	return bit32.btest(Exceeds, 0x80000000)
-end
 -- stylua: ignore end
 
 -- stylua: ignore
 function PolyVec.InverseNTTProductAddExceeds(Factor: buffer, Source: buffer, Y: buffer, Z: buffer, L: number, Bound: number): boolean
-	local Upper = Q - Bound + 1
-	for I = 0, L - 1 do
-		local PolyOffset = I * POLY_SIZE
-		InverseNTTProduct(Factor, Source, I * 2048, Z, PolyOffset)
-		if AddExceedsPoly(Y, Z, PolyOffset, Bound, Upper) then
-			return true
-		end
-	end
-	return false
+	return NTT.InverseNTTProductAddExceeds(Factor, Source, Y, Z, L, Bound)
 end
-
--- stylua: ignore start
-@native
-local function SubtractLowBitsExceedsPoly(W0: buffer, Product: buffer, PolyOffset: number, Limit: number): boolean
-	local Exceeds = 0
-	for Offset = PolyOffset, PolyOffset + POLY_SIZE - 32, 32 do
-		local _ = buffer.readu32(W0, Offset); local _ = buffer.readu32(W0, Offset + 28); local _ = buffer.readu32(Product, Offset); local _ = buffer.readu32(Product, Offset + 28); local LimitU = bit32.bor(Limit, 0); local SpanU = bit32.lshift(LimitU, 1); local E = 0
-		do local U = bit32.bor(buffer.readu32(W0, Offset) - buffer.readu32(Product, Offset), 0); buffer.writeu32(Product, Offset, U); local S = bit32.bor(U + LimitU, 0); E = bit32.bor(S, bit32.bor(SpanU - S, 0)) end; do local U = bit32.bor(buffer.readu32(W0, Offset + 4) - buffer.readu32(Product, Offset + 4), 0); buffer.writeu32(Product, Offset + 4, U); local S = bit32.bor(U + LimitU, 0); E = bit32.bor(E, S, bit32.bor(SpanU - S, 0)) end; do local U = bit32.bor(buffer.readu32(W0, Offset + 8) - buffer.readu32(Product, Offset + 8), 0); buffer.writeu32(Product, Offset + 8, U); local S = bit32.bor(U + LimitU, 0); E = bit32.bor(E, S, bit32.bor(SpanU - S, 0)) end; do local U = bit32.bor(buffer.readu32(W0, Offset + 12) - buffer.readu32(Product, Offset + 12), 0); buffer.writeu32(Product, Offset + 12, U); local S = bit32.bor(U + LimitU, 0); E = bit32.bor(E, S, bit32.bor(SpanU - S, 0)) end; do local U = bit32.bor(buffer.readu32(W0, Offset + 16) - buffer.readu32(Product, Offset + 16), 0); buffer.writeu32(Product, Offset + 16, U); local S = bit32.bor(U + LimitU, 0); E = bit32.bor(E, S, bit32.bor(SpanU - S, 0)) end; do local U = bit32.bor(buffer.readu32(W0, Offset + 20) - buffer.readu32(Product, Offset + 20), 0); buffer.writeu32(Product, Offset + 20, U); local S = bit32.bor(U + LimitU, 0); E = bit32.bor(E, S, bit32.bor(SpanU - S, 0)) end; do local U = bit32.bor(buffer.readu32(W0, Offset + 24) - buffer.readu32(Product, Offset + 24), 0); buffer.writeu32(Product, Offset + 24, U); local S = bit32.bor(U + LimitU, 0); E = bit32.bor(E, S, bit32.bor(SpanU - S, 0)) end; do local U = bit32.bor(buffer.readu32(W0, Offset + 28) - buffer.readu32(Product, Offset + 28), 0); buffer.writeu32(Product, Offset + 28, U); local S = bit32.bor(U + LimitU, 0); E = bit32.bor(E, S, bit32.bor(SpanU - S, 0)) end
-		Exceeds = bit32.bor(Exceeds, E)
-	end
-	return bit32.btest(Exceeds, 0x80000000)
-end
--- stylua: ignore end
 
 -- stylua: ignore
 function PolyVec.InverseNTTProductSubtractLowBitsExceeds(Factor: buffer, Source: buffer, W0: buffer, R: buffer, K: number, Bound: number): boolean
-	local Limit = Bound - 1
-	for I = 0, K - 1 do
-		local PolyOffset = I * POLY_SIZE
-		InverseNTTProductCentered(Factor, Source, I * 2048, R, PolyOffset)
-		if SubtractLowBitsExceedsPoly(W0, R, PolyOffset, Limit) then
-			return true
-		end
-	end
-	return false
+	return NTT.InverseNTTProductSubtractLowBitsExceeds(Factor, Source, W0, R, K, Bound)
 end
 
 -- stylua: ignore start

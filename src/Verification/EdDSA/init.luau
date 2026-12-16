@@ -40,7 +40,15 @@ type VerifyKey = {
 	IsAffine: boolean,
 }
 
-local VERIFY_KEY: VerifyKey? = nil
+local MAX_VERIFY_KEYS = 8
+local VERIFY_KEYS: { VerifyKey } = {}
+
+local function PromoteSlot<T>(Cache: { T }, Index: number, Slot: T): ()
+	for Position = Index, 2, -1 do
+		Cache[Position] = Cache[Position - 1]
+	end
+	Cache[1] = Slot
+end
 
 local SPLIT_HALVES: buffer = buffer.create(144)
 local SCALAR_BYTES: buffer = buffer.create(32)
@@ -224,8 +232,24 @@ local function Verify(Message: buffer, PublicKey: buffer, Signature: buffer): bo
 		return false
 	end
 
-	local Known = VERIFY_KEY
-	if Known and Differs(PublicKey, 0, Known.PublicKey, 0) == 0 then
+	local Cache = VERIFY_KEYS
+	local Known: VerifyKey? = nil
+	local First = Cache[1]
+	if First and Differs(PublicKey, 0, First.PublicKey, 0) == 0 then
+		Known = First
+	else
+		local Tag = buffer.readu32(PublicKey, 0)
+		for Index = 2, #Cache do
+			local Slot = Cache[Index]
+			if buffer.readu32(Slot.PublicKey, 0) == Tag and Differs(PublicKey, 0, Slot.PublicKey, 0) == 0 then
+				PromoteSlot(Cache, Index, Slot)
+				Known = Slot
+				break
+			end
+		end
+	end
+
+	if Known then
 		if not Known.IsAffine then
 			Edwards25519.WindowedNAFAffineTable(Known.Point, 6, Known.AffineTable)
 			Known.IsAffine = true
@@ -239,21 +263,28 @@ local function Verify(Message: buffer, PublicKey: buffer, Signature: buffer): bo
 			return false
 		end
 
-		if not Known then
-			Known = {
+		local Slot: VerifyKey
+		local Count = #Cache
+		local TargetIndex: number
+		if Count >= MAX_VERIFY_KEYS then
+			Slot = Cache[Count]
+			TargetIndex = Count
+		else
+			Slot = {
 				PublicKey = buffer.create(32),
 				Point = buffer.create(POINT_SIZE),
 				Table = buffer.create(4 * POINT_SIZE),
 				AffineTable = buffer.create(16 * 288),
 				IsAffine = false,
 			}
-			VERIFY_KEY = Known
+			TargetIndex = Count + 1
 		end
-		local ActiveKnown = Known :: VerifyKey
-		buffer.copy(ActiveKnown.PublicKey, 0, PublicKey, 0, 32)
-		buffer.copy(ActiveKnown.Point, 0, POINT_A, 0, POINT_SIZE)
-		Edwards25519.WindowedNAFTable(POINT_A, 4, ActiveKnown.Table)
-		ActiveKnown.IsAffine = false
+		buffer.copy(Slot.PublicKey, 0, PublicKey, 0, 32)
+		buffer.copy(Slot.Point, 0, POINT_A, 0, POINT_SIZE)
+		Edwards25519.WindowedNAFTable(POINT_A, 4, Slot.Table)
+		Slot.IsAffine = false
+		PromoteSlot(Cache, TargetIndex, Slot)
+		Known = Slot
 	end
 
 	if not Edwards25519.DecodeInto(Signature, POINT_A) then
@@ -292,7 +323,7 @@ local function ClearCaches(): ()
 	buffer.fill(VERIFY_R_TABLE, 0, 0)
 	buffer.fill(HASH_IN_SCRATCH, 0, 0)
 	buffer.fill(HASH_OUT_SCRATCH, 0, 0)
-	VERIFY_KEY = nil
+	table.clear(VERIFY_KEYS)
 
 	Caches.Clear("X25519")
 	Edwards25519.ClearCaches()

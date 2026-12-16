@@ -27,12 +27,21 @@ local COMP_MASK: buffer = buffer.create(17 * 4)
 buffer.writeu32(COMP_MASK, 1 * 4, 0xFFFFFFFF); buffer.writeu32(COMP_MASK, 2 * 4, 0xFFFFFFFF); buffer.writeu32(COMP_MASK, 8 * 4, 0xFFFFFFFF); buffer.writeu32(COMP_MASK, 12 * 4, 0xFFFFFFFF)
 -- stylua: ignore end
 
-local MATRIX_CACHE_RHO: buffer = buffer.create(32)
-local MATRIX_CACHE_K = 0
-local MATRIX_CACHE_VALUE: buffer? = nil
-local MATRIX_CACHE_RHO_2: buffer = buffer.create(32)
-local MATRIX_CACHE_K_2 = 0
-local MATRIX_CACHE_VALUE_2: buffer? = nil
+type CachedMatrix = {
+	Rho: buffer,
+	K: number,
+	Value: buffer,
+}
+
+local MAX_CACHED_MATRICES = 8
+local CACHED_MATRICES: { CachedMatrix } = {}
+
+local function PromoteSlot<T>(Cache: { T }, Index: number, Slot: T): ()
+	for Position = Index, 2, -1 do
+		Cache[Position] = Cache[Position - 1]
+	end
+	Cache[1] = Slot
+end
 
 -- stylua: ignore start
 @native
@@ -128,33 +137,42 @@ local function GenerateMatrixCore(K: number, Rho: buffer, RhoOffset: number, Mat
 end
 
 local function GenerateMatrix(K: number, Rho: buffer, RhoOffset: number): buffer
-	local Cached = MATRIX_CACHE_VALUE
-	if Cached and MATRIX_CACHE_K == K and SeedMatches(MATRIX_CACHE_RHO, Rho, RhoOffset) then
-		return Cached
+	local Cache = CACHED_MATRICES
+	local Count = #Cache
+	local First = Cache[1]
+	if First and First.K == K and SeedMatches(First.Rho, Rho, RhoOffset) then
+		return First.Value
 	end
-	local Cached2 = MATRIX_CACHE_VALUE_2
-	if Cached2 and MATRIX_CACHE_K_2 == K and SeedMatches(MATRIX_CACHE_RHO_2, Rho, RhoOffset) then
-		MATRIX_CACHE_RHO, MATRIX_CACHE_RHO_2 = MATRIX_CACHE_RHO_2, MATRIX_CACHE_RHO; MATRIX_CACHE_K, MATRIX_CACHE_K_2 = MATRIX_CACHE_K_2, MATRIX_CACHE_K; MATRIX_CACHE_VALUE, MATRIX_CACHE_VALUE_2 = Cached2, Cached
-		return Cached2
-	end
-	local Stride = K * K * 8; local Needed = 272 * Stride; local Matrix: buffer
-	if Cached and MATRIX_CACHE_K ~= 0 then
-		if Cached2 and buffer.len(Cached2) >= Needed then
-			Matrix = Cached2
-		else
-			Matrix = buffer.create(Needed)
+	for Index = 2, Count do
+		local Slot = Cache[Index]
+		if Slot.K == K and SeedMatches(Slot.Rho, Rho, RhoOffset) then
+			PromoteSlot(Cache, Index, Slot)
+			return Slot.Value
 		end
-	elseif Cached and buffer.len(Cached) >= Needed then
-		Matrix = Cached
+	end
+	local Stride = K * K * 8
+	local Needed = 272 * Stride
+	local Slot: CachedMatrix
+	local TargetIndex: number
+	if Count >= MAX_CACHED_MATRICES then
+		Slot = Cache[Count]
+		TargetIndex = Count
+		if buffer.len(Slot.Value) < Needed then
+			Slot.Value = buffer.create(Needed)
+		end
 	else
-		Matrix = buffer.create(Needed)
+		Slot = { Rho = buffer.create(32), K = 0, Value = buffer.create(Needed) }
+		TargetIndex = Count + 1
 	end
-	GenerateMatrixCore(K, Rho, RhoOffset, Matrix, Stride)
-	if Cached and MATRIX_CACHE_K ~= 0 then
-		MATRIX_CACHE_RHO, MATRIX_CACHE_RHO_2 = MATRIX_CACHE_RHO_2, MATRIX_CACHE_RHO; MATRIX_CACHE_K_2 = MATRIX_CACHE_K; MATRIX_CACHE_VALUE_2 = Cached
-	end
-	local CacheRho = MATRIX_CACHE_RHO; buffer.writef64(CacheRho, 0, buffer.readf64(Rho, RhoOffset)); buffer.writef64(CacheRho, 8, buffer.readf64(Rho, RhoOffset + 8)); buffer.writef64(CacheRho, 16, buffer.readf64(Rho, RhoOffset + 16)); buffer.writef64(CacheRho, 24, buffer.readf64(Rho, RhoOffset + 24)); MATRIX_CACHE_K = K; MATRIX_CACHE_VALUE = Matrix
-	return Matrix
+	GenerateMatrixCore(K, Rho, RhoOffset, Slot.Value, Stride)
+	local CacheRho = Slot.Rho
+	buffer.writef64(CacheRho, 0, buffer.readf64(Rho, RhoOffset))
+	buffer.writef64(CacheRho, 8, buffer.readf64(Rho, RhoOffset + 8))
+	buffer.writef64(CacheRho, 16, buffer.readf64(Rho, RhoOffset + 16))
+	buffer.writef64(CacheRho, 24, buffer.readf64(Rho, RhoOffset + 24))
+	Slot.K = K
+	PromoteSlot(Cache, TargetIndex, Slot)
+	return Slot.Value
 end
 
 @native
@@ -196,11 +214,10 @@ function Sampling.ClearCaches(): ()
 	buffer.fill(STATE, 0, 0)
 	buffer.fill(SEED_BUF, 0, 0)
 	buffer.fill(WORK_CHUNK, 0, 0)
-	buffer.fill(MATRIX_CACHE_RHO, 0, 0)
-	MATRIX_CACHE_K = 0
-	buffer.fill(MATRIX_CACHE_RHO_2, 0, 0)
-	MATRIX_CACHE_K_2 = 0
-	MATRIX_CACHE_VALUE_2 = nil
+	for _, Slot in CACHED_MATRICES do
+		buffer.fill(Slot.Rho, 0, 0)
+	end
+	table.clear(CACHED_MATRICES)
 end
 
 return table.freeze(Sampling)

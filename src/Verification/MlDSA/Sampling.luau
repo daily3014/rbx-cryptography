@@ -35,12 +35,21 @@ local COMP_MASK: buffer = buffer.create(17 * 4)
 buffer.writeu32(COMP_MASK, 1 * 4, 0xFFFFFFFF); buffer.writeu32(COMP_MASK, 2 * 4, 0xFFFFFFFF); buffer.writeu32(COMP_MASK, 8 * 4, 0xFFFFFFFF); buffer.writeu32(COMP_MASK, 12 * 4, 0xFFFFFFFF)
 -- stylua: ignore end
 
-local MATRIX_CACHE_RHO: buffer = buffer.create(32)
-local MATRIX_CACHE_DIMENSIONS = 0
-local MATRIX_CACHE_VALUE: buffer? = nil
-local MATRIX_CACHE_RHO_2: buffer = buffer.create(32)
-local MATRIX_CACHE_DIMENSIONS_2 = 0
-local MATRIX_CACHE_VALUE_2: buffer? = nil
+type CachedMatrix = {
+	Rho: buffer,
+	Dimensions: number,
+	Value: buffer,
+}
+
+local MAX_CACHED_MATRICES = 8
+local CACHED_MATRICES: { CachedMatrix } = {}
+
+local function PromoteSlot<T>(Cache: { T }, Index: number, Slot: T): ()
+	for Position = Index, 2, -1 do
+		Cache[Position] = Cache[Position - 1]
+	end
+	Cache[1] = Slot
+end
 
 -- stylua: ignore start
 @native
@@ -152,44 +161,44 @@ end
 
 function Sampling.ExpandA(Rho: buffer, RhoOffset: number, K: number, L: number): buffer
 	local Dimensions = K * 16 + L
-	local Cached = MATRIX_CACHE_VALUE
-	if Cached and MATRIX_CACHE_DIMENSIONS == Dimensions and SeedMatches(MATRIX_CACHE_RHO, Rho, RhoOffset) then
-		return Cached
+	local Cache = CACHED_MATRICES
+	local Count = #Cache
+	local First = Cache[1]
+	if First and First.Dimensions == Dimensions and SeedMatches(First.Rho, Rho, RhoOffset) then
+		return First.Value
 	end
-	local Cached2 = MATRIX_CACHE_VALUE_2
-	if Cached2 and MATRIX_CACHE_DIMENSIONS_2 == Dimensions and SeedMatches(MATRIX_CACHE_RHO_2, Rho, RhoOffset) then
-		MATRIX_CACHE_RHO, MATRIX_CACHE_RHO_2 = MATRIX_CACHE_RHO_2, MATRIX_CACHE_RHO
-		MATRIX_CACHE_DIMENSIONS, MATRIX_CACHE_DIMENSIONS_2 = MATRIX_CACHE_DIMENSIONS_2, MATRIX_CACHE_DIMENSIONS
-		MATRIX_CACHE_VALUE, MATRIX_CACHE_VALUE_2 = Cached2, Cached
-		return Cached2
+	for Index = 2, Count do
+		local Slot = Cache[Index]
+		if Slot.Dimensions == Dimensions and SeedMatches(Slot.Rho, Rho, RhoOffset) then
+			PromoteSlot(Cache, Index, Slot)
+			return Slot.Value
+		end
 	end
 
 	local Needed = K * L * (POLY_SIZE * 2)
-	local Mat: buffer
-	if Cached and MATRIX_CACHE_DIMENSIONS ~= 0 then
-		if Cached2 and buffer.len(Cached2) >= Needed then
-			Mat = Cached2
-		else
-			Mat = buffer.create(Needed)
+	local Slot: CachedMatrix
+	local TargetIndex: number
+	if Count >= MAX_CACHED_MATRICES then
+		Slot = Cache[Count]
+		TargetIndex = Count
+		if buffer.len(Slot.Value) < Needed then
+			Slot.Value = buffer.create(Needed)
 		end
-	elseif Cached and buffer.len(Cached) >= Needed then
-		Mat = Cached
 	else
-		Mat = buffer.create(Needed)
+		Slot = {
+			Rho = buffer.create(32),
+			Dimensions = 0,
+			Value = buffer.create(Needed),
+		}
+		TargetIndex = Count + 1
 	end
 
-	ExpandACore(Rho, RhoOffset, K, L, Mat)
+	ExpandACore(Rho, RhoOffset, K, L, Slot.Value)
+	buffer.copy(Slot.Rho, 0, Rho, RhoOffset, 32)
+	Slot.Dimensions = Dimensions
+	PromoteSlot(Cache, TargetIndex, Slot)
 
-	if Cached and MATRIX_CACHE_DIMENSIONS ~= 0 then
-		MATRIX_CACHE_RHO, MATRIX_CACHE_RHO_2 = MATRIX_CACHE_RHO_2, MATRIX_CACHE_RHO
-		MATRIX_CACHE_DIMENSIONS_2 = MATRIX_CACHE_DIMENSIONS
-		MATRIX_CACHE_VALUE_2 = Cached
-	end
-	buffer.copy(MATRIX_CACHE_RHO, 0, Rho, RhoOffset, 32)
-	MATRIX_CACHE_DIMENSIONS = Dimensions
-	MATRIX_CACHE_VALUE = Mat
-
-	return Mat
+	return Slot.Value
 end
 
 -- SampleS2FromState and SampleS4FromState write up to 15 extra u32s (60 bytes)
@@ -332,13 +341,12 @@ end
 
 function Sampling.ClearCaches(): ()
 	-- stylua: ignore start
-	buffer.fill(STATE, 0, 0); buffer.fill(SEED, 0, 0); buffer.fill(MASK_SEED, 0, 0); buffer.fill(EXPAND_A_CHUNK, 0, 0); buffer.fill(EXPAND_MASK_SQUEEZE, 0, 0); buffer.fill(SAMPLE_BALL_SQUEEZE, 0, 0); buffer.fill(MATRIX_CACHE_RHO, 0, 0)
+	buffer.fill(STATE, 0, 0); buffer.fill(SEED, 0, 0); buffer.fill(MASK_SEED, 0, 0); buffer.fill(EXPAND_A_CHUNK, 0, 0); buffer.fill(EXPAND_MASK_SQUEEZE, 0, 0); buffer.fill(SAMPLE_BALL_SQUEEZE, 0, 0)
 	-- stylua: ignore end
-	MATRIX_CACHE_DIMENSIONS = 0
-	MATRIX_CACHE_VALUE = nil
-	buffer.fill(MATRIX_CACHE_RHO_2, 0, 0)
-	MATRIX_CACHE_DIMENSIONS_2 = 0
-	MATRIX_CACHE_VALUE_2 = nil
+	for _, Slot in CACHED_MATRICES do
+		buffer.fill(Slot.Rho, 0, 0)
+	end
+	table.clear(CACHED_MATRICES)
 end
 
 return table.freeze(Sampling)

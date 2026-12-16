@@ -70,9 +70,17 @@ local RHO_PRIME: buffer = buffer.create(64)
 local MU_OUT: buffer = buffer.create(64)
 local MU_PREFIX: buffer = buffer.create(321)
 
-local SIGN_KEY: SignKey? = nil
-local VERIFY_KEY: VerifyKey? = nil
+local MAX_CACHED_KEYS = 8
+local SIGN_KEYS: { SignKey } = {}
+local VERIFY_KEYS: { VerifyKey } = {}
 local SCRATCH: Scratch? = nil
+
+local function PromoteSlot<T>(Cache: { T }, Index: number, Slot: T): ()
+	for Position = Index, 2, -1 do
+		Cache[Position] = Cache[Position - 1]
+	end
+	Cache[1] = Slot
+end
 
 local function BitWidth(Value: number): number
 	return 32 - bit32.countlz(Value)
@@ -181,9 +189,18 @@ local function HashMessageInto(Tr: buffer, TrOffset: number, Ctx: buffer, Msg: b
 end
 
 local function SignKeySetup(SecKey: buffer, K: number, L: number, D: number, Eta: number): SignKey?
-	local Cached = SIGN_KEY
-	if Cached and CtCompareMask(Cached.SecretKey, SecKey) ~= 0 then
-		return Cached
+	local Cache = SIGN_KEYS
+	local Count = #Cache
+	local First = Cache[1]
+	if First and CtCompareMask(First.SecretKey, SecKey) ~= 0 then
+		return First
+	end
+	for Index = 2, Count do
+		local Slot = Cache[Index]
+		if CtCompareMask(Slot.SecretKey, SecKey) ~= 0 then
+			PromoteSlot(Cache, Index, Slot)
+			return Slot
+		end
 	end
 
 	local EtaBw = BitWidth(2 * Eta)
@@ -200,19 +217,29 @@ local function SignKeySetup(SecKey: buffer, K: number, L: number, D: number, Eta
 	end
 
 	local Key: SignKey
-	if Cached and buffer.len(Cached.SecretKey) == SecLen then
-		Key = Cached
-	else
-		if Cached then
-			ZeroSignKey(Cached)
+	local TargetIndex: number
+	if Count >= MAX_CACHED_KEYS then
+		local Evicted = Cache[Count]
+		TargetIndex = Count
+		if buffer.len(Evicted.SecretKey) == SecLen then
+			Key = Evicted
+		else
+			ZeroSignKey(Evicted)
+			Key = {
+				SecretKey = buffer.create(SecLen),
+				S1 = buffer.create(L * POLY_F64_SIZE),
+				S2 = buffer.create(K * POLY_F64_SIZE),
+				T0 = buffer.create(K * POLY_F64_SIZE),
+			}
 		end
+	else
 		Key = {
 			SecretKey = buffer.create(SecLen),
 			S1 = buffer.create(L * POLY_F64_SIZE),
 			S2 = buffer.create(K * POLY_F64_SIZE),
 			T0 = buffer.create(K * POLY_F64_SIZE),
 		}
-		SIGN_KEY = Key
+		TargetIndex = Count + 1
 	end
 
 	BitPack.DecodeCentered(SecKey, S1Offset, L * N, Eta, EtaBw, Key.S1, 0)
@@ -222,41 +249,58 @@ local function SignKeySetup(SecKey: buffer, K: number, L: number, D: number, Eta
 	PolyVec.ForwardNTT(Key.S2, K)
 	PolyVec.ForwardNTT(Key.T0, K)
 	buffer.copy(Key.SecretKey, 0, SecKey, 0, SecLen)
+	PromoteSlot(Cache, TargetIndex, Key)
 
 	return Key
 end
 
 local function VerifyKeySetup(PubKey: buffer, K: number): (buffer, buffer)
-	local Cached = VERIFY_KEY
-	if Cached and BuffersEqual(Cached.PublicKey, PubKey) then
-		return Cached.T1, Cached.Tr
+	local Cache = VERIFY_KEYS
+	local Count = #Cache
+	local First = Cache[1]
+	if First and BuffersEqual(First.PublicKey, PubKey) then
+		return First.T1, First.Tr
+	end
+	local Tag = buffer.readu32(PubKey, 0)
+	for Index = 2, Count do
+		local Slot = Cache[Index]
+		if buffer.readu32(Slot.PublicKey, 0) == Tag and BuffersEqual(Slot.PublicKey, PubKey) then
+			PromoteSlot(Cache, Index, Slot)
+			return Slot.T1, Slot.Tr
+		end
 	end
 
 	local PubLen: number = buffer.len(PubKey)
-	local PublicKey: buffer
-	local T1: buffer
-	local Tr: buffer
-	if Cached and buffer.len(Cached.PublicKey) == PubLen then
-		PublicKey = Cached.PublicKey
-		T1 = Cached.T1
-		Tr = Cached.Tr
+	local Slot: VerifyKey
+	local TargetIndex: number
+	if Count >= MAX_CACHED_KEYS then
+		local Evicted = Cache[Count]
+		TargetIndex = Count
+		if buffer.len(Evicted.PublicKey) == PubLen then
+			Slot = Evicted
+		else
+			Slot = {
+				PublicKey = buffer.create(PubLen),
+				T1 = buffer.create(K * POLY_F64_SIZE),
+				Tr = buffer.create(64),
+			}
+		end
 	else
-		PublicKey = buffer.create(PubLen)
-		T1 = buffer.create(K * POLY_F64_SIZE)
-		Tr = buffer.create(64)
-		VERIFY_KEY = {
-			PublicKey = PublicKey,
-			T1 = T1,
-			Tr = Tr,
+		Slot = {
+			PublicKey = buffer.create(PubLen),
+			T1 = buffer.create(K * POLY_F64_SIZE),
+			Tr = buffer.create(64),
 		}
+		TargetIndex = Count + 1
 	end
 
-	BitPack.DecodeT1(PubKey, 32, K * N, T1, 0)
-	PolyVec.ForwardNTT(T1, K)
-	SHA3.SHAKE256_Into(PubKey, 0, PubLen, Tr, 0, 64)
-	buffer.copy(PublicKey, 0, PubKey, 0, PubLen)
+	BitPack.DecodeT1(PubKey, 32, K * N, Slot.T1, 0)
+	PolyVec.ForwardNTT(Slot.T1, K)
+	SHA3.SHAKE256_Into(PubKey, 0, PubLen, Slot.Tr, 0, 64)
+	buffer.copy(Slot.PublicKey, 0, PubKey, 0, PubLen)
+	PromoteSlot(Cache, TargetIndex, Slot)
 
-	return T1, Tr
+	return Slot.T1, Slot.Tr
 end
 
 -- stylua: ignore
@@ -589,13 +633,11 @@ local function MakeScheme(K: number, L: number, D: number, Eta: number, Gamma1: 
 end
 
 local function ClearCaches(): ()
-	local Cached = SIGN_KEY
-	if Cached then
+	for _, Cached in SIGN_KEYS do
 		ZeroSignKey(Cached)
-		SIGN_KEY = nil
 	end
-
-	VERIFY_KEY = nil
+	table.clear(SIGN_KEYS)
+	table.clear(VERIFY_KEYS)
 
 	buffer.fill(SEED_HASH_INPUT, 0, 0)
 	buffer.fill(SEED_HASH, 0, 0)
