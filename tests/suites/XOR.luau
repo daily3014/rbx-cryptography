@@ -176,23 +176,52 @@ Testing.Describe("XOR Encryption Algorithm Tests", function()
 			for KeyIndex = 0, KeyLen - 1 do
 				buffer.writeu8(Key, KeyIndex, (KeyIndex * 37 + 11) % 256)
 			end
-			for _, DataLen in { 0, 1, 3, 31, 32, 33, 63, 64, 65, 137 } do
+			for _, DataLen in { 0, 1, 3, 31, 32, 33, 63, 64, 65, 137, 255, 256, 257, 287, 288, 289, 513, 1024 } do
 				local Data = buffer.create(DataLen)
+				local Reference = buffer.create(DataLen)
 				for DataIndex = 0, DataLen - 1 do
-					buffer.writeu8(Data, DataIndex, (DataIndex * 19 + 7) % 256)
+					local DataByte = (DataIndex * 19 + 7) % 256
+					buffer.writeu8(Data, DataIndex, DataByte)
+					buffer.writeu8(Reference, DataIndex, bit32.bxor(DataByte, buffer.readu8(Key, DataIndex % KeyLen)))
 				end
+				local ReferenceString = buffer.tostring(Reference)
 				local Expected = XOR(Data, Key)
+				Testing.Expect(buffer.tostring(Expected)).ToBe(ReferenceString)
+
 				local Out = buffer.create(DataLen)
 				local Returned = XOR(Data, Key, Out)
 				Testing.Expect(Returned == Out).ToBe(true)
-				Testing.Expect(buffer.tostring(Out)).ToBe(buffer.tostring(Expected))
+				Testing.Expect(buffer.tostring(Out)).ToBe(ReferenceString)
 
 				local InPlace = buffer.create(DataLen)
 				buffer.copy(InPlace, 0, Data, 0, DataLen)
 				local ReturnedInPlace = XOR(InPlace, Key, InPlace)
 				Testing.Expect(ReturnedInPlace == InPlace).ToBe(true)
-				Testing.Expect(buffer.tostring(InPlace)).ToBe(buffer.tostring(Expected))
+				Testing.Expect(buffer.tostring(InPlace)).ToBe(ReferenceString)
 			end
+		end
+	end)
+
+	Testing.Test("Aliased Output == Key does not corrupt key reads", function()
+		for _, KeyLen in { 1, 2, 4, 8, 16, 32, 40 } do
+			local Key = buffer.create(KeyLen)
+			local Data = buffer.create(KeyLen)
+			local Reference = buffer.create(KeyLen)
+			for Index = 0, KeyLen - 1 do
+				local KeyByte = (Index * 41 + 3) % 256
+				local DataByte = (Index * 23 + 17) % 256
+				buffer.writeu8(Key, Index, KeyByte)
+				buffer.writeu8(Data, Index, DataByte)
+				buffer.writeu8(Reference, Index, bit32.bxor(DataByte, KeyByte))
+			end
+
+			local Returned = XOR(Data, Key, Key)
+			Testing.Expect(Returned == Key).ToBe(true)
+			Testing.Expect(buffer.tostring(Key)).ToBe(buffer.tostring(Reference))
+
+			local SelfXor = XOR(Key, Key, Key)
+			Testing.Expect(SelfXor == Key).ToBe(true)
+			Testing.Expect(buffer.tostring(Key)).ToBe(string.rep("\0", KeyLen))
 		end
 	end)
 

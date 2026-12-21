@@ -60,6 +60,28 @@ Testing.Describe("Base64 Algorithm Tests", function()
 			Testing.Expect(Result).ToBe(Info.Expected)
 		end)
 	end
+
+	Testing.Test("Round-trip across short and large block boundaries", function()
+		for _, Length in { 0, 1, 2, 3, 4, 15, 16, 48, 95, 96, 97, 127, 128, 129, 256, 1024 } do
+			local Data = buffer.create(Length)
+			for Index = 0, Length - 1 do
+				buffer.writeu8(Data, Index, (Index * 53 + 17) % 256)
+			end
+			local Encoded = Algorithm.Encode(Data)
+			local Decoded = Algorithm.Decode(Encoded)
+			assert(Decoded, `Base64.Decode gave nil at length {Length}`)
+			Testing.Expect(buffer.tostring(Decoded)).ToBe(buffer.tostring(Data))
+		end
+	end)
+
+	Testing.Test("Rejects high-bit and invalid bytes on both short and large decode paths", function()
+		for _, PrefixLen in { 8, 136 } do
+			for _, BadQuad in { "\xff\x7fAA", "\x7f\xffAA", "AA\xff\x7f", "AA\x7f\xff", "A\x80AA", "AA!A" } do
+				local Payload = string.rep("AAAA", PrefixLen // 4) .. BadQuad .. "AAAA"
+				Testing.Expect(Algorithm.Decode(buffer.fromstring(Payload))).ToBeNil()
+			end
+		end
+	end)
 end)
 
 return 0

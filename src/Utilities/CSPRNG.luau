@@ -52,7 +52,6 @@ local KEY_SIZE = 32
 local MAX_UINT32 = 0xFFFFFFFF
 local TWO_POW_32 = 4294967296.0
 local INV_2_32 = 2 ^ -32
-local INV_2_53 = 2 ^ -53
 local MAX_SAFE_INTEGER = 2 ^ 53
 local LEMIRE_MAX_RANGE = 2097152
 local DEFAULT_BATCH4 = 87 ^ 4
@@ -61,7 +60,9 @@ local DEFAULT_BATCH4_THRESHOLD = TWO_POW_32 % DEFAULT_BATCH4
 local POOL_BLOCKS = 64
 local POOL_SIZE = POOL_BLOCKS * 64
 local POS_OFFSET = POOL_SIZE
-local REKEY_BLOCKS = 1024
+local FLOAT_POOL_BLOCKS = 256
+local FLOAT_POOL_COUNT = FLOAT_POOL_BLOCKS * 8
+local REKEY_BLOCKS = 1024 * POOL_BLOCKS
 local GUID_COUNT = 3
 local JITTER_SAMPLES = 512
 local SOURCE_LIMIT = 1024
@@ -69,11 +70,14 @@ local SOURCE_LIMIT = 1024
 local CSPRNG = {} :: CSPRNGModule
 
 local KeystreamInto = Blake3Core.KeystreamInto
+local KeystreamFloatsInto = Blake3Core.KeystreamFloatsInto
 
 local STREAM: buffer = buffer.create(POOL_SIZE + 4)
+local FLOAT_POOL: { number } = table.create(FLOAT_POOL_COUNT, 0)
+local FloatIndex = 0
 local Key: buffer = buffer.create(KEY_SIZE)
 local HasKey = false
-local Counter = 0
+local BlocksGenerated = 0
 
 local function GatherEntropy(UserEntropy: buffer?): ()
 	local Sources = buffer.create(SOURCE_LIMIT)
@@ -158,17 +162,27 @@ local function GatherEntropy(UserEntropy: buffer?): ()
 	buffer.fill(Material, 0, 0)
 	buffer.fill(Sources, 0, 0)
 
-	Counter = 0
+	BlocksGenerated = 0
 end
 
 local function GenerateBlock(): ()
-	if Counter >= REKEY_BLOCKS then
+	if BlocksGenerated >= REKEY_BLOCKS then
 		GatherEntropy()
 	end
 
 	KeystreamInto(Key, STREAM, POOL_BLOCKS)
 	buffer.writeu32(STREAM, POS_OFFSET, 0)
-	Counter += 1
+	BlocksGenerated += POOL_BLOCKS
+end
+
+local function RefillFloats(): number
+	if BlocksGenerated >= REKEY_BLOCKS then
+		GatherEntropy()
+	end
+
+	KeystreamFloatsInto(Key, FLOAT_POOL, FLOAT_POOL_BLOCKS)
+	BlocksGenerated += FLOAT_POOL_BLOCKS
+	return FLOAT_POOL_COUNT
 end
 
 local function ArgumentError(Name: string, Value: any, Integer: boolean, Optional: boolean): string?
@@ -315,17 +329,12 @@ end
 
 @native
 local function GetFloat(): number
-	local Pos = buffer.readu32(STREAM, POS_OFFSET)
-	if Pos > POOL_SIZE - 8 then
-		GenerateBlock()
-		Pos = 0
+	local Index = FloatIndex
+	if Index == 0 then
+		Index = RefillFloats()
 	end
-
-	local Value1 = buffer.readu32(STREAM, Pos)
-	local Value2 = buffer.readu32(STREAM, Pos + 4)
-	buffer.writeu32(STREAM, POS_OFFSET, Pos + 8)
-
-	return Value1 * INV_2_32 + bit32.rshift(Value2, 11) * INV_2_53
+	FloatIndex = Index - 1
+	return FLOAT_POOL[Index]
 end
 
 @native
@@ -595,17 +604,7 @@ function CSPRNG.RandomNumber(Min: number, Max: number?): number
 		ActualMax = Min
 	end
 
-	local Pos = buffer.readu32(STREAM, POS_OFFSET)
-	if Pos > POOL_SIZE - 8 then
-		GenerateBlock()
-		Pos = 0
-	end
-
-	local Value1 = buffer.readu32(STREAM, Pos)
-	local Value2 = buffer.readu32(STREAM, Pos + 4)
-	buffer.writeu32(STREAM, POS_OFFSET, Pos + 8)
-
-	local Float = Value1 * INV_2_32 + bit32.rshift(Value2, 11) * INV_2_53
+	local Float = GetFloat()
 	local Range = ActualMax - ActualMin
 	if Range < math.huge then
 		local Value = ActualMin + Float * Range
@@ -678,14 +677,19 @@ function CSPRNG.AddEntropy(Entropy: buffer?): ()
 
 	GatherEntropy(Entropy)
 	GenerateBlock()
+	FloatIndex = 0
 end
 
 local function ClearCaches(): ()
 	buffer.fill(Key, 0, 0)
 	buffer.fill(STREAM, 0, 0)
 	buffer.writeu32(STREAM, POS_OFFSET, POOL_SIZE)
+	for Index = 1, FLOAT_POOL_COUNT do
+		FLOAT_POOL[Index] = 0
+	end
+	FloatIndex = 0
 	HasKey = false
-	Counter = REKEY_BLOCKS
+	BlocksGenerated = REKEY_BLOCKS
 end
 
 GatherEntropy()
