@@ -81,7 +81,7 @@ When using this library, follow these recommendations:
 ### Random Number Generation
 - Always use the CSPRNG util for key gen etc
 - Never use `math.random()` for anything key releated
-- Consider using true randomness [example](https://github.com/daily3014/rbx-cryptography/blob/main/examples/TrueRandom.luau)
+- Consider using true randomness [example](https://xoifaii.github.io/rbx-crypto-docs/docs/examples/true-random)
 
 ### Nonce and IV Handling
 - Never reuse nonces with the same key
