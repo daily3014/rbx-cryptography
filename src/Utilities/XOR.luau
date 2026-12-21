@@ -8,10 +8,11 @@
 	Return type: buffer 
 	Example Usage:
 		local Message = buffer.fromstring("Hello World")
-		local Key = CSPRNG.RandomBytes(16) -- Fastest when its a multiple of 4 or is longer than the message
+		local Key = CSPRNG.RandomBytes(16) -- Fastest when its length divides 32 or is longer than the message
 		
 		local Encrypted = XOR(Message, Key)
-		local Decrypted = XOR(Encrypted, Key) 
+		local Decrypted = XOR(Encrypted, Key)
+		XOR(Message, Key, Message) -- Optional Output buffer (supports in-place)
 --]=]
 
 --!strict
@@ -20,6 +21,42 @@
 local Caches = require("../Caches")
 
 local KEY_SCRATCH = buffer.create(4096)
+
+-- stylua: ignore start
+@native
+local function XorReg32(Data: buffer, Out: buffer, DataLength: number, K0: number, K1: number, K2: number, K3: number, K4: number, K5: number, K6: number, K7: number): ()
+	local End64 = DataLength - 64
+	local Off = 0
+	while Off <= End64 do
+		buffer.writeu32(Out, Off, bit32.bxor(buffer.readu32(Data, Off), K0)); buffer.writeu32(Out, Off + 4, bit32.bxor(buffer.readu32(Data, Off + 4), K1)); buffer.writeu32(Out, Off + 8, bit32.bxor(buffer.readu32(Data, Off + 8), K2)); buffer.writeu32(Out, Off + 12, bit32.bxor(buffer.readu32(Data, Off + 12), K3))
+		buffer.writeu32(Out, Off + 16, bit32.bxor(buffer.readu32(Data, Off + 16), K4)); buffer.writeu32(Out, Off + 20, bit32.bxor(buffer.readu32(Data, Off + 20), K5)); buffer.writeu32(Out, Off + 24, bit32.bxor(buffer.readu32(Data, Off + 24), K6)); buffer.writeu32(Out, Off + 28, bit32.bxor(buffer.readu32(Data, Off + 28), K7))
+		buffer.writeu32(Out, Off + 32, bit32.bxor(buffer.readu32(Data, Off + 32), K0)); buffer.writeu32(Out, Off + 36, bit32.bxor(buffer.readu32(Data, Off + 36), K1)); buffer.writeu32(Out, Off + 40, bit32.bxor(buffer.readu32(Data, Off + 40), K2)); buffer.writeu32(Out, Off + 44, bit32.bxor(buffer.readu32(Data, Off + 44), K3))
+		buffer.writeu32(Out, Off + 48, bit32.bxor(buffer.readu32(Data, Off + 48), K4)); buffer.writeu32(Out, Off + 52, bit32.bxor(buffer.readu32(Data, Off + 52), K5)); buffer.writeu32(Out, Off + 56, bit32.bxor(buffer.readu32(Data, Off + 56), K6)); buffer.writeu32(Out, Off + 60, bit32.bxor(buffer.readu32(Data, Off + 60), K7))
+		Off += 64
+	end
+	if Off + 32 <= DataLength then
+		buffer.writeu32(Out, Off, bit32.bxor(buffer.readu32(Data, Off), K0)); buffer.writeu32(Out, Off + 4, bit32.bxor(buffer.readu32(Data, Off + 4), K1)); buffer.writeu32(Out, Off + 8, bit32.bxor(buffer.readu32(Data, Off + 8), K2)); buffer.writeu32(Out, Off + 12, bit32.bxor(buffer.readu32(Data, Off + 12), K3))
+		buffer.writeu32(Out, Off + 16, bit32.bxor(buffer.readu32(Data, Off + 16), K4)); buffer.writeu32(Out, Off + 20, bit32.bxor(buffer.readu32(Data, Off + 20), K5)); buffer.writeu32(Out, Off + 24, bit32.bxor(buffer.readu32(Data, Off + 24), K6)); buffer.writeu32(Out, Off + 28, bit32.bxor(buffer.readu32(Data, Off + 28), K7))
+		Off += 32
+	end
+	if Off < DataLength then
+		local Scratch: buffer = KEY_SCRATCH
+		buffer.writeu32(Scratch, 0, K0); buffer.writeu32(Scratch, 4, K1); buffer.writeu32(Scratch, 8, K2); buffer.writeu32(Scratch, 12, K3)
+		buffer.writeu32(Scratch, 16, K4); buffer.writeu32(Scratch, 20, K5); buffer.writeu32(Scratch, 24, K6); buffer.writeu32(Scratch, 28, K7)
+		local KeyOffset = 0
+		while Off + 4 <= DataLength do
+			buffer.writeu32(Out, Off, bit32.bxor(buffer.readu32(Data, Off), buffer.readu32(Scratch, KeyOffset)))
+			Off += 4
+			KeyOffset += 4
+		end
+		while Off < DataLength do
+			buffer.writeu8(Out, Off, bit32.bxor(buffer.readu8(Data, Off), buffer.readu8(Scratch, KeyOffset)))
+			Off += 1
+			KeyOffset += 1
+		end
+	end
+end
+-- stylua: ignore end
 
 @native
 local function XorBlocks(StringBuffer: buffer, Key: buffer, OutputBuffer: buffer, StringLength: number, Period: number)
@@ -51,7 +88,7 @@ local function XorBlocks(StringBuffer: buffer, Key: buffer, OutputBuffer: buffer
 end
 
 @native
-local function XOR(Data: buffer, Key: buffer): buffer
+local function XOR(Data: buffer, Key: buffer, Output: buffer?): buffer
 	if typeof(Data) ~= "buffer" then
 		error(`Data must be a buffer, got {typeof(Data)}`, 2)
 	end
@@ -66,7 +103,57 @@ local function XOR(Data: buffer, Key: buffer): buffer
 		error("Key cannot be empty", 2)
 	end
 
-	local OutputBuffer = buffer.create(DataLength)
+	local OutputBuffer: buffer
+	if Output ~= nil then
+		if typeof(Output) ~= "buffer" then
+			error(`Output must be a buffer, got {typeof(Output)}`, 2)
+		end
+		if buffer.len(Output) < DataLength then
+			error(`Output buffer must be at least {DataLength} bytes long, got {buffer.len(Output)}`, 2)
+		end
+		OutputBuffer = Output
+	else
+		OutputBuffer = buffer.create(DataLength)
+	end
+
+	if KeyLength == 32 then
+		XorReg32(
+			Data,
+			OutputBuffer,
+			DataLength,
+			buffer.readu32(Key, 0),
+			buffer.readu32(Key, 4),
+			buffer.readu32(Key, 8),
+			buffer.readu32(Key, 12),
+			buffer.readu32(Key, 16),
+			buffer.readu32(Key, 20),
+			buffer.readu32(Key, 24),
+			buffer.readu32(Key, 28)
+		)
+		return OutputBuffer
+	elseif KeyLength == 16 then
+		local K0, K1, K2, K3 =
+			buffer.readu32(Key, 0), buffer.readu32(Key, 4), buffer.readu32(Key, 8), buffer.readu32(Key, 12)
+		XorReg32(Data, OutputBuffer, DataLength, K0, K1, K2, K3, K0, K1, K2, K3)
+		return OutputBuffer
+	elseif KeyLength == 8 then
+		local K0, K1 = buffer.readu32(Key, 0), buffer.readu32(Key, 4)
+		XorReg32(Data, OutputBuffer, DataLength, K0, K1, K0, K1, K0, K1, K0, K1)
+		return OutputBuffer
+	elseif KeyLength == 4 then
+		local K0 = buffer.readu32(Key, 0)
+		XorReg32(Data, OutputBuffer, DataLength, K0, K0, K0, K0, K0, K0, K0, K0)
+		return OutputBuffer
+	elseif KeyLength == 2 then
+		local Pair = buffer.readu16(Key, 0)
+		local K0 = bit32.bor(Pair, bit32.lshift(Pair, 16))
+		XorReg32(Data, OutputBuffer, DataLength, K0, K0, K0, K0, K0, K0, K0, K0)
+		return OutputBuffer
+	elseif KeyLength == 1 then
+		local K0 = buffer.readu8(Key, 0) * 0x01010101
+		XorReg32(Data, OutputBuffer, DataLength, K0, K0, K0, K0, K0, K0, K0, K0)
+		return OutputBuffer
+	end
 
 	local RepeatedKey: buffer = Key
 	local Period = KeyLength

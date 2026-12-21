@@ -197,7 +197,7 @@ local function AeadHash(Key: buffer, AdditionalData: buffer?, Ciphertext: buffer
 
 	-- stylua: ignore start
 	local T0 = H0 + H1 * 2 ^ 22; local C0 = math.floor(T0 * 2 ^ -32); local T1 = C0 + H2 * 2 ^ 12; local C1 = math.floor(T1 * 2 ^ -32); local T2 = C1 + H3 * 4 + H4 * 2 ^ 24; local C2 = math.floor(T2 * 2 ^ -32); local T3 = C2 + H5 * 2 ^ 14; local Top = math.floor(T3 * 2 ^ -32)
-	local F0 = (T0 - C0 * 2 ^ 32) + math.floor(Top * 0.25) * 5 + buffer.readu32(Key, 16); local W0 = bit32.bor(F0, 0); local F1 = (T1 - C1 * 2 ^ 32) + buffer.readu32(Key, 20) + math.floor(F0 * 2 ^ -32); local W1 = bit32.bor(F1, 0); local F2 = (T2 - C2 * 2 ^ 32) + buffer.readu32(Key, 24) + math.floor(F1 * 2 ^ -32); local W2 = bit32.bor(F2, 0); local W3 = bit32.bor((T3 - Top * 2 ^ 32) + buffer.readu32(Key, 28) + math.floor(F2 * 2 ^ -32), 0)
+	local F0 = (T0 - C0 * 2 ^ 32) + math.floor(Top * 0.25) * 5 + buffer.readu32(Key, 16); local W0 = bit32.bor(F0); local F1 = (T1 - C1 * 2 ^ 32) + buffer.readu32(Key, 20) + math.floor(F0 * 2 ^ -32); local W1 = bit32.bor(F1); local F2 = (T2 - C2 * 2 ^ 32) + buffer.readu32(Key, 24) + math.floor(F1 * 2 ^ -32); local W2 = bit32.bor(F2); local W3 = bit32.bor((T3 - Top * 2 ^ 32) + buffer.readu32(Key, 28) + math.floor(F2 * 2 ^ -32))
 	-- stylua: ignore end
 	return W0, W1, W2, W3
 end
@@ -243,7 +243,7 @@ function Poly1305.Tag(Message: buffer, Key: buffer): buffer
 
 	-- stylua: ignore start
 	local T0 = H0 + H1 * 2 ^ 22; local C0 = math.floor(T0 * 2 ^ -32); local T1 = C0 + H2 * 2 ^ 12; local C1 = math.floor(T1 * 2 ^ -32); local T2 = C1 + H3 * 4 + H4 * 2 ^ 24; local C2 = math.floor(T2 * 2 ^ -32); local T3 = C2 + H5 * 2 ^ 14; local Top = math.floor(T3 * 2 ^ -32)
-	local F0 = (T0 - C0 * 2 ^ 32) + math.floor(Top * 0.25) * 5 + buffer.readu32(Key, 16); local W0 = bit32.bor(F0, 0); local F1 = (T1 - C1 * 2 ^ 32) + buffer.readu32(Key, 20) + math.floor(F0 * 2 ^ -32); local W1 = bit32.bor(F1, 0); local F2 = (T2 - C2 * 2 ^ 32) + buffer.readu32(Key, 24) + math.floor(F1 * 2 ^ -32); local W2 = bit32.bor(F2, 0); local W3 = bit32.bor((T3 - Top * 2 ^ 32) + buffer.readu32(Key, 28) + math.floor(F2 * 2 ^ -32), 0)
+	local F0 = (T0 - C0 * 2 ^ 32) + math.floor(Top * 0.25) * 5 + buffer.readu32(Key, 16); local W0 = bit32.bor(F0); local F1 = (T1 - C1 * 2 ^ 32) + buffer.readu32(Key, 20) + math.floor(F0 * 2 ^ -32); local W1 = bit32.bor(F1); local F2 = (T2 - C2 * 2 ^ 32) + buffer.readu32(Key, 24) + math.floor(F1 * 2 ^ -32); local W2 = bit32.bor(F2); local W3 = bit32.bor((T3 - Top * 2 ^ 32) + buffer.readu32(Key, 28) + math.floor(F2 * 2 ^ -32))
 	-- stylua: ignore end
 	local Output = buffer.create(TAG_SIZE)
 	buffer.writeu32(Output, 0, W0)

@@ -2,12 +2,12 @@
 	Cryptography library: Edwards25519
 
 	Extended twisted Edwards curve operations with split-carry 12-limb
-	field arithmetic, lazy basepoint table construction, and joint
+	field arithmetic, lazy 8-comb basepoint table, compact 36 KB 6x4
+	signed combs for cached verification and X25519 peers, and joint
 	windowed NAF scalar multiplication.
 
 	Example usage:
-		Edwards25519.MulGBytes(Scalar32, OutPoint, false)
-		Edwards25519.EncodeInto(OutPoint, Encoded32)
+		Edwards25519.MulGBytesEncodeInto(Scalar32, Encoded32)
 --]=]
 
 --!strict
@@ -19,6 +19,8 @@ local COORD_SIZE = 96
 local POINT_SIZE = 384
 local AFFINE_NIELS_SIZE = 288
 local COMB_TABLE_SIZE = 128
+local COMB6X4_HALF_ENTRIES = 32
+local COMB6X4_TOTAL_ENTRIES = 128
 local TWO_POW_32 = 4294967296
 local INV_2_32 = 2 ^ -32
 local C19 = 19 / 2 ^ 255
@@ -60,6 +62,7 @@ local JOINT_DIGITS_Q: buffer = buffer.create(136)
 local JOINT_DIGITS_B0: buffer = buffer.create(136)
 local JOINT_DIGITS_B1: buffer = buffer.create(136)
 local DECODE_WORK: buffer = buffer.create(32)
+local COMB_M: buffer = buffer.create(36)
 
 local AFFINE_BASEPOINT_TABLE: buffer? = nil
 local VERIFY_BASE_TABLE: buffer? = nil
@@ -186,6 +189,36 @@ local function AddAcc(Table: buffer, PlusOff: number, MinusOff: number, TOff: nu
 end
 
 @native
+local function AddAccAffine(Table: buffer, PlusOff: number, MinusOff: number, TOff: number, Sign: number, WithT: boolean): ()
+	local X, Y, Z, T = ACC_X, ACC_Y, ACC_Z, ACC_T; local A, B, C = TMP_A, TMP_B, TMP_C; local E, F, G, H = TMP_E, TMP_F, TMP_G, TMP_H
+	do local Xv = buffer.readf64(X, 0); local Yv = buffer.readf64(Y, 0); buffer.writef64(A, 0, Yv - Xv); buffer.writef64(B, 0, Yv + Xv) end; do local Xv = buffer.readf64(X, 8); local Yv = buffer.readf64(Y, 8); buffer.writef64(A, 8, Yv - Xv); buffer.writef64(B, 8, Yv + Xv) end; do local Xv = buffer.readf64(X, 16); local Yv = buffer.readf64(Y, 16); buffer.writef64(A, 16, Yv - Xv); buffer.writef64(B, 16, Yv + Xv) end; do local Xv = buffer.readf64(X, 24); local Yv = buffer.readf64(Y, 24); buffer.writef64(A, 24, Yv - Xv); buffer.writef64(B, 24, Yv + Xv) end
+	do local Xv = buffer.readf64(X, 32); local Yv = buffer.readf64(Y, 32); buffer.writef64(A, 32, Yv - Xv); buffer.writef64(B, 32, Yv + Xv) end; do local Xv = buffer.readf64(X, 40); local Yv = buffer.readf64(Y, 40); buffer.writef64(A, 40, Yv - Xv); buffer.writef64(B, 40, Yv + Xv) end; do local Xv = buffer.readf64(X, 48); local Yv = buffer.readf64(Y, 48); buffer.writef64(A, 48, Yv - Xv); buffer.writef64(B, 48, Yv + Xv) end; do local Xv = buffer.readf64(X, 56); local Yv = buffer.readf64(Y, 56); buffer.writef64(A, 56, Yv - Xv); buffer.writef64(B, 56, Yv + Xv) end
+	do local Xv = buffer.readf64(X, 64); local Yv = buffer.readf64(Y, 64); buffer.writef64(A, 64, Yv - Xv); buffer.writef64(B, 64, Yv + Xv) end; do local Xv = buffer.readf64(X, 72); local Yv = buffer.readf64(Y, 72); buffer.writef64(A, 72, Yv - Xv); buffer.writef64(B, 72, Yv + Xv) end; do local Xv = buffer.readf64(X, 80); local Yv = buffer.readf64(Y, 80); buffer.writef64(A, 80, Yv - Xv); buffer.writef64(B, 80, Yv + Xv) end; do local Xv = buffer.readf64(X, 88); local Yv = buffer.readf64(Y, 88); buffer.writef64(A, 88, Yv - Xv); buffer.writef64(B, 88, Yv + Xv) end
+	FieldMulAt(A, Table, MinusOff, A); FieldMulAt(B, Table, PlusOff, B); FieldMulAt(T, Table, TOff, C)
+	do local Av = buffer.readf64(A, 0); local Bv = buffer.readf64(B, 0); local Cv = buffer.readf64(C, 0) * Sign; local Dv = buffer.readf64(Z, 0); buffer.writef64(E, 0, Bv - Av); buffer.writef64(H, 0, Bv + Av); buffer.writef64(F, 0, Dv - Cv); buffer.writef64(G, 0, Dv + Cv) end; do local Av = buffer.readf64(A, 8); local Bv = buffer.readf64(B, 8); local Cv = buffer.readf64(C, 8) * Sign; local Dv = buffer.readf64(Z, 8); buffer.writef64(E, 8, Bv - Av); buffer.writef64(H, 8, Bv + Av); buffer.writef64(F, 8, Dv - Cv); buffer.writef64(G, 8, Dv + Cv) end; do local Av = buffer.readf64(A, 16); local Bv = buffer.readf64(B, 16); local Cv = buffer.readf64(C, 16) * Sign; local Dv = buffer.readf64(Z, 16); buffer.writef64(E, 16, Bv - Av); buffer.writef64(H, 16, Bv + Av); buffer.writef64(F, 16, Dv - Cv); buffer.writef64(G, 16, Dv + Cv) end; do local Av = buffer.readf64(A, 24); local Bv = buffer.readf64(B, 24); local Cv = buffer.readf64(C, 24) * Sign; local Dv = buffer.readf64(Z, 24); buffer.writef64(E, 24, Bv - Av); buffer.writef64(H, 24, Bv + Av); buffer.writef64(F, 24, Dv - Cv); buffer.writef64(G, 24, Dv + Cv) end
+	do local Av = buffer.readf64(A, 32); local Bv = buffer.readf64(B, 32); local Cv = buffer.readf64(C, 32) * Sign; local Dv = buffer.readf64(Z, 32); buffer.writef64(E, 32, Bv - Av); buffer.writef64(H, 32, Bv + Av); buffer.writef64(F, 32, Dv - Cv); buffer.writef64(G, 32, Dv + Cv) end; do local Av = buffer.readf64(A, 40); local Bv = buffer.readf64(B, 40); local Cv = buffer.readf64(C, 40) * Sign; local Dv = buffer.readf64(Z, 40); buffer.writef64(E, 40, Bv - Av); buffer.writef64(H, 40, Bv + Av); buffer.writef64(F, 40, Dv - Cv); buffer.writef64(G, 40, Dv + Cv) end; do local Av = buffer.readf64(A, 48); local Bv = buffer.readf64(B, 48); local Cv = buffer.readf64(C, 48) * Sign; local Dv = buffer.readf64(Z, 48); buffer.writef64(E, 48, Bv - Av); buffer.writef64(H, 48, Bv + Av); buffer.writef64(F, 48, Dv - Cv); buffer.writef64(G, 48, Dv + Cv) end; do local Av = buffer.readf64(A, 56); local Bv = buffer.readf64(B, 56); local Cv = buffer.readf64(C, 56) * Sign; local Dv = buffer.readf64(Z, 56); buffer.writef64(E, 56, Bv - Av); buffer.writef64(H, 56, Bv + Av); buffer.writef64(F, 56, Dv - Cv); buffer.writef64(G, 56, Dv + Cv) end
+	do local Av = buffer.readf64(A, 64); local Bv = buffer.readf64(B, 64); local Cv = buffer.readf64(C, 64) * Sign; local Dv = buffer.readf64(Z, 64); buffer.writef64(E, 64, Bv - Av); buffer.writef64(H, 64, Bv + Av); buffer.writef64(F, 64, Dv - Cv); buffer.writef64(G, 64, Dv + Cv) end; do local Av = buffer.readf64(A, 72); local Bv = buffer.readf64(B, 72); local Cv = buffer.readf64(C, 72) * Sign; local Dv = buffer.readf64(Z, 72); buffer.writef64(E, 72, Bv - Av); buffer.writef64(H, 72, Bv + Av); buffer.writef64(F, 72, Dv - Cv); buffer.writef64(G, 72, Dv + Cv) end; do local Av = buffer.readf64(A, 80); local Bv = buffer.readf64(B, 80); local Cv = buffer.readf64(C, 80) * Sign; local Dv = buffer.readf64(Z, 80); buffer.writef64(E, 80, Bv - Av); buffer.writef64(H, 80, Bv + Av); buffer.writef64(F, 80, Dv - Cv); buffer.writef64(G, 80, Dv + Cv) end; do local Av = buffer.readf64(A, 88); local Bv = buffer.readf64(B, 88); local Cv = buffer.readf64(C, 88) * Sign; local Dv = buffer.readf64(Z, 88); buffer.writef64(E, 88, Bv - Av); buffer.writef64(H, 88, Bv + Av); buffer.writef64(F, 88, Dv - Cv); buffer.writef64(G, 88, Dv + Cv) end
+	FieldMul(E, F, X); FieldMul(G, H, Y); FieldMul(F, G, Z)
+	if WithT then
+		FieldMul(E, H, T)
+	end
+end
+
+@native
+local function LoadAccFromAffineNiels(Table: buffer, PlusOff: number, MinusOff: number): ()
+	local X, Y, Z, T = ACC_X, ACC_Y, ACC_Z, ACC_T
+	for Off = 0, 88, 8 do
+		local Pv = buffer.readf64(Table, PlusOff + Off)
+		local Mv = buffer.readf64(Table, MinusOff + Off)
+		buffer.writef64(X, Off, Pv - Mv)
+		buffer.writef64(Y, Off, Pv + Mv)
+		buffer.writef64(Z, Off, 0)
+	end
+	buffer.writef64(Z, 0, 1)
+	FieldMul(X, Y, T)
+end
+
+@native
 local function NielsFromAcc(Out: buffer, OutOffset: number): ()
 	local X, Y, Z, T, S = ACC_X, ACC_Y, ACC_Z, ACC_T, TMP_E; FieldMul(T, CURVE_K, S)
 	for Off = 0, 88, 8 do
@@ -227,7 +260,7 @@ function Edwards25519.DecodeInto(EncodedBuffer: buffer, OutPoint: buffer): boole
 	end
 
 	FieldPrime.Canonicalize(A, C)
-	local XSignBit = bit32.band(bit32.bor(buffer.readf64(C, 0), 0), 1)
+	local XSignBit = bit32.band(bit32.bor(buffer.readf64(C, 0)), 1)
 	if XSignBit ~= SignBit then
 		local Sum = 0
 		for Off = 0, 88, 8 do
@@ -405,14 +438,20 @@ local function MulGAccCore(Scalar32: buffer, CombTable: buffer): ()
 	local K = (1 - bit32.band(W0, 1)) * (1 - 2 * bit32.rshift(W7, 31)); local S = W0 + K * 0x5CF5D3ED; local Cry = math.floor(S * INV_2_32); W0 = S - Cry * TWO_POW_32; S = W1 + K * 0x5812631A + Cry; Cry = math.floor(S * INV_2_32); W1 = S - Cry * TWO_POW_32; S = W2 + K * 0xA2F79CD6 + Cry; Cry = math.floor(S * INV_2_32); W2 = S - Cry * TWO_POW_32; S = W3 + K * 0x14DEF9DE + Cry; Cry = math.floor(S * INV_2_32); W3 = S - Cry * TWO_POW_32; S = W4 + Cry; Cry = math.floor(S * INV_2_32); W4 = S - Cry * TWO_POW_32; S = W5 + Cry; Cry = math.floor(S * INV_2_32); W5 = S - Cry * TWO_POW_32
 	S = W6 + Cry; Cry = math.floor(S * INV_2_32); W6 = S - Cry * TWO_POW_32; W7 = W7 + K * 0x10000000 + Cry
 	local M0 = bit32.bor(bit32.rshift(W0, 1), bit32.lshift(W1, 31)); local M1 = bit32.bor(bit32.rshift(W1, 1), bit32.lshift(W2, 31)); local M2 = bit32.bor(bit32.rshift(W2, 1), bit32.lshift(W3, 31)); local M3 = bit32.bor(bit32.rshift(W3, 1), bit32.lshift(W4, 31)); local M4 = bit32.bor(bit32.rshift(W4, 1), bit32.lshift(W5, 31)); local M5 = bit32.bor(bit32.rshift(W5, 1), bit32.lshift(W6, 31)); local M6 = bit32.bor(bit32.rshift(W6, 1), bit32.lshift(W7, 31)); local M7 = bit32.bor(bit32.rshift(W7, 1), 0x80000000)
-	SetAccIdentity()
+	local First = true
 	for Round = 3, 0, -1 do
 		if Round < 3 then
 			DoubleAcc(true)
 		end
 		for Comb = 0, 7 do
 			local Pos = Round + Comb * 4; local SignBit = bit32.band(bit32.rshift(M7, Pos), 1); local Lo = bit32.bor(bit32.band(bit32.rshift(M0, Pos), 1), bit32.lshift(bit32.band(bit32.rshift(M1, Pos), 1), 1), bit32.lshift(bit32.band(bit32.rshift(M2, Pos), 1), 2), bit32.lshift(bit32.band(bit32.rshift(M3, Pos), 1), 3)); local Hi = bit32.bor(bit32.lshift(bit32.band(bit32.rshift(M4, Pos), 1), 4), bit32.lshift(bit32.band(bit32.rshift(M5, Pos), 1), 5), bit32.lshift(bit32.band(bit32.rshift(M6, Pos), 1), 6)); local Idx = bit32.bxor(bit32.bor(Lo, Hi), (1 - SignBit) * 127); local Off = (Comb * COMB_TABLE_SIZE + Idx) * AFFINE_NIELS_SIZE
-			local Swap = (1 - SignBit) * 96; local NeedT = Round > 0 or Comb < 7; AddAcc(CombTable, Off + Swap, Off + 96 - Swap, Off + 192, -1, 2 * SignBit - 1, NeedT)
+			local Swap = (1 - SignBit) * 96
+			if First then
+				LoadAccFromAffineNiels(CombTable, Off + Swap, Off + 96 - Swap)
+				First = false
+			else
+				AddAccAffine(CombTable, Off + Swap, Off + 96 - Swap, Off + 192, 2 * SignBit - 1, Round > 0 or Comb < 7)
+			end
 		end
 	end
 end
@@ -427,7 +466,7 @@ local function MulGBytesEncodeCore(Scalar32: buffer, CombTable: buffer, Out32: b
 	FieldMul(ACC_Y, C, B)
 	FieldPrime.EncodeInto(B, Out32)
 	FieldPrime.Canonicalize(A, A)
-	local XSignBit = bit32.band(bit32.bor(buffer.readf64(A, 0), 0), 1)
+	local XSignBit = bit32.band(bit32.bor(buffer.readf64(A, 0)), 1)
 	buffer.writeu8(Out32, 31, bit32.bor(buffer.readu8(Out32, 31), bit32.lshift(XSignBit, 7)))
 end
 
@@ -474,27 +513,6 @@ function Edwards25519.WindowedNAFTable(BasePoint: buffer, WindowWidth: number, S
 	return TableData
 end
 
-function Edwards25519.WindowedNAFAffineTable(BasePoint: buffer, WindowWidth: number, Storage: buffer?): buffer
-	local OddCount = bit32.lshift(1, WindowWidth - 2)
-	local Points = buffer.create(OddCount * POINT_SIZE)
-	local Step = NAF_STEP
-
-	LoadAcc(BasePoint, 0)
-	DoubleAcc(true)
-	NielsFromAcc(Step, 0)
-
-	LoadAcc(BasePoint, 0)
-	StoreAcc(Points, 0, true)
-	for Slot = 1, OddCount - 1 do
-		AddAcc(Step, 0, 96, 288, 192, 1, true)
-		StoreAcc(Points, Slot * POINT_SIZE, true)
-	end
-
-	local TableData = Storage or buffer.create(OddCount * AFFINE_NIELS_SIZE)
-	BatchAffineNiels(Points, OddCount, TableData)
-	return TableData
-end
-
 @native
 local function PackedNaf(Packed: buffer, Base: number, WindowWidth: number, BitCount: number, Digits: buffer): number
 	for Off = 0, 128, 8 do
@@ -529,7 +547,7 @@ end
 
 -- stylua: ignore
 @native
-local function MulVerifyCore(TableR: buffer, WidthR: number, BaseR: number, TableA: buffer, WidthA: number, BaseA: number, AffineA: boolean, PackedRA: buffer, NegateA: boolean, PackedB: buffer, BaseTable: buffer): ()
+local function MulVerifyCore(TableR: buffer, WidthR: number, BaseR: number, TableA: buffer, WidthA: number, BaseA: number, PackedRA: buffer, NegateA: boolean, PackedB: buffer, BaseTable: buffer): ()
 	local DigitsR = JOINT_DIGITS_P
 	local DigitsA = JOINT_DIGITS_Q
 	local DigitsB0 = JOINT_DIGITS_B0
@@ -537,8 +555,6 @@ local function MulVerifyCore(TableR: buffer, WidthR: number, BaseR: number, Tabl
 	-- stylua: ignore
 	local Top = math.max(PackedNaf(PackedRA, BaseR, WidthR, 128, DigitsR), PackedNaf(PackedRA, BaseA, WidthA, 128, DigitsA), PackedNaf(PackedB, 0, 8, 128, DigitsB0), PackedNaf(PackedB, 20, 8, 128, DigitsB1))
 	local SignA = if NegateA then -1 else 1
-	local StrideA = if AffineA then AFFINE_NIELS_SIZE else POINT_SIZE
-	local TOffA = if AffineA then 192 else 288
 
 	SetAccIdentity()
 
@@ -575,15 +591,15 @@ local function MulVerifyCore(TableR: buffer, WidthR: number, BaseR: number, Tabl
 			local Swap: number
 			local Sgn: number
 			if DigitA > 0 then
-				Off = bit32.rshift(DigitA, 1) * StrideA
+				Off = bit32.rshift(DigitA, 1) * POINT_SIZE
 				Swap = 0
 				Sgn = 1
 			else
-				Off = bit32.rshift(-DigitA, 1) * StrideA
+				Off = bit32.rshift(-DigitA, 1) * POINT_SIZE
 				Swap = 96
 				Sgn = -1
 			end
-			AddAcc(TableA, Off + Swap, Off + 96 - Swap, Off + TOffA, if AffineA then -1 else Off + 192, Sgn, NeedT)
+			AddAcc(TableA, Off + Swap, Off + 96 - Swap, Off + 288, Off + 192, Sgn, NeedT)
 		end
 
 		if DigitB0 ~= 0 then
@@ -600,7 +616,7 @@ local function MulVerifyCore(TableR: buffer, WidthR: number, BaseR: number, Tabl
 				Swap = 0
 				Sgn = 1
 			end
-			AddAcc(BaseTable, Off + Swap, Off + 96 - Swap, Off + 192, -1, Sgn, NeedT)
+			AddAccAffine(BaseTable, Off + Swap, Off + 96 - Swap, Off + 192, Sgn, NeedT)
 		end
 
 		if DigitB1 ~= 0 then
@@ -616,7 +632,7 @@ local function MulVerifyCore(TableR: buffer, WidthR: number, BaseR: number, Tabl
 				Swap = 0
 				Sgn = 1
 			end
-			AddAcc(BaseTable, Off + Swap, Off + 96 - Swap, Off + 192, -1, Sgn, false)
+			AddAccAffine(BaseTable, Off + Swap, Off + 96 - Swap, Off + 192, Sgn, false)
 		end
 	end
 
@@ -626,15 +642,213 @@ local function MulVerifyCore(TableR: buffer, WidthR: number, BaseR: number, Tabl
 end
 
 -- stylua: ignore
-function Edwards25519.VerifyCheckWithTables(TableR: buffer, WidthR: number, BaseR: number, TableA: buffer, WidthA: number, BaseA: number, AffineA: boolean, PackedRA: buffer, NegateA: boolean, PackedB: buffer): boolean
+function Edwards25519.VerifyCheckWithTables(TableR: buffer, WidthR: number, BaseR: number, TableA: buffer, WidthA: number, BaseA: number, PackedRA: buffer, NegateA: boolean, PackedB: buffer): boolean
 	-- stylua: ignore
-	MulVerifyCore(TableR, WidthR, BaseR, TableA, WidthA, BaseA, AffineA, PackedRA, NegateA, PackedB, GetVerifyBaseTable())
+	MulVerifyCore(TableR, WidthR, BaseR, TableA, WidthA, BaseA, PackedRA, NegateA, PackedB, GetVerifyBaseTable())
 	return FieldPrime.Eqz(ACC_X)
+end
+
+@native
+function Edwards25519.Comb6x4Table(BasePoint: buffer, Storage: buffer?): buffer
+	local Points = buffer.create(COMB6X4_TOTAL_ENTRIES * POINT_SIZE)
+	local Teeth = buffer.create(6 * POINT_SIZE)
+	local Step = NAF_STEP
+
+	LoadAcc(BasePoint, 0)
+	StoreAcc(Teeth, 0, true)
+	for Tooth = 1, 5 do
+		for _ = 1, 43 do
+			DoubleAcc(false)
+		end
+		DoubleAcc(true)
+		StoreAcc(Teeth, Tooth * POINT_SIZE, true)
+	end
+
+	for Comb = 0, 3 do
+		local BaseSlot = Comb * COMB6X4_HALF_ENTRIES
+		LoadAcc(Teeth, 5 * POINT_SIZE)
+		for Tooth = 0, 4 do
+			NielsFromPoint(Teeth, Tooth * POINT_SIZE, Step, 0)
+			AddAcc(Step, 96, 0, 288, 192, -1, true)
+		end
+		StoreAcc(Points, BaseSlot * POINT_SIZE, true)
+
+		for Tooth = 0, 4 do
+			local Span = bit32.lshift(1, Tooth)
+			local NeedT = Tooth < 4
+			LoadAcc(Teeth, Tooth * POINT_SIZE)
+			DoubleAcc(true)
+			NielsFromAcc(Step, 0)
+			for U = 0, Span - 1 do
+				LoadAcc(Points, (BaseSlot + U) * POINT_SIZE)
+				AddAcc(Step, 0, 96, 288, 192, 1, NeedT)
+				StoreAcc(Points, (BaseSlot + U + Span) * POINT_SIZE, NeedT)
+			end
+		end
+
+		if Comb < 3 then
+			for Tooth = 0, 5 do
+				LoadAcc(Teeth, Tooth * POINT_SIZE)
+				for _ = 1, 10 do
+					DoubleAcc(false)
+				end
+				DoubleAcc(true)
+				StoreAcc(Teeth, Tooth * POINT_SIZE, true)
+			end
+		end
+	end
+
+	local TableData = Storage or buffer.create(COMB6X4_TOTAL_ENTRIES * AFFINE_NIELS_SIZE)
+	BatchAffineNiels(Points, COMB6X4_TOTAL_ENTRIES, TableData)
+	return TableData
+end
+
+-- stylua: ignore start
+@native
+local function FillOddCombBits264(Scalar32: buffer, OutM: buffer): ()
+	local W0 = buffer.readu32(Scalar32, 0); local W1 = buffer.readu32(Scalar32, 4); local W2 = buffer.readu32(Scalar32, 8); local W3 = buffer.readu32(Scalar32, 12); local W4 = buffer.readu32(Scalar32, 16); local W5 = buffer.readu32(Scalar32, 20); local W6 = buffer.readu32(Scalar32, 24); local W7 = buffer.readu32(Scalar32, 28)
+	local K = (1 - bit32.band(W0, 1)) * (1 - 2 * bit32.rshift(W7, 31)); local S = W0 + K * 0x5CF5D3ED; local Cry = math.floor(S * INV_2_32); W0 = S - Cry * TWO_POW_32; S = W1 + K * 0x5812631A + Cry; Cry = math.floor(S * INV_2_32); W1 = S - Cry * TWO_POW_32; S = W2 + K * 0xA2F79CD6 + Cry; Cry = math.floor(S * INV_2_32); W2 = S - Cry * TWO_POW_32; S = W3 + K * 0x14DEF9DE + Cry; Cry = math.floor(S * INV_2_32); W3 = S - Cry * TWO_POW_32; S = W4 + Cry; Cry = math.floor(S * INV_2_32); W4 = S - Cry * TWO_POW_32; S = W5 + Cry; Cry = math.floor(S * INV_2_32); W5 = S - Cry * TWO_POW_32
+	S = W6 + Cry; Cry = math.floor(S * INV_2_32); W6 = S - Cry * TWO_POW_32; W7 = W7 + K * 0x10000000 + Cry
+	buffer.writeu32(OutM, 0, bit32.bor(bit32.rshift(W0, 1), bit32.lshift(W1, 31))); buffer.writeu32(OutM, 4, bit32.bor(bit32.rshift(W1, 1), bit32.lshift(W2, 31))); buffer.writeu32(OutM, 8, bit32.bor(bit32.rshift(W2, 1), bit32.lshift(W3, 31))); buffer.writeu32(OutM, 12, bit32.bor(bit32.rshift(W3, 1), bit32.lshift(W4, 31))); buffer.writeu32(OutM, 16, bit32.bor(bit32.rshift(W4, 1), bit32.lshift(W5, 31))); buffer.writeu32(OutM, 20, bit32.bor(bit32.rshift(W5, 1), bit32.lshift(W6, 31))); buffer.writeu32(OutM, 24, bit32.bor(bit32.rshift(W6, 1), bit32.lshift(W7, 31))); buffer.writeu32(OutM, 28, bit32.rshift(W7, 1)); buffer.writeu32(OutM, 32, 0x00000080)
+end
+
+@native
+local function VerifyCheckWithCombCore(S32: buffer, K32: buffer, CombG: buffer, CombA: buffer, PointR: buffer): ()
+	local W0 = buffer.readu32(S32, 0); local W1 = buffer.readu32(S32, 4); local W2 = buffer.readu32(S32, 8); local W3 = buffer.readu32(S32, 12); local W4 = buffer.readu32(S32, 16); local W5 = buffer.readu32(S32, 20); local W6 = buffer.readu32(S32, 24); local W7 = buffer.readu32(S32, 28)
+	local K = (1 - bit32.band(W0, 1)) * (1 - 2 * bit32.rshift(W7, 31)); local S = W0 + K * 0x5CF5D3ED; local Cry = math.floor(S * INV_2_32); W0 = S - Cry * TWO_POW_32; S = W1 + K * 0x5812631A + Cry; Cry = math.floor(S * INV_2_32); W1 = S - Cry * TWO_POW_32; S = W2 + K * 0xA2F79CD6 + Cry; Cry = math.floor(S * INV_2_32); W2 = S - Cry * TWO_POW_32; S = W3 + K * 0x14DEF9DE + Cry; Cry = math.floor(S * INV_2_32); W3 = S - Cry * TWO_POW_32; S = W4 + Cry; Cry = math.floor(S * INV_2_32); W4 = S - Cry * TWO_POW_32; S = W5 + Cry; Cry = math.floor(S * INV_2_32); W5 = S - Cry * TWO_POW_32
+	S = W6 + Cry; Cry = math.floor(S * INV_2_32); W6 = S - Cry * TWO_POW_32; W7 = W7 + K * 0x10000000 + Cry
+	local G0 = bit32.bor(bit32.rshift(W0, 1), bit32.lshift(W1, 31)); local G1 = bit32.bor(bit32.rshift(W1, 1), bit32.lshift(W2, 31)); local G2 = bit32.bor(bit32.rshift(W2, 1), bit32.lshift(W3, 31)); local G3 = bit32.bor(bit32.rshift(W3, 1), bit32.lshift(W4, 31)); local G4 = bit32.bor(bit32.rshift(W4, 1), bit32.lshift(W5, 31)); local G5 = bit32.bor(bit32.rshift(W5, 1), bit32.lshift(W6, 31)); local G6 = bit32.bor(bit32.rshift(W6, 1), bit32.lshift(W7, 31)); local G7 = bit32.bor(bit32.rshift(W7, 1), 0x80000000)
+
+	local MA = COMB_M
+	FillOddCombBits264(K32, MA)
+	local StepR = NAF_STEP
+	NielsFromPoint(PointR, 0, StepR, 0)
+
+	local First = true
+	for Round = 10, 0, -1 do
+		if not First then
+			DoubleAcc(true)
+		end
+		for Comb = 0, 3 do
+			local P0 = Round + Comb * 11
+			local B0 = bit32.band(bit32.rshift(buffer.readu8(MA, bit32.rshift(P0, 3)), bit32.band(P0, 7)), 1)
+			local P1 = P0 + 44; local B1 = bit32.band(bit32.rshift(buffer.readu8(MA, bit32.rshift(P1, 3)), bit32.band(P1, 7)), 1)
+			local P2 = P0 + 88; local B2 = bit32.band(bit32.rshift(buffer.readu8(MA, bit32.rshift(P2, 3)), bit32.band(P2, 7)), 1)
+			local P3 = P0 + 132; local B3 = bit32.band(bit32.rshift(buffer.readu8(MA, bit32.rshift(P3, 3)), bit32.band(P3, 7)), 1)
+			local P4 = P0 + 176; local B4 = bit32.band(bit32.rshift(buffer.readu8(MA, bit32.rshift(P4, 3)), bit32.band(P4, 7)), 1)
+			local P5 = P0 + 220; local RawSign = bit32.band(bit32.rshift(buffer.readu8(MA, bit32.rshift(P5, 3)), bit32.band(P5, 7)), 1)
+			local RawIdx = bit32.bor(B0, bit32.lshift(B1, 1), bit32.lshift(B2, 2), bit32.lshift(B3, 3), bit32.lshift(B4, 4))
+			local Idx = bit32.bxor(RawIdx, (1 - RawSign) * 31)
+			local SignBit = 1 - RawSign
+			local Off = (Comb * COMB6X4_HALF_ENTRIES + Idx) * AFFINE_NIELS_SIZE
+			local Swap = (1 - SignBit) * 96
+			if First then
+				LoadAccFromAffineNiels(CombA, Off + Swap, Off + 96 - Swap)
+				First = false
+			else
+				AddAccAffine(CombA, Off + Swap, Off + 96 - Swap, Off + 192, 2 * SignBit - 1, true)
+			end
+		end
+		if Round < 4 then
+			for Comb = 0, 7 do
+				local Pos = Round + Comb * 4; local SignBit = bit32.band(bit32.rshift(G7, Pos), 1); local Lo = bit32.bor(bit32.band(bit32.rshift(G0, Pos), 1), bit32.lshift(bit32.band(bit32.rshift(G1, Pos), 1), 1), bit32.lshift(bit32.band(bit32.rshift(G2, Pos), 1), 2), bit32.lshift(bit32.band(bit32.rshift(G3, Pos), 1), 3)); local Hi = bit32.bor(bit32.lshift(bit32.band(bit32.rshift(G4, Pos), 1), 4), bit32.lshift(bit32.band(bit32.rshift(G5, Pos), 1), 5), bit32.lshift(bit32.band(bit32.rshift(G6, Pos), 1), 6)); local Idx = bit32.bxor(bit32.bor(Lo, Hi), (1 - SignBit) * 127); local Off = (Comb * COMB_TABLE_SIZE + Idx) * AFFINE_NIELS_SIZE
+				local Swap = (1 - SignBit) * 96; AddAccAffine(CombG, Off + Swap, Off + 96 - Swap, Off + 192, 2 * SignBit - 1, true)
+			end
+		end
+	end
+	AddAcc(StepR, 96, 0, 288, 192, -1, false)
+	DoubleAcc(false); DoubleAcc(false); DoubleAcc(false)
+end
+
+@native
+local function MulComb6x4MontgomeryCore(ScalarDiv8: buffer, CombTable: buffer, Out32: buffer): ()
+	local M = COMB_M
+	FillOddCombBits264(ScalarDiv8, M)
+	local First = true
+	for Round = 10, 0, -1 do
+		if not First then
+			DoubleAcc(true)
+		end
+		for Comb = 0, 3 do
+			local P0 = Round + Comb * 11
+			local B0 = bit32.band(bit32.rshift(buffer.readu8(M, bit32.rshift(P0, 3)), bit32.band(P0, 7)), 1)
+			local P1 = P0 + 44; local B1 = bit32.band(bit32.rshift(buffer.readu8(M, bit32.rshift(P1, 3)), bit32.band(P1, 7)), 1)
+			local P2 = P0 + 88; local B2 = bit32.band(bit32.rshift(buffer.readu8(M, bit32.rshift(P2, 3)), bit32.band(P2, 7)), 1)
+			local P3 = P0 + 132; local B3 = bit32.band(bit32.rshift(buffer.readu8(M, bit32.rshift(P3, 3)), bit32.band(P3, 7)), 1)
+			local P4 = P0 + 176; local B4 = bit32.band(bit32.rshift(buffer.readu8(M, bit32.rshift(P4, 3)), bit32.band(P4, 7)), 1)
+			local P5 = P0 + 220; local SignBit = bit32.band(bit32.rshift(buffer.readu8(M, bit32.rshift(P5, 3)), bit32.band(P5, 7)), 1)
+			local RawIdx = bit32.bor(B0, bit32.lshift(B1, 1), bit32.lshift(B2, 2), bit32.lshift(B3, 3), bit32.lshift(B4, 4))
+			local Idx = bit32.bxor(RawIdx, (1 - SignBit) * 31)
+			local Off = (Comb * COMB6X4_HALF_ENTRIES + Idx) * AFFINE_NIELS_SIZE
+			local Swap = (1 - SignBit) * 96
+			if First then
+				LoadAccFromAffineNiels(CombTable, Off + Swap, Off + 96 - Swap)
+				First = false
+			else
+				AddAccAffine(CombTable, Off + Swap, Off + 96 - Swap, Off + 192, 2 * SignBit - 1, Round > 0 or Comb < 3)
+			end
+		end
+	end
+	local Y, Z, Num, Den = ACC_Y, ACC_Z, TMP_A, TMP_B
+	for Off = 0, 88, 8 do
+		local Yv = buffer.readf64(Y, Off); local Zv = buffer.readf64(Z, Off); buffer.writef64(Num, Off, Zv + Yv); buffer.writef64(Den, Off, Zv - Yv)
+	end
+	FieldPrime.Invert(Den, Den); FieldMul(Num, Den, Num); FieldPrime.EncodeInto(Num, Out32)
+end
+-- stylua: ignore end
+
+function Edwards25519.VerifyCheckWithComb(S32: buffer, K32: buffer, CombA: buffer, PointR: buffer): boolean
+	VerifyCheckWithCombCore(S32, K32, GetBaseTable(), CombA, PointR)
+	return FieldPrime.Eqz(ACC_X)
+end
+
+@native
+function Edwards25519.MontgomeryToSubgroupPoint(MontgomeryU: buffer, OutPoint: buffer): boolean
+	local Num, Den, Y, Y2, NumX, DenX, X = TMP_A, TMP_B, TMP_C, TMP_D, TMP_E, TMP_F, TMP_G
+	for Off = 0, 88, 8 do
+		local Uv = buffer.readf64(MontgomeryU, Off)
+		buffer.writef64(Num, Off, Uv)
+		buffer.writef64(Den, Off, Uv)
+	end
+	buffer.writef64(Num, 0, buffer.readf64(Num, 0) - 1)
+	buffer.writef64(Den, 0, buffer.readf64(Den, 0) + 1)
+	if FieldPrime.Eqz(Den) then
+		return false
+	end
+
+	FieldPrime.Invert(Den, Den)
+	FieldMul(Num, Den, Y)
+	FieldSquare(Y, Y2)
+	buffer.copy(NumX, 0, Y2, 0, COORD_SIZE)
+	buffer.writef64(NumX, 0, buffer.readf64(NumX, 0) - 1)
+	FieldMul(Y2, CURVE_D, DenX)
+	buffer.writef64(DenX, 0, buffer.readf64(DenX, 0) + 1)
+	if not FieldPrime.SqrtDiv(NumX, DenX, X) then
+		return false
+	end
+
+	buffer.copy(ACC_X, 0, X, 0, COORD_SIZE)
+	buffer.copy(ACC_Y, 0, Y, 0, COORD_SIZE)
+	buffer.copy(ACC_Z, 0, ONE, 0, COORD_SIZE)
+	FieldMul(X, Y, ACC_T)
+	DoubleAcc(false)
+	DoubleAcc(false)
+	DoubleAcc(true)
+	if FieldPrime.Eqz(ACC_X) then
+		return false
+	end
+
+	StoreAcc(OutPoint, 0, true)
+	return true
+end
+
+function Edwards25519.MulComb6x4MontgomeryInto(ScalarDiv8: buffer, CombTable: buffer, Out32: buffer): ()
+	MulComb6x4MontgomeryCore(ScalarDiv8, CombTable, Out32)
 end
 
 -- stylua: ignore start
 function Edwards25519.ClearCaches(): ()
-	buffer.fill(ACC_X, 0, 0); buffer.fill(ACC_Y, 0, 0); buffer.fill(ACC_Z, 0, 0); buffer.fill(ACC_T, 0, 0); buffer.fill(TMP_A, 0, 0); buffer.fill(TMP_B, 0, 0); buffer.fill(TMP_C, 0, 0); buffer.fill(TMP_D, 0, 0); buffer.fill(TMP_E, 0, 0); buffer.fill(TMP_F, 0, 0); buffer.fill(TMP_G, 0, 0); buffer.fill(TMP_H, 0, 0); buffer.fill(NAF_STEP, 0, 0); buffer.fill(JOINT_DIGITS_P, 0, 0); buffer.fill(JOINT_DIGITS_Q, 0, 0); buffer.fill(JOINT_DIGITS_B0, 0, 0); buffer.fill(JOINT_DIGITS_B1, 0, 0); buffer.fill(DECODE_WORK, 0, 0); FieldPrime.ClearCaches()
+	buffer.fill(ACC_X, 0, 0); buffer.fill(ACC_Y, 0, 0); buffer.fill(ACC_Z, 0, 0); buffer.fill(ACC_T, 0, 0); buffer.fill(TMP_A, 0, 0); buffer.fill(TMP_B, 0, 0); buffer.fill(TMP_C, 0, 0); buffer.fill(TMP_D, 0, 0); buffer.fill(TMP_E, 0, 0); buffer.fill(TMP_F, 0, 0); buffer.fill(TMP_G, 0, 0); buffer.fill(TMP_H, 0, 0); buffer.fill(NAF_STEP, 0, 0); buffer.fill(JOINT_DIGITS_P, 0, 0); buffer.fill(JOINT_DIGITS_Q, 0, 0); buffer.fill(JOINT_DIGITS_B0, 0, 0); buffer.fill(JOINT_DIGITS_B1, 0, 0); buffer.fill(DECODE_WORK, 0, 0); buffer.fill(COMB_M, 0, 0); FieldPrime.ClearCaches()
 end
 -- stylua: ignore end
 

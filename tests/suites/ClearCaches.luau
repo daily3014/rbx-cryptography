@@ -67,8 +67,8 @@ local CASES: { { Name: string, Run: () -> string } } = {
 	{ Name = "SHA-2 and SHA-3", Run = function()
 		return Joined(Hashing.SHA2.SHA512.Digest(Long), Hashing.SHA3.SHA3_256.Digest(Long), Hashing.SHA3.SHAKE256.Digest(Short, 200))
 	end },
-	{ Name = "BLAKE2b and Blake3", Run = function()
-		return Joined(Hashing.Blake2b.Digest(Long, 64, Key32), Hashing.Blake3.Digest(Long, 100), Hashing.Blake3.DigestKeyed(Short, Key32))
+	{ Name = "Blake3", Run = function()
+		return Joined(Hashing.Blake3.Digest(Long, 100), Hashing.Blake3.DigestKeyed(Short, Key32))
 	end },
 	{ Name = "XOR and hex", Run = function()
 		local Hex = Utilities.Conversions.ToHex(Short)

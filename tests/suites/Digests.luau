@@ -6,7 +6,6 @@ local Testing = require("../")
 
 local SHA2 = require("../../src/Hashing/SHA2")
 local SHA3 = require("../../src/Hashing/SHA3")
-local Blake2b = require("../../src/Hashing/Blake2b")
 local Blake3 = require("../../src/Hashing/Blake3")
 local MD5 = require("../../src/Hashing/MD5")
 local SHA1 = require("../../src/Hashing/SHA1")
@@ -114,14 +113,6 @@ local Digesters: { { Name: string, Vectors: any, Size: number, Call: Digester } 
 		Size = 0,
 		Call = function(Message, OutputBytes, AsHex)
 			return SHA3.SHAKE256.Digest(Message, OutputBytes, AsHex)
-		end,
-	},
-	{
-		Name = "Blake2b",
-		Vectors = require("../tadashi/blake2b_test"),
-		Size = 0,
-		Call = function(Message, OutputBytes, AsHex)
-			return Blake2b.Digest(Message, OutputBytes, nil, AsHex)
 		end,
 	},
 	{

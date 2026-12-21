@@ -36,8 +36,7 @@ type VerifyKey = {
 	PublicKey: buffer,
 	Point: buffer,
 	Table: buffer,
-	AffineTable: buffer,
-	IsAffine: boolean,
+	CombTable: buffer?,
 }
 
 local MAX_VERIFY_KEYS = 8
@@ -52,6 +51,7 @@ end
 
 local SPLIT_HALVES: buffer = buffer.create(144)
 local SCALAR_BYTES: buffer = buffer.create(32)
+local CHALLENGE_BYTES: buffer = buffer.create(32)
 local SCALAR_A: buffer = buffer.create(96)
 local SCALAR_B: buffer = buffer.create(96)
 local POINT_A: buffer = buffer.create(POINT_SIZE)
@@ -250,10 +250,20 @@ local function Verify(Message: buffer, PublicKey: buffer, Signature: buffer): bo
 	end
 
 	if Known then
-		if not Known.IsAffine then
-			Edwards25519.WindowedNAFAffineTable(Known.Point, 6, Known.AffineTable)
-			Known.IsAffine = true
+		local CombTable = Known.CombTable
+		if not CombTable then
+			CombTable = Edwards25519.Comb6x4Table(Known.Point)
+			Known.CombTable = CombTable
 		end
+
+		if not Edwards25519.DecodeInto(Signature, POINT_A) then
+			return false
+		end
+
+		local ChallengeHash = Hash3(Signature, 0, PublicKey, Message, buffer.len(Message))
+		FieldQuadratic.DecodeWide(ChallengeHash, SCALAR_A)
+		FieldQuadratic.EncodeInto(SCALAR_A, CHALLENGE_BYTES)
+		return Edwards25519.VerifyCheckWithComb(SCALAR_BYTES, CHALLENGE_BYTES, CombTable :: buffer, POINT_A)
 	else
 		if IsSmallOrder(PublicKey) then
 			return false
@@ -268,21 +278,20 @@ local function Verify(Message: buffer, PublicKey: buffer, Signature: buffer): bo
 		local TargetIndex: number
 		if Count >= MAX_VERIFY_KEYS then
 			Slot = Cache[Count]
+			Slot.CombTable = nil
 			TargetIndex = Count
 		else
 			Slot = {
 				PublicKey = buffer.create(32),
 				Point = buffer.create(POINT_SIZE),
 				Table = buffer.create(4 * POINT_SIZE),
-				AffineTable = buffer.create(16 * 288),
-				IsAffine = false,
+				CombTable = nil :: buffer?,
 			}
 			TargetIndex = Count + 1
 		end
 		buffer.copy(Slot.PublicKey, 0, PublicKey, 0, 32)
 		buffer.copy(Slot.Point, 0, POINT_A, 0, POINT_SIZE)
 		Edwards25519.WindowedNAFTable(POINT_A, 4, Slot.Table)
-		Slot.IsAffine = false
 		PromoteSlot(Cache, TargetIndex, Slot)
 		Known = Slot
 	end
@@ -303,11 +312,9 @@ local function Verify(Message: buffer, PublicKey: buffer, Signature: buffer): bo
 	buffer.copy(VERIFY_B_SCALARS, 20, SCALAR_BYTES, 16, 16)
 
 	local ActiveKnown = Known :: VerifyKey
-	local ActiveTable = if ActiveKnown.IsAffine then ActiveKnown.AffineTable else ActiveKnown.Table
-	local ActiveWidth = if ActiveKnown.IsAffine then 6 else 4
 	Edwards25519.WindowedNAFTable(POINT_A, 4, VERIFY_R_TABLE)
 	-- stylua: ignore
-	return Edwards25519.VerifyCheckWithTables(VERIFY_R_TABLE, 4, 120, ActiveTable, ActiveWidth, 96, ActiveKnown.IsAffine, Halves, Negative, VERIFY_B_SCALARS)
+	return Edwards25519.VerifyCheckWithTables(VERIFY_R_TABLE, 4, 120, ActiveKnown.Table, 4, 96, Halves, Negative, VERIFY_B_SCALARS)
 end
 
 local function ClearCaches(): ()
@@ -316,6 +323,7 @@ local function ClearCaches(): ()
 	buffer.fill(SIGN_PREFIX, 0, 0)
 	buffer.fill(SPLIT_HALVES, 0, 0)
 	buffer.fill(SCALAR_BYTES, 0, 0)
+	buffer.fill(CHALLENGE_BYTES, 0, 0)
 	buffer.fill(SCALAR_A, 0, 0)
 	buffer.fill(SCALAR_B, 0, 0)
 	buffer.fill(POINT_A, 0, 0)
@@ -323,6 +331,11 @@ local function ClearCaches(): ()
 	buffer.fill(VERIFY_R_TABLE, 0, 0)
 	buffer.fill(HASH_IN_SCRATCH, 0, 0)
 	buffer.fill(HASH_OUT_SCRATCH, 0, 0)
+	for _, Slot in VERIFY_KEYS do
+		if Slot.CombTable then
+			buffer.fill(Slot.CombTable, 0, 0)
+		end
+	end
 	table.clear(VERIFY_KEYS)
 
 	Caches.Clear("X25519")

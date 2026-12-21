@@ -73,6 +73,25 @@ Testing.Describe("Ed25519 Tadashi Tests", function()
 			end
 		end)
 	end
+
+	Testing.Test("Cached PK 6x4 comb promotion verifies valid and rejects tampered signatures", function()
+		local Sk = FromHex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
+		local Pk = EDDSA.PublicKey(Sk)
+		local Msg1 = buffer.fromstring("first message")
+		local Msg2 = buffer.fromstring("second message after comb promotion")
+		local Sig1 = EDDSA.Sign(Msg1, Sk, Pk)
+		local Sig2 = EDDSA.Sign(Msg2, Sk, Pk)
+
+		Testing.Expect(EDDSA.Verify(Msg1, Pk, Sig1)).ToBe(true)
+		Testing.Expect(EDDSA.Verify(Msg2, Pk, Sig2)).ToBe(true)
+		Testing.Expect(EDDSA.Verify(Msg1, Pk, Sig1)).ToBe(true)
+		Testing.Expect(EDDSA.Verify(Msg1, Pk, Sig2)).ToBe(false)
+
+		local Tampered = buffer.create(64)
+		buffer.copy(Tampered, 0, Sig2, 0, 64)
+		buffer.writeu8(Tampered, 40, bit32.bxor(buffer.readu8(Tampered, 40), 1))
+		Testing.Expect(EDDSA.Verify(Msg2, Pk, Tampered)).ToBe(false)
+	end)
 end)
 
 return 0

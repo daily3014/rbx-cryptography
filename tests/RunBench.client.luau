@@ -68,7 +68,6 @@ local Gamer = Load({ "Gamer" })
 local Service = {
 	Sha2 = Load({ "CryptographyService", "Util", "Sha2" }),
 	Sha3 = Load({ "CryptographyService", "Util", "Sha3" }),
-	Blake2 = Load({ "CryptographyService", "Util", "Blake2" }),
 	Hmac = Load({ "CryptographyService", "Util", "Hmac" }),
 	ChaCha20 = Load({ "CryptographyService", "Util", "ChaCha20" }),
 	Poly1305 = Load({ "CryptographyService", "Util", "Poly1305" }),
@@ -80,7 +79,6 @@ local Orbit = {
 local Dekkonot = {
 	SHA256 = Load({ "Dekkonot", "SHA256" }),
 	SHA512 = Load({ "Dekkonot", "SHA512" }),
-	Blake2b = Load({ "Dekkonot", "Blake2b" }),
 }
 local MrRoblick = Load({ "MrRoblick" })
 local EncryptedNet = Load({ "EncryptedNet", "chacha20" })
@@ -122,11 +120,6 @@ Run("SHA-512 50 KB", "Dekkonot", function() Dekkonot.SHA512(DataString) end)
 Run("SHA3-512 50 KB", "rbx-cryptography", function() Hashing.SHA3.SHA3_512.Digest(Data) end)
 Run("SHA3-512 50 KB", "HashLib", function() HashLib.sha3x512(DataString) end)
 Run("SHA3-512 50 KB", "CryptographyService", function() Service.Sha3.SHA3_512.Hash(Data) end)
-
-Run("BLAKE2b 50 KB", "rbx-cryptography", function() Hashing.Blake2b.Digest(Data, 32) end)
-Run("BLAKE2b 50 KB", "rbx-cryptography Luau", function() Hashing.Blake2b.Digest(Data, 64) end)
-Run("BLAKE2b 50 KB", "CryptographyService", function() Service.Blake2.Blake2bSpec().Hash(Data) end)
-Run("BLAKE2b 50 KB", "Dekkonot", function() Dekkonot.Blake2b(DataString, 64) end)
 
 Run("BLAKE3 50 KB", "rbx-cryptography", function() Hashing.Blake3.Digest(Data) end)
 Run("BLAKE3 50 KB", "rbx-cryptography Luau", function() Hashing.Blake3.Digest(Data, 64) end)

@@ -75,6 +75,30 @@ Testing.Describe("X25519 Tadashi Tests", function()
 			end
 		end)
 	end
+
+	Testing.Test("Cached peer 6x4 comb matches ladder on repeated keys, twist points, and small-order points", function()
+		local Sk1 = FromHex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a")
+		local Sk2 = FromHex("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb")
+		local Peer = X25519.PublicKey(Sk2)
+
+		local First = X25519.Exchange(Sk1, Peer)
+		local Second = X25519.Exchange(Sk1, Peer)
+		local Third = X25519.Exchange(Sk1, Peer)
+		assert(First and Second and Third, "Expected valid shared secrets")
+		Testing.Expect(ToHex(Second)).ToBe(ToHex(First))
+		Testing.Expect(ToHex(Third)).ToBe(ToHex(First))
+
+		local Twist = buffer.create(32)
+		buffer.writeu8(Twist, 0, 2)
+		local Twist1 = X25519.Exchange(Sk1, Twist)
+		local Twist2 = X25519.Exchange(Sk1, Twist)
+		assert(Twist1 and Twist2, "Expected twist fallback shared secrets")
+		Testing.Expect(ToHex(Twist2)).ToBe(ToHex(Twist1))
+
+		local Zero = buffer.create(32)
+		Testing.Expect(X25519.Exchange(Sk1, Zero)).ToBeNil()
+		Testing.Expect(X25519.Exchange(Sk1, Zero)).ToBeNil()
+	end)
 end)
 
 return 0

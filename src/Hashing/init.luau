@@ -18,9 +18,6 @@ local Algorithms = Lazy.Group("Hashing", {
 	SHA3 = function()
 		return require("@self/SHA3")
 	end,
-	Blake2b = function()
-		return require("@self/Blake2b")
-	end,
 	Blake3 = function()
 		return require("@self/Blake3")
 	end,

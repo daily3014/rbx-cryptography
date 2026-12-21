@@ -169,6 +169,43 @@ Testing.Describe("XOR Encryption Algorithm Tests", function()
 			Testing.Expect(buffer.tostring(Decrypted)).ToBe(Byte)
 		end
 	end)
+
+	Testing.Test("Optional Output buffer (out-of-place and in-place) across key and data sizes", function()
+		for _, KeyLen in { 1, 2, 3, 4, 8, 13, 16, 32, 40 } do
+			local Key = buffer.create(KeyLen)
+			for KeyIndex = 0, KeyLen - 1 do
+				buffer.writeu8(Key, KeyIndex, (KeyIndex * 37 + 11) % 256)
+			end
+			for _, DataLen in { 0, 1, 3, 31, 32, 33, 63, 64, 65, 137 } do
+				local Data = buffer.create(DataLen)
+				for DataIndex = 0, DataLen - 1 do
+					buffer.writeu8(Data, DataIndex, (DataIndex * 19 + 7) % 256)
+				end
+				local Expected = XOR(Data, Key)
+				local Out = buffer.create(DataLen)
+				local Returned = XOR(Data, Key, Out)
+				Testing.Expect(Returned == Out).ToBe(true)
+				Testing.Expect(buffer.tostring(Out)).ToBe(buffer.tostring(Expected))
+
+				local InPlace = buffer.create(DataLen)
+				buffer.copy(InPlace, 0, Data, 0, DataLen)
+				local ReturnedInPlace = XOR(InPlace, Key, InPlace)
+				Testing.Expect(ReturnedInPlace == InPlace).ToBe(true)
+				Testing.Expect(buffer.tostring(InPlace)).ToBe(buffer.tostring(Expected))
+			end
+		end
+	end)
+
+	Testing.Test("Optional Output buffer validates type and length", function()
+		local Data = buffer.fromstring("12345678")
+		local Key = buffer.fromstring("ABCD")
+		Testing.Expect(function()
+			XOR(Data, Key, "bad" :: any)
+		end).ToThrow()
+		Testing.Expect(function()
+			XOR(Data, Key, buffer.create(7))
+		end).ToThrow()
+	end)
 end)
 
 return 0

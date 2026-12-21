@@ -12,7 +12,6 @@ end
 Loaded(require("./suites/AEAD"))
 Loaded(require("./suites/AES"))
 Loaded(require("./suites/Base64"))
-Loaded(require("./suites/Blake2b"))
 Loaded(require("./suites/Blake3"))
 Loaded(require("./suites/ChaCha"))
 Loaded(require("./suites/ClearCaches"))
