@@ -232,6 +232,10 @@ local function Verify(Message: buffer, PublicKey: buffer, Signature: buffer): bo
 		return false
 	end
 
+	if not Edwards25519.IsCanonicalY(Signature) then
+		return false
+	end
+
 	local Cache = VERIFY_KEYS
 	local Known: VerifyKey? = nil
 	local First = Cache[1]
@@ -256,14 +260,10 @@ local function Verify(Message: buffer, PublicKey: buffer, Signature: buffer): bo
 			Known.CombTable = CombTable
 		end
 
-		if not Edwards25519.DecodeInto(Signature, POINT_A) then
-			return false
-		end
-
 		local ChallengeHash = Hash3(Signature, 0, PublicKey, Message, buffer.len(Message))
 		FieldQuadratic.DecodeWide(ChallengeHash, SCALAR_A)
 		FieldQuadratic.EncodeInto(SCALAR_A, CHALLENGE_BYTES)
-		return Edwards25519.VerifyCheckWithComb(SCALAR_BYTES, CHALLENGE_BYTES, CombTable :: buffer, POINT_A)
+		return Edwards25519.VerifyCheckWithComb(SCALAR_BYTES, CHALLENGE_BYTES, CombTable :: buffer, Signature, POINT_A)
 	else
 		if IsSmallOrder(PublicKey) then
 			return false

@@ -50,9 +50,9 @@ export type Prepared = (Message: buffer) -> buffer
 local INNER_PAD = 0x36363636
 local OUTER_PAD = 0x5c5c5c5c
 
-local KEY_BLOCK = buffer.create(128)
-local INNER_SCRATCH = buffer.create(64)
-local OUTER_SCRATCH = buffer.create(64)
+local KEY_BLOCK = buffer.create(144)
+local INNER_SCRATCH = buffer.create(200)
+local OUTER_SCRATCH = buffer.create(200)
 local INNER_DIGEST_SCRATCH = buffer.create(64)
 
 local HMAC = {}

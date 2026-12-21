@@ -91,6 +91,72 @@ Testing.Describe("Ed25519 Tadashi Tests", function()
 		buffer.copy(Tampered, 0, Sig2, 0, 64)
 		buffer.writeu8(Tampered, 40, bit32.bxor(buffer.readu8(Tampered, 40), 1))
 		Testing.Expect(EDDSA.Verify(Msg2, Pk, Tampered)).ToBe(false)
+
+		local FlippedSign = buffer.create(64)
+		buffer.copy(FlippedSign, 0, Sig2, 0, 64)
+		buffer.writeu8(FlippedSign, 31, bit32.bxor(buffer.readu8(FlippedSign, 31), 0x80))
+		Testing.Expect(EDDSA.Verify(Msg2, Pk, FlippedSign)).ToBe(false)
+
+		local NonCanonicalY = buffer.create(64)
+		buffer.fill(NonCanonicalY, 0, 0xFF, 32)
+		buffer.copy(NonCanonicalY, 32, Sig2, 32, 32)
+		Testing.Expect(EDDSA.Verify(Msg2, Pk, NonCanonicalY)).ToBe(false)
+
+		local NegativeZeroR = buffer.create(64)
+		buffer.writeu8(NegativeZeroR, 0, 1)
+		buffer.writeu8(NegativeZeroR, 31, 0x80)
+		buffer.copy(NegativeZeroR, 32, Sig2, 32, 32)
+		Testing.Expect(EDDSA.Verify(Msg2, Pk, NegativeZeroR)).ToBe(false)
+
+		-- Cofactor-only signature: R shifted by order-2 point (0, -1), valid only under 8*(sB - kA - R) == O.
+		local SHA512 = require("../../src/Hashing/SHA2/SHA512")
+		local FieldQuadratic = require("../../src/Verification/EdDSA/FieldQuadratic")
+		local Edwards25519 = require("../../src/Verification/EdDSA/Edwards25519")
+		local Scalar = buffer.create(32)
+		buffer.copy(Scalar, 0, SHA512.Digest(Sk), 0, 32)
+		buffer.writeu8(Scalar, 0, bit32.band(buffer.readu8(Scalar, 0), 0xF8))
+		buffer.writeu8(Scalar, 31, bit32.bor(bit32.band(buffer.readu8(Scalar, 31), 0x7F), 0x40))
+
+		local Nonce = buffer.create(96)
+		local NonceBytes = buffer.create(32)
+		local R = buffer.create(32)
+		FieldQuadratic.DecodeWide(SHA512.Digest(buffer.fromstring("cofactor-nonce")), Nonce)
+		FieldQuadratic.EncodeInto(Nonce, NonceBytes)
+		Edwards25519.MulGBytesEncodeInto(NonceBytes, R)
+
+		local RSign = bit32.rshift(buffer.readu8(R, 31), 7)
+		buffer.writeu8(R, 31, bit32.band(buffer.readu8(R, 31), 0x7F))
+		local Borrow = 0
+		for Index = 0, 31 do
+			local PByte = if Index == 0 then 0xED elseif Index == 31 then 0x7F else 0xFF
+			local Diff = PByte - buffer.readu8(R, Index) - Borrow
+			Borrow = if Diff < 0 then 1 else 0
+			buffer.writeu8(R, Index, Diff + Borrow * 256)
+		end
+		buffer.writeu8(R, 31, bit32.bor(buffer.readu8(R, 31), bit32.lshift(1 - RSign, 7)))
+
+		local HashInput = buffer.create(64 + buffer.len(Msg2))
+		buffer.copy(HashInput, 0, R, 0, 32)
+		buffer.copy(HashInput, 32, Pk, 0, 32)
+		buffer.copy(HashInput, 64, Msg2, 0, buffer.len(Msg2))
+
+		local Secret96 = buffer.create(96)
+		local Challenge = buffer.create(96)
+		local S = buffer.create(32)
+		FieldQuadratic.Decode(Scalar, Secret96)
+		FieldQuadratic.DecodeWide(SHA512.Digest(HashInput), Challenge)
+		FieldQuadratic.Mul(Secret96, Challenge, Challenge)
+		FieldQuadratic.Add(Nonce, Challenge, Challenge)
+		FieldQuadratic.EncodeInto(Challenge, S)
+
+		local CofactorSig = buffer.create(64)
+		buffer.copy(CofactorSig, 0, R, 0, 32)
+		buffer.copy(CofactorSig, 32, S, 0, 32)
+		Testing.Expect(EDDSA.Verify(Msg2, Pk, CofactorSig)).ToBe(true)
+
+		EDDSA.ClearCaches()
+		Testing.Expect(EDDSA.Verify(Msg2, Pk, Sig2)).ToBe(true)
+		Testing.Expect(EDDSA.Verify(Msg2, Pk, CofactorSig)).ToBe(true)
 	end)
 end)
 

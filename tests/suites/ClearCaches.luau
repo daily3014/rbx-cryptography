@@ -53,11 +53,14 @@ local CASES: { { Name: string, Run: () -> string } } = {
 	end },
 	{ Name = "HMAC, KeyedHMAC and HKDF", Run = function()
 		local Mac = Hashing.SHA2.SHA512.KeyedHMAC(Key32)
+		local Sha3Mac = Hashing.SHA3.SHA3_256.KeyedHMAC(Key32)
 		return Joined(
 			Hashing.SHA2.SHA256.HMAC(Long, Key32),
 			Mac(Short),
 			Hashing.SHA2.SHA256.HKDF(Key32, Key16, Short, 100),
 			Hashing.SHA3.SHA3_256.HMAC(Long, Key32),
+			Sha3Mac(Short),
+			Hashing.SHA3.SHA3_256.HKDF(Key32, Key16, Short, 100),
 			Hashing.MD5.HMAC(Short, Key32)
 		)
 	end },

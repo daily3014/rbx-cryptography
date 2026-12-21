@@ -28,8 +28,8 @@ local ComputeTwoPass = HMAC.ComputeTwoPass
 local EMPTY_SALT = buffer.create(0)
 local PRK_SCRATCH = buffer.create(64)
 local BLOCK_SCRATCH = buffer.create(64)
-local HKDF_INNER = buffer.create(64)
-local HKDF_OUTER = buffer.create(64)
+local HKDF_INNER = buffer.create(200)
+local HKDF_OUTER = buffer.create(200)
 local INPUT_SCRATCH_SIZE = 1024
 local INPUT_SCRATCH = buffer.create(INPUT_SCRATCH_SIZE)
 

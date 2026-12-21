@@ -35,6 +35,7 @@ buffer.writestring(WORK, 432, "\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\
 
 local STATE: buffer = buffer.create(200)
 local BRIDGE: buffer = buffer.create(136)
+local HMAC_TAIL: buffer = buffer.create(144)
 
 -- stylua: ignore start
 @native
@@ -466,22 +467,79 @@ end
 function SHA3.ClearCaches(): ()
 	buffer.fill(STATE, 0, 0)
 	buffer.fill(BRIDGE, 0, 0)
+	buffer.fill(HMAC_TAIL, 0, 0)
 	buffer.fill(WORK, 0, 0, 240)
 end
 
 Caches.Register(SHA3.ClearCaches)
 
+local HMAC_IV: buffer = buffer.create(200)
+ZeroState(HMAC_IV)
+
+-- stylua: ignore start
+@native
+local function AbsorbLanes(State: buffer, TailBuf: buffer, Lanes: number): ()
+	local Pos = 0; local StateOff = 0; local TailEnd = bit32.lshift(Lanes, 2)
+	while StateOff < TailEnd do
+		do local Lo, Hi = buffer.readu32(TailBuf, Pos), buffer.readu32(TailBuf, Pos + 4); local T: number; T = bit32.band(bit32.bxor(bit32.rshift(Lo, 1), Lo), 0x22222222); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 1)); T = bit32.band(bit32.bxor(bit32.rshift(Lo, 2), Lo), 0x0C0C0C0C); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 2)); T = bit32.band(bit32.bxor(bit32.rshift(Lo, 4), Lo), 0x00F000F0); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 4)); T = bit32.band(bit32.bxor(bit32.rshift(Lo, 8), Lo), 0x0000FF00); Lo = bit32.bxor(Lo, T, bit32.lshift(T, 8)); T = bit32.band(bit32.bxor(bit32.rshift(Hi, 1), Hi), 0x22222222); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 1)); T = bit32.band(bit32.bxor(bit32.rshift(Hi, 2), Hi), 0x0C0C0C0C); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 2)); T = bit32.band(bit32.bxor(bit32.rshift(Hi, 4), Hi), 0x00F000F0); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 4)); T = bit32.band(bit32.bxor(bit32.rshift(Hi, 8), Hi), 0x0000FF00); Hi = bit32.bxor(Hi, T, bit32.lshift(T, 8)); buffer.writeu32(State, StateOff, bit32.bxor(buffer.readu32(State, StateOff), bit32.band(Lo, 0xFFFF), bit32.lshift(Hi, 16))); buffer.writeu32(State, StateOff + 100, bit32.bxor(buffer.readu32(State, StateOff + 100), bit32.rshift(Lo, 16), bit32.band(Hi, 0xFFFF0000))) end
+		Pos += 8; StateOff += 4
+	end
+end
+-- stylua: ignore end
+
+local function MakeState(RateBytes: number)
+	return {
+		-- stylua: ignore
+		Digest = @native function(Message: buffer, InitialState: buffer, OutputBytes: number, _PrefixBytes: number?, Output: buffer?, ExplicitLength: number?): buffer
+			local State: buffer = STATE
+			local Tail: buffer = HMAC_TAIL
+			local Length: number = if ExplicitLength ~= nil then ExplicitLength else buffer.len(Message)
+			local TailLength = Length % RateBytes
+			local FullBytes = Length - TailLength
+
+			CopyState(State, InitialState)
+			if FullBytes > 0 then
+				Keccak(State, Message, 0, FullBytes, RateBytes, false)
+			end
+
+			local LastLane = bit32.rshift(TailLength, 3)
+			buffer.writef64(Tail, bit32.lshift(LastLane, 3), 0)
+			if TailLength > 0 then
+				buffer.copy(Tail, 0, Message, FullBytes, TailLength)
+			end
+			buffer.writeu8(Tail, TailLength, 0x06)
+			AbsorbLanes(State, Tail, LastLane + 1)
+			local LastOff = bit32.rshift(RateBytes, 1) + 96
+			buffer.writeu32(State, LastOff, bit32.bxor(buffer.readu32(State, LastOff), 0x80000000))
+			Permute(State)
+
+			local Result: buffer = if Output ~= nil then Output else buffer.create(OutputBytes)
+			Extract(State, Result, 0, OutputBytes)
+			return Result
+		end,
+		Compress = @native function(Blocks: buffer, Offset: number, Length: number, State: buffer): ()
+			Keccak(State, Blocks, Offset, Length, RateBytes, false)
+		end,
+		IV = HMAC_IV,
+		StateBytes = 200,
+	}
+end
+
 local SPECS = {
-	SHA3_224 = { Hash = SHA3_224, BlockBytes = 144, OutputBytes = 28 },
-	SHA3_256 = { Hash = SHA3_256, BlockBytes = 136, OutputBytes = 32 },
-	SHA3_384 = { Hash = SHA3_384, BlockBytes = 104, OutputBytes = 48 },
-	SHA3_512 = { Hash = SHA3_512, BlockBytes = 72, OutputBytes = 64 },
+	SHA3_224 = { Hash = SHA3_224, BlockBytes = 144, OutputBytes = 28, State = MakeState(144) },
+	SHA3_256 = { Hash = SHA3_256, BlockBytes = 136, OutputBytes = 32, State = MakeState(136) },
+	SHA3_384 = { Hash = SHA3_384, BlockBytes = 104, OutputBytes = 48, State = MakeState(104) },
+	SHA3_512 = { Hash = SHA3_512, BlockBytes = 72, OutputBytes = 64, State = MakeState(72) },
 }
 
 local function MakeHash(Spec: typeof(SPECS.SHA3_256))
 	return Lazy.Attach({ Digest = Spec.Hash }, {
 		HMAC = function()
-			return require("./HMAC").For(Spec)
+			return require("./HMAC").For({
+				Hash = Spec.Hash,
+				BlockBytes = Spec.BlockBytes,
+				OutputBytes = Spec.OutputBytes,
+			})
 		end,
 		KeyedHMAC = function()
 			return require("./HMAC").KeyedFor(Spec)

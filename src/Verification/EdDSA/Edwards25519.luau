@@ -235,17 +235,30 @@ local function NielsFromPoint(Point: buffer, PointOff: number, Out: buffer, OutO
 end
 -- stylua: ignore end
 
+@native
+local function IsCanonicalY(Encoded: buffer): boolean
+	if bit32.band(buffer.readu32(Encoded, 28), 0x7FFFFFFF) ~= 0x7FFFFFFF then
+		return true
+	end
+	if buffer.readu32(Encoded, 0) < 0xFFFFFFED then
+		return true
+	end
+	-- stylua: ignore
+	return bit32.band(bit32.band(buffer.readu32(Encoded, 4), buffer.readu32(Encoded, 8), buffer.readu32(Encoded, 12)), bit32.band(buffer.readu32(Encoded, 16), buffer.readu32(Encoded, 20), buffer.readu32(Encoded, 24))) ~= 0xFFFFFFFF
+end
+
+Edwards25519.IsCanonicalY = IsCanonicalY
+
 function Edwards25519.DecodeInto(EncodedBuffer: buffer, OutPoint: buffer): boolean
+	if not IsCanonicalY(EncodedBuffer) then
+		return false
+	end
+
 	local Work = DECODE_WORK
 	buffer.copy(Work, 0, EncodedBuffer, 0, 32)
 	local LastByte = buffer.readu8(Work, 31)
 	local SignBit = bit32.rshift(LastByte, 7)
 	buffer.writeu8(Work, 31, bit32.band(LastByte, 0x7F))
-
-	-- stylua: ignore
-	if buffer.readu32(Work, 28) == 0x7FFFFFFF and buffer.readu32(Work, 0) >= 0xFFFFFFED and bit32.band(buffer.readu32(Work, 4), buffer.readu32(Work, 8), buffer.readu32(Work, 12), buffer.readu32(Work, 16), buffer.readu32(Work, 20), buffer.readu32(Work, 24)) == 0xFFFFFFFF then
-		return false
-	end
 
 	local A, B, C, D, E = TMP_A, TMP_B, TMP_C, TMP_D, TMP_E
 	FieldPrime.DecodeInto(Work, B)
@@ -450,7 +463,7 @@ local function MulGAccCore(Scalar32: buffer, CombTable: buffer): ()
 				LoadAccFromAffineNiels(CombTable, Off + Swap, Off + 96 - Swap)
 				First = false
 			else
-				AddAccAffine(CombTable, Off + Swap, Off + 96 - Swap, Off + 192, 2 * SignBit - 1, Round > 0 or Comb < 7)
+				AddAccAffine(CombTable, Off + Swap, Off + 96 - Swap, Off + 192, 2 * SignBit - 1, Comb < 7)
 			end
 		end
 	end
@@ -713,7 +726,7 @@ local function FillOddCombBits264(Scalar32: buffer, OutM: buffer): ()
 end
 
 @native
-local function VerifyCheckWithCombCore(S32: buffer, K32: buffer, CombG: buffer, CombA: buffer, PointR: buffer): ()
+local function VerifyCheckWithCombCore(S32: buffer, K32: buffer, CombG: buffer, CombA: buffer): ()
 	local W0 = buffer.readu32(S32, 0); local W1 = buffer.readu32(S32, 4); local W2 = buffer.readu32(S32, 8); local W3 = buffer.readu32(S32, 12); local W4 = buffer.readu32(S32, 16); local W5 = buffer.readu32(S32, 20); local W6 = buffer.readu32(S32, 24); local W7 = buffer.readu32(S32, 28)
 	local K = (1 - bit32.band(W0, 1)) * (1 - 2 * bit32.rshift(W7, 31)); local S = W0 + K * 0x5CF5D3ED; local Cry = math.floor(S * INV_2_32); W0 = S - Cry * TWO_POW_32; S = W1 + K * 0x5812631A + Cry; Cry = math.floor(S * INV_2_32); W1 = S - Cry * TWO_POW_32; S = W2 + K * 0xA2F79CD6 + Cry; Cry = math.floor(S * INV_2_32); W2 = S - Cry * TWO_POW_32; S = W3 + K * 0x14DEF9DE + Cry; Cry = math.floor(S * INV_2_32); W3 = S - Cry * TWO_POW_32; S = W4 + Cry; Cry = math.floor(S * INV_2_32); W4 = S - Cry * TWO_POW_32; S = W5 + Cry; Cry = math.floor(S * INV_2_32); W5 = S - Cry * TWO_POW_32
 	S = W6 + Cry; Cry = math.floor(S * INV_2_32); W6 = S - Cry * TWO_POW_32; W7 = W7 + K * 0x10000000 + Cry
@@ -721,8 +734,6 @@ local function VerifyCheckWithCombCore(S32: buffer, K32: buffer, CombG: buffer, 
 
 	local MA = COMB_M
 	FillOddCombBits264(K32, MA)
-	local StepR = NAF_STEP
-	NielsFromPoint(PointR, 0, StepR, 0)
 
 	local First = true
 	for Round = 10, 0, -1 do
@@ -746,16 +757,40 @@ local function VerifyCheckWithCombCore(S32: buffer, K32: buffer, CombG: buffer, 
 				LoadAccFromAffineNiels(CombA, Off + Swap, Off + 96 - Swap)
 				First = false
 			else
-				AddAccAffine(CombA, Off + Swap, Off + 96 - Swap, Off + 192, 2 * SignBit - 1, true)
+				AddAccAffine(CombA, Off + Swap, Off + 96 - Swap, Off + 192, 2 * SignBit - 1, Comb < 3 or Round < 4)
 			end
 		end
 		if Round < 4 then
 			for Comb = 0, 7 do
 				local Pos = Round + Comb * 4; local SignBit = bit32.band(bit32.rshift(G7, Pos), 1); local Lo = bit32.bor(bit32.band(bit32.rshift(G0, Pos), 1), bit32.lshift(bit32.band(bit32.rshift(G1, Pos), 1), 1), bit32.lshift(bit32.band(bit32.rshift(G2, Pos), 1), 2), bit32.lshift(bit32.band(bit32.rshift(G3, Pos), 1), 3)); local Hi = bit32.bor(bit32.lshift(bit32.band(bit32.rshift(G4, Pos), 1), 4), bit32.lshift(bit32.band(bit32.rshift(G5, Pos), 1), 5), bit32.lshift(bit32.band(bit32.rshift(G6, Pos), 1), 6)); local Idx = bit32.bxor(bit32.bor(Lo, Hi), (1 - SignBit) * 127); local Off = (Comb * COMB_TABLE_SIZE + Idx) * AFFINE_NIELS_SIZE
-				local Swap = (1 - SignBit) * 96; AddAccAffine(CombG, Off + Swap, Off + 96 - Swap, Off + 192, 2 * SignBit - 1, true)
+				local Swap = (1 - SignBit) * 96; AddAccAffine(CombG, Off + Swap, Off + 96 - Swap, Off + 192, 2 * SignBit - 1, Round == 0 or Comb < 7)
 			end
 		end
 	end
+end
+
+@native
+local function AccMatchesEncoding(Encoded: buffer): boolean
+	local A, B, C, Y = TMP_A, TMP_B, TMP_C, ACC_Y
+	FieldPrime.DecodeInto(Encoded, B)
+	FieldMul(ACC_Z, B, A)
+	for Off = 0, 88, 8 do
+		buffer.writef64(A, Off, buffer.readf64(A, Off) - buffer.readf64(Y, Off))
+	end
+	if not FieldPrime.Eqz(A) then
+		return false
+	end
+	FieldPrime.Invert(ACC_Z, C)
+	FieldMul(ACC_X, C, A)
+	FieldPrime.Canonicalize(A, A)
+	local XSignBit = bit32.band(bit32.bor(buffer.readf64(A, 0)), 1)
+	return XSignBit == bit32.rshift(buffer.readu8(Encoded, 31), 7)
+end
+
+@native
+local function SubtractAndClearCofactor(PointR: buffer): ()
+	local StepR = NAF_STEP
+	NielsFromPoint(PointR, 0, StepR, 0)
 	AddAcc(StepR, 96, 0, 288, 192, -1, false)
 	DoubleAcc(false); DoubleAcc(false); DoubleAcc(false)
 end
@@ -785,7 +820,7 @@ local function MulComb6x4MontgomeryCore(ScalarDiv8: buffer, CombTable: buffer, O
 				LoadAccFromAffineNiels(CombTable, Off + Swap, Off + 96 - Swap)
 				First = false
 			else
-				AddAccAffine(CombTable, Off + Swap, Off + 96 - Swap, Off + 192, 2 * SignBit - 1, Round > 0 or Comb < 3)
+				AddAccAffine(CombTable, Off + Swap, Off + 96 - Swap, Off + 192, 2 * SignBit - 1, Comb < 3)
 			end
 		end
 	end
@@ -797,8 +832,18 @@ local function MulComb6x4MontgomeryCore(ScalarDiv8: buffer, CombTable: buffer, O
 end
 -- stylua: ignore end
 
-function Edwards25519.VerifyCheckWithComb(S32: buffer, K32: buffer, CombA: buffer, PointR: buffer): boolean
-	VerifyCheckWithCombCore(S32, K32, GetBaseTable(), CombA, PointR)
+function Edwards25519.VerifyCheckWithComb(S32: buffer, K32: buffer, CombA: buffer, EncodedR: buffer, PointR: buffer): boolean
+	if not IsCanonicalY(EncodedR) then
+		return false
+	end
+	VerifyCheckWithCombCore(S32, K32, GetBaseTable(), CombA)
+	if AccMatchesEncoding(EncodedR) then
+		return true
+	end
+	if not Edwards25519.DecodeInto(EncodedR, PointR) then
+		return false
+	end
+	SubtractAndClearCofactor(PointR)
 	return FieldPrime.Eqz(ACC_X)
 end
 
