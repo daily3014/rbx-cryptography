@@ -18,6 +18,9 @@ local InverseNTTProductCentered = NTT.InverseNTTProductCentered
 
 local Q = 8380417
 local INV_Q = 1 / Q
+local INV_2G88 = (1 / 190464) * (1 - 2 ^ -30)
+local INV_G88 = (1 / 95232) * (1 + 2 ^ -30)
+local INV_G32 = (1 / 261888) * (1 + 2 ^ -30)
 local N = 256
 local POLY_SIZE = N * 4
 local GAMMA2_88 = 95232
@@ -29,30 +32,12 @@ local function Unmasked32(R: number): number
 	return bit32.rshift(bit32.bor(bit32.bor(bit32.lshift(B, 10) + B) + 2097152), 22)
 end
 
-local function Unmasked88(R: number): number
-	local B = bit32.rshift(R + 127, 7)
-	local B1025 = bit32.bor(bit32.lshift(B, 10) + B)
-	local Prod = bit32.bor(bit32.bor(bit32.lshift(B1025, 3) + bit32.lshift(B1025, 1)) + B1025)
-	return bit32.rshift(bit32.bor(Prod + 8388608), 24)
-end
-
 local function Center32(Unmasked: number): number
 	return bit32.bor(bit32.lshift(Unmasked, 19) - bit32.lshift(Unmasked, 9))
 end
 
-local function Center88(Unmasked: number): number
-	local U3 = bit32.bor(bit32.lshift(Unmasked, 1) + Unmasked)
-	local U93 = bit32.bor(bit32.lshift(U3, 5) - U3)
-	return bit32.lshift(U93, 11)
-end
-
 local function HighBits32(R: number): number
 	return bit32.band(Unmasked32(R), 15)
-end
-
-local function HighBits88(R: number): number
-	local Unmasked = Unmasked88(R)
-	return bit32.band(Unmasked, bit32.arshift(Unmasked - 44, 31))
 end
 
 local function AddModQ(A: number, B: number): number
@@ -176,14 +161,22 @@ function PolyVec.InfinityNormExceeds(Vec: buffer, K: number, Bound: number): boo
 end
 -- stylua: ignore end
 
--- stylua: ignore
-function PolyVec.InverseNTTProductAddExceeds(Factor: buffer, Source: buffer, Y: buffer, Z: buffer, L: number, Bound: number): boolean
-	return NTT.InverseNTTProductAddExceeds(Factor, Source, Y, Z, L, Bound)
+-- stylua: ignore start
+@native
+function PolyVec.PackS12(S1: buffer, S2: buffer, L: number): ()
+	for Offset = 0, L * POLY_SIZE - 16, 16 do
+		local _ = buffer.readu32(S1, Offset); local _ = buffer.readu32(S1, Offset + 12); local _ = buffer.readu32(S2, Offset); local _ = buffer.readu32(S2, Offset + 12)
+		do local U1 = buffer.readu32(S1, Offset); local U2 = buffer.readu32(S2, Offset); local C1 = bit32.bor(U1 - bit32.band(bit32.arshift(4 - U1, 31), Q)); local C2 = bit32.bor(U2 - bit32.band(bit32.arshift(4 - U2, 31), Q)); local V = bit32.bor(C1 + bit32.lshift(C2, 10)); buffer.writeu32(S2, Offset, bit32.bor(V + bit32.band(bit32.arshift(V, 31), Q))) end
+		do local U1 = buffer.readu32(S1, Offset + 4); local U2 = buffer.readu32(S2, Offset + 4); local C1 = bit32.bor(U1 - bit32.band(bit32.arshift(4 - U1, 31), Q)); local C2 = bit32.bor(U2 - bit32.band(bit32.arshift(4 - U2, 31), Q)); local V = bit32.bor(C1 + bit32.lshift(C2, 10)); buffer.writeu32(S2, Offset + 4, bit32.bor(V + bit32.band(bit32.arshift(V, 31), Q))) end
+		do local U1 = buffer.readu32(S1, Offset + 8); local U2 = buffer.readu32(S2, Offset + 8); local C1 = bit32.bor(U1 - bit32.band(bit32.arshift(4 - U1, 31), Q)); local C2 = bit32.bor(U2 - bit32.band(bit32.arshift(4 - U2, 31), Q)); local V = bit32.bor(C1 + bit32.lshift(C2, 10)); buffer.writeu32(S2, Offset + 8, bit32.bor(V + bit32.band(bit32.arshift(V, 31), Q))) end
+		do local U1 = buffer.readu32(S1, Offset + 12); local U2 = buffer.readu32(S2, Offset + 12); local C1 = bit32.bor(U1 - bit32.band(bit32.arshift(4 - U1, 31), Q)); local C2 = bit32.bor(U2 - bit32.band(bit32.arshift(4 - U2, 31), Q)); local V = bit32.bor(C1 + bit32.lshift(C2, 10)); buffer.writeu32(S2, Offset + 12, bit32.bor(V + bit32.band(bit32.arshift(V, 31), Q))) end
+	end
 end
+-- stylua: ignore end
 
 -- stylua: ignore
-function PolyVec.InverseNTTProductSubtractLowBitsExceeds(Factor: buffer, Source: buffer, W0: buffer, R: buffer, K: number, Bound: number): boolean
-	return NTT.InverseNTTProductSubtractLowBitsExceeds(Factor, Source, W0, R, K, Bound)
+function PolyVec.InverseNTTProductCombinedExceeds(Factor: buffer, Source: buffer, W0: buffer, R: buffer, Y: buffer, Z: buffer, L: number, K: number, BoundR: number, BoundZ: number): boolean
+	return NTT.InverseNTTProductCombinedExceeds(Factor, Source, W0, R, Y, Z, L, K, BoundR, BoundZ)
 end
 
 -- stylua: ignore start
@@ -199,14 +192,14 @@ local function MakeHints88Poly(R: buffer, Product: buffer, PolyOffset: number, W
 end
 
 @native
-local function MakeHints32Poly(R: buffer, Product: buffer, PolyOffset: number, W1Packed: buffer, W1PolyOffset: number, Hints: buffer, HintPolyOffset: number): (boolean, number)
-	local Exceeds = 0; local Count = 0
+local function MakeHints32Poly(R: buffer, Product: buffer, PolyOffset: number, W1Packed: buffer, W1PolyOffset: number, Hints: buffer, HintPolyOffset: number): number
+	local Count = 0
 	for Group = 0, 63 do
-		local ROff = PolyOffset + Group * 16; local POff = Group * 16; local _ = buffer.readu32(R, ROff); local _ = buffer.readu32(R, ROff + 12); local _ = buffer.readu32(Product, POff); local _ = buffer.readu32(Product, POff + 12); local W1 = buffer.readu16(W1Packed, W1PolyOffset + Group * 2); local E = 0; local HintsWord = 0; local GroupCount = 0
-		do local Ct = buffer.readu32(Product, POff); local S = bit32.bor(Ct + 261887); E = bit32.bor(S, bit32.bor(523774 - S)); local V = bit32.bor(buffer.readu32(R, ROff) + Ct); local Hint = bit32.rshift(bit32.bor(bit32.bor(261888 - V), bit32.bor(bit32.bor(V + 261887) + bit32.rshift(bit32.band(W1, 15) - 1, 31))), 31); HintsWord = Hint; GroupCount = Hint end; do local Ct = buffer.readu32(Product, POff + 4); local S = bit32.bor(Ct + 261887); E = bit32.bor(E, S, bit32.bor(523774 - S)); local V = bit32.bor(buffer.readu32(R, ROff + 4) + Ct); local Hint = bit32.rshift(bit32.bor(bit32.bor(261888 - V), bit32.bor(bit32.bor(V + 261887) + bit32.rshift(bit32.band(bit32.rshift(W1, 4), 15) - 1, 31))), 31); HintsWord = bit32.bor(HintsWord, bit32.lshift(Hint, 8)); GroupCount = bit32.bor(GroupCount + Hint) end; do local Ct = buffer.readu32(Product, POff + 8); local S = bit32.bor(Ct + 261887); E = bit32.bor(E, S, bit32.bor(523774 - S)); local V = bit32.bor(buffer.readu32(R, ROff + 8) + Ct); local Hint = bit32.rshift(bit32.bor(bit32.bor(261888 - V), bit32.bor(bit32.bor(V + 261887) + bit32.rshift(bit32.band(bit32.rshift(W1, 8), 15) - 1, 31))), 31); HintsWord = bit32.bor(HintsWord, bit32.lshift(Hint, 16)); GroupCount = bit32.bor(GroupCount + Hint) end; do local Ct = buffer.readu32(Product, POff + 12); local S = bit32.bor(Ct + 261887); Exceeds = bit32.bor(Exceeds, E, S, bit32.bor(523774 - S)); local V = bit32.bor(buffer.readu32(R, ROff + 12) + Ct); local Hint = bit32.rshift(bit32.bor(bit32.bor(261888 - V), bit32.bor(bit32.bor(V + 261887) + bit32.rshift(bit32.rshift(W1, 12) - 1, 31))), 31); HintsWord = bit32.bor(HintsWord, bit32.lshift(Hint, 24)); GroupCount = bit32.bor(GroupCount + Hint) end
+		local ROff = PolyOffset + Group * 16; local POff = Group * 16; local _ = buffer.readu32(R, ROff); local _ = buffer.readu32(R, ROff + 12); local _ = buffer.readu32(Product, POff); local _ = buffer.readu32(Product, POff + 12); local W1 = buffer.readu16(W1Packed, W1PolyOffset + Group * 2); local HintsWord = 0; local GroupCount = 0
+		do local V = bit32.bor(buffer.readu32(R, ROff) + buffer.readu32(Product, POff)); local Hint = bit32.rshift(bit32.bor(bit32.bor(261888 - V), bit32.bor(bit32.bor(V + 261887) + bit32.rshift(bit32.band(W1, 15) - 1, 31))), 31); HintsWord = Hint; GroupCount = Hint end; do local V = bit32.bor(buffer.readu32(R, ROff + 4) + buffer.readu32(Product, POff + 4)); local Hint = bit32.rshift(bit32.bor(bit32.bor(261888 - V), bit32.bor(bit32.bor(V + 261887) + bit32.rshift(bit32.band(bit32.rshift(W1, 4), 15) - 1, 31))), 31); HintsWord = bit32.bor(HintsWord, bit32.lshift(Hint, 8)); GroupCount = bit32.bor(GroupCount + Hint) end; do local V = bit32.bor(buffer.readu32(R, ROff + 8) + buffer.readu32(Product, POff + 8)); local Hint = bit32.rshift(bit32.bor(bit32.bor(261888 - V), bit32.bor(bit32.bor(V + 261887) + bit32.rshift(bit32.band(bit32.rshift(W1, 8), 15) - 1, 31))), 31); HintsWord = bit32.bor(HintsWord, bit32.lshift(Hint, 16)); GroupCount = bit32.bor(GroupCount + Hint) end; do local V = bit32.bor(buffer.readu32(R, ROff + 12) + buffer.readu32(Product, POff + 12)); local Hint = bit32.rshift(bit32.bor(bit32.bor(261888 - V), bit32.bor(bit32.bor(V + 261887) + bit32.rshift(bit32.rshift(W1, 12) - 1, 31))), 31); HintsWord = bit32.bor(HintsWord, bit32.lshift(Hint, 24)); GroupCount = bit32.bor(GroupCount + Hint) end
 		buffer.writeu32(Hints, HintPolyOffset + Group * 4, HintsWord); Count += GroupCount
 	end
-	return bit32.btest(Exceeds, 0x80000000), Count
+	return Count
 end
 -- stylua: ignore end
 
@@ -226,10 +219,8 @@ function PolyVec.InverseNTTProductMakeHints(Factor: buffer, Source: buffer, R: b
 	else
 		for I = 0, K - 1 do
 			InverseNTTProductCentered(Factor, Source, I * 2048, Product, 0)
-			local Exceeds, Count =
-				MakeHints32Poly(R, Product, I * POLY_SIZE, W1Packed, W1Offset + I * 128, Hints, I * N)
-			Total += Count
-			if Exceeds or Total > Omega then
+			Total += MakeHints32Poly(R, Product, I * POLY_SIZE, W1Packed, W1Offset + I * 128, Hints, I * N)
+			if Total > Omega then
 				return false
 			end
 		end
@@ -243,7 +234,7 @@ function PolyVec.DecomposeEncode(W: buffer, K: number, Gamma2: number, Output: b
 	if Gamma2 == GAMMA2_88 then
 		for Group = 0, K * 64 - 1 do
 			local In = Group * 16; local _ = buffer.readu32(W, In); local _ = buffer.readu32(W, In + 12); local Packed = 0
-			do local R = buffer.readu32(W, In); local U = Unmasked88(R); local T = bit32.bor(R - Center88(U)); local Mask = bit32.arshift(U - 44, 31); Packed = bit32.band(U, Mask); buffer.writeu32(W, In, bit32.bor(bit32.bor(T - 1) - Mask)) end; do local R = buffer.readu32(W, In + 4); local U = Unmasked88(R); local T = bit32.bor(R - Center88(U)); local Mask = bit32.arshift(U - 44, 31); Packed = bit32.bor(Packed, bit32.lshift(bit32.band(U, Mask), 6)); buffer.writeu32(W, In + 4, bit32.bor(bit32.bor(T - 1) - Mask)) end; do local R = buffer.readu32(W, In + 8); local U = Unmasked88(R); local T = bit32.bor(R - Center88(U)); local Mask = bit32.arshift(U - 44, 31); Packed = bit32.bor(Packed, bit32.lshift(bit32.band(U, Mask), 12)); buffer.writeu32(W, In + 8, bit32.bor(bit32.bor(T - 1) - Mask)) end; do local R = buffer.readu32(W, In + 12); local U = Unmasked88(R); local T = bit32.bor(R - Center88(U)); local Mask = bit32.arshift(U - 44, 31); Packed = bit32.bor(Packed, bit32.lshift(bit32.band(U, Mask), 18)); buffer.writeu32(W, In + 12, bit32.bor(bit32.bor(T - 1) - Mask)) end
+			do local D = bit32.bor(bit32.bor(buffer.readu32(W, In) + 95232) - Q); local B = bit32.bor(D + bit32.band(bit32.arshift(D, 31), Q)); local H1 = math.floor(B * INV_2G88); Packed = H1; buffer.writeu32(W, In, B - 95232 - H1 * 190464) end; do local D = bit32.bor(bit32.bor(buffer.readu32(W, In + 4) + 95232) - Q); local B = bit32.bor(D + bit32.band(bit32.arshift(D, 31), Q)); local H1 = math.floor(B * INV_2G88); Packed = bit32.bor(Packed, bit32.lshift(H1, 6)); buffer.writeu32(W, In + 4, B - 95232 - H1 * 190464) end; do local D = bit32.bor(bit32.bor(buffer.readu32(W, In + 8) + 95232) - Q); local B = bit32.bor(D + bit32.band(bit32.arshift(D, 31), Q)); local H1 = math.floor(B * INV_2G88); Packed = bit32.bor(Packed, bit32.lshift(H1, 12)); buffer.writeu32(W, In + 8, B - 95232 - H1 * 190464) end; do local D = bit32.bor(bit32.bor(buffer.readu32(W, In + 12) + 95232) - Q); local B = bit32.bor(D + bit32.band(bit32.arshift(D, 31), Q)); local H1 = math.floor(B * INV_2G88); Packed = bit32.bor(Packed, bit32.lshift(H1, 18)); buffer.writeu32(W, In + 12, B - 95232 - H1 * 190464) end
 			local Out = OutputOffset + Group * 3; buffer.writeu16(Output, Out, Packed); buffer.writeu8(Output, Out + 2, bit32.rshift(Packed, 16))
 		end
 	else
@@ -259,7 +250,9 @@ end
 function PolyVec.HighBitsEncode(W: buffer, K: number, Gamma2: number, Output: buffer, OutputOffset: number): ()
 	if Gamma2 == GAMMA2_88 then
 		for Group = 0, K * 64 - 1 do
-			local In = Group * 16; local _ = buffer.readu32(W, In); local _ = buffer.readu32(W, In + 12); local Packed = bit32.bor(HighBits88(buffer.readu32(W, In)), bit32.lshift(HighBits88(buffer.readu32(W, In + 4)), 6), bit32.lshift(HighBits88(buffer.readu32(W, In + 8)), 12), bit32.lshift(HighBits88(buffer.readu32(W, In + 12)), 18)); local Out = OutputOffset + Group * 3; buffer.writeu16(Output, Out, Packed); buffer.writeu8(Output, Out + 2, bit32.rshift(Packed, 16))
+			local In = Group * 16; local _ = buffer.readu32(W, In); local _ = buffer.readu32(W, In + 12)
+			local D0 = bit32.bor(bit32.bor(buffer.readu32(W, In) + 95232) - Q); local H0 = math.floor(bit32.bor(D0 + bit32.band(bit32.arshift(D0, 31), Q)) * INV_2G88); local D1 = bit32.bor(bit32.bor(buffer.readu32(W, In + 4) + 95232) - Q); local H1 = math.floor(bit32.bor(D1 + bit32.band(bit32.arshift(D1, 31), Q)) * INV_2G88); local D2 = bit32.bor(bit32.bor(buffer.readu32(W, In + 8) + 95232) - Q); local H2 = math.floor(bit32.bor(D2 + bit32.band(bit32.arshift(D2, 31), Q)) * INV_2G88); local D3 = bit32.bor(bit32.bor(buffer.readu32(W, In + 12) + 95232) - Q); local H3 = math.floor(bit32.bor(D3 + bit32.band(bit32.arshift(D3, 31), Q)) * INV_2G88)
+			local Packed = bit32.bor(H0, bit32.lshift(H1, 6), bit32.lshift(H2, 12), bit32.lshift(H3, 18)); local Out = OutputOffset + Group * 3; buffer.writeu16(Output, Out, Packed); buffer.writeu8(Output, Out + 2, bit32.rshift(Packed, 16))
 		end
 	else
 		for Group = 0, K * 32 - 1 do
@@ -282,12 +275,9 @@ function PolyVec.ApplyHintsEncode(Sig: buffer, HintOffset: number, W: buffer, K:
 			for SigOff = HintOffset + Idx, HintOffset + Till - 1 do
 				local Pos = buffer.readu8(Sig, SigOff)
 				local R = buffer.readu32(W, bit32.bor(bit32.bor(PolyBase) + bit32.lshift(Pos, 2)))
-				local Unmasked = Unmasked88(R)
-				local H1 = bit32.band(Unmasked, bit32.arshift(Unmasked - 44, 31))
-				local Positive = bit32.rshift(Center88(Unmasked) - R, 31)
-				local Delta = bit32.bor(bit32.lshift(Positive, 1) - 1)
-				local NewH1 = bit32.bor(H1 + Delta)
-				NewH1 = bit32.bor(bit32.band(bit32.arshift(NewH1, 31), 44) + NewH1)
+				local U = bit32.bor(math.floor((R - 1) * INV_G88))
+				U = bit32.bor(U + bit32.band(bit32.arshift(U, 31), 88))
+				local NewH1 = bit32.rshift(bit32.bor(bit32.bxor(U, 1) + 1), 1)
 				NewH1 = bit32.band(NewH1, bit32.arshift(NewH1 - 44, 31))
 				local G = bit32.rshift(Pos, 2)
 				local GroupBase = bit32.bor(bit32.bor(OutPolyBase) + bit32.bor(bit32.lshift(G, 1) + G))
@@ -309,9 +299,7 @@ function PolyVec.ApplyHintsEncode(Sig: buffer, HintOffset: number, W: buffer, K:
 			for SigOff = HintOffset + Idx, HintOffset + Till - 1 do
 				local Pos = buffer.readu8(Sig, SigOff)
 				local R = buffer.readu32(W, bit32.bor(bit32.bor(PolyBase) + bit32.lshift(Pos, 2)))
-				local Unmasked = Unmasked32(R)
-				local Positive = bit32.rshift(Center32(Unmasked) - R, 31)
-				local NewH1 = bit32.band(bit32.bor(Unmasked + bit32.bor(bit32.lshift(Positive, 1) - 1)), 15)
+				local NewH1 = bit32.band(bit32.rshift(bit32.bor(bit32.bxor(bit32.bor(math.floor((R - 1) * INV_G32)), 1) + 1), 1), 15)
 				local ByteOff = bit32.bor(bit32.bor(OutPolyBase) + bit32.rshift(Pos, 1))
 				local Shift = bit32.lshift(bit32.band(Pos, 1), 2)
 				local Old = buffer.readu8(Output, ByteOff)

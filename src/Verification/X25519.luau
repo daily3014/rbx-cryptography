@@ -17,7 +17,6 @@
 local FieldPrime = require("./Ed25519/FieldPrime")
 local Curve25519 = require("./Ed25519/Curve25519")
 local Edwards25519 = require("./Ed25519/Edwards25519")
-local CtIsAllZero = require("../Utilities/Functions").CtIsAllZero
 
 local Caches = require("../Caches")
 local COORD_SIZE = 96
@@ -59,24 +58,34 @@ local function Differs32(A: buffer, B: buffer): number
 end
 
 @native
+local function IsAllZero32(Buf: buffer): boolean
+	-- stylua: ignore
+	return bit32.bor(
+		bit32.bor(buffer.readu32(Buf, 0), buffer.readu32(Buf, 4), buffer.readu32(Buf, 8), buffer.readu32(Buf, 12)),
+		bit32.bor(buffer.readu32(Buf, 16), buffer.readu32(Buf, 20), buffer.readu32(Buf, 24), buffer.readu32(Buf, 28))
+	) == 0
+end
+
+@native
 local function ClampKey(SecretKey: buffer, Out: buffer): ()
-	buffer.copy(Out, 0, SecretKey, 0, 32)
-	buffer.writeu8(Out, 0, bit32.band(buffer.readu8(Out, 0), 0xF8))
-	buffer.writeu8(Out, 31, bit32.bor(bit32.band(buffer.readu8(Out, 31), 0x7F), 0x40))
+	buffer.writeu32(Out, 0, bit32.band(buffer.readu32(SecretKey, 0), 0xFFFFFFF8))
+	buffer.writeu32(Out, 4, buffer.readu32(SecretKey, 4))
+	buffer.writef64(Out, 8, buffer.readf64(SecretKey, 8))
+	buffer.writef64(Out, 16, buffer.readf64(SecretKey, 16))
+	buffer.writeu32(Out, 24, buffer.readu32(SecretKey, 24))
+	buffer.writeu32(Out, 28, bit32.bor(bit32.band(buffer.readu32(SecretKey, 28), 0x7FFFFFFF), 0x40000000))
 end
 
 @native
 local function ClampDiv8(SecretKey: buffer, Out: buffer): ()
-	local B0 = bit32.band(buffer.readu8(SecretKey, 0), 0xF8)
-	local B31 = bit32.bor(bit32.band(buffer.readu8(SecretKey, 31), 0x7F), 0x40)
-	local W0 = bit32.bor(B0, bit32.lshift(buffer.readu8(SecretKey, 1), 8), bit32.lshift(buffer.readu16(SecretKey, 2), 16))
+	local W0 = bit32.band(buffer.readu32(SecretKey, 0), 0xFFFFFFF8)
 	local W1 = buffer.readu32(SecretKey, 4)
 	local W2 = buffer.readu32(SecretKey, 8)
 	local W3 = buffer.readu32(SecretKey, 12)
 	local W4 = buffer.readu32(SecretKey, 16)
 	local W5 = buffer.readu32(SecretKey, 20)
 	local W6 = buffer.readu32(SecretKey, 24)
-	local W7 = bit32.bor(bit32.band(buffer.readu32(SecretKey, 28), 0x00FFFFFF), bit32.lshift(B31, 24))
+	local W7 = bit32.bor(bit32.band(buffer.readu32(SecretKey, 28), 0x7FFFFFFF), 0x40000000)
 	buffer.writeu32(Out, 0, bit32.bor(bit32.rshift(W0, 3), bit32.lshift(W1, 29)))
 	buffer.writeu32(Out, 4, bit32.bor(bit32.rshift(W1, 3), bit32.lshift(W2, 29)))
 	buffer.writeu32(Out, 8, bit32.bor(bit32.rshift(W2, 3), bit32.lshift(W3, 29)))
@@ -160,7 +169,7 @@ function X25519.Exchange(SecretKey: buffer, TheirPublicKey: buffer): buffer?
 				ClampDiv8(SecretKey, CLAMPED_KEY)
 				local SharedSecret = buffer.create(32)
 				Edwards25519.MulComb6x4MontgomeryInto(CLAMPED_KEY, CombTable, SharedSecret)
-				if CtIsAllZero(SharedSecret) then
+				if IsAllZero32(SharedSecret) then
 					return nil
 				end
 				return SharedSecret
@@ -195,7 +204,7 @@ function X25519.Exchange(SecretKey: buffer, TheirPublicKey: buffer): buffer?
 
 	local SharedSecret = buffer.create(32)
 	FieldPrime.EncodeInto(WORK_X, SharedSecret)
-	if CtIsAllZero(SharedSecret) then
+	if IsAllZero32(SharedSecret) then
 		return nil
 	end
 

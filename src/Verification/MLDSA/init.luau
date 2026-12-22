@@ -27,8 +27,7 @@ local CtCompareMask = require("../Utilities/Functions").CtCompareMask
 
 type SignKey = {
 	SecretKey: buffer,
-	S1: buffer,
-	S2: buffer,
+	S12: buffer,
 	T0: buffer,
 }
 
@@ -126,8 +125,7 @@ end
 
 local function ZeroSignKey(Key: SignKey): ()
 	buffer.fill(Key.SecretKey, 0, 0)
-	buffer.fill(Key.S1, 0, 0)
-	buffer.fill(Key.S2, 0, 0)
+	buffer.fill(Key.S12, 0, 0)
 	buffer.fill(Key.T0, 0, 0)
 end
 
@@ -226,26 +224,24 @@ local function SignKeySetup(SecKey: buffer, K: number, L: number, D: number, Eta
 			ZeroSignKey(Evicted)
 			Key = {
 				SecretKey = buffer.create(SecLen),
-				S1 = buffer.create(L * POLY_F64_SIZE),
-				S2 = buffer.create(K * POLY_F64_SIZE),
+				S12 = buffer.create(K * POLY_F64_SIZE),
 				T0 = buffer.create(K * POLY_F64_SIZE),
 			}
 		end
 	else
 		Key = {
 			SecretKey = buffer.create(SecLen),
-			S1 = buffer.create(L * POLY_F64_SIZE),
-			S2 = buffer.create(K * POLY_F64_SIZE),
+			S12 = buffer.create(K * POLY_F64_SIZE),
 			T0 = buffer.create(K * POLY_F64_SIZE),
 		}
 		TargetIndex = Count + 1
 	end
 
-	BitPack.DecodeCentered(SecKey, S1Offset, L * N, Eta, EtaBw, Key.S1, 0)
-	BitPack.DecodeCentered(SecKey, S2Offset, K * N, Eta, EtaBw, Key.S2, 0)
+	BitPack.DecodeCentered(SecKey, S1Offset, L * N, Eta, EtaBw, Key.T0, 0)
+	BitPack.DecodeCentered(SecKey, S2Offset, K * N, Eta, EtaBw, Key.S12, 0)
+	PolyVec.PackS12(Key.T0, Key.S12, L)
+	PolyVec.ForwardNTT(Key.S12, K)
 	BitPack.DecodeCentered(SecKey, T0Offset, K * N, bit32.lshift(1, D - 1), D, Key.T0, 0)
-	PolyVec.ForwardNTT(Key.S1, L)
-	PolyVec.ForwardNTT(Key.S2, K)
 	PolyVec.ForwardNTT(Key.T0, K)
 	buffer.copy(Key.SecretKey, 0, SecKey, 0, SecLen)
 	PromoteSlot(Cache, TargetIndex, Key)
@@ -347,8 +343,7 @@ local function SignMuCore(Mu: buffer, Rnd: buffer, SecKey: buffer, Sig: buffer, 
 	if not Key then
 		return false
 	end
-	local S1 = Key.S1
-	local S2 = Key.S2
+	local S12 = Key.S12
 	local T0 = Key.T0
 
 	local A = Sampling.ExpandA(SecKey, 0, K, L)
@@ -392,11 +387,7 @@ local function SignMuCore(Mu: buffer, Rnd: buffer, SecKey: buffer, Sig: buffer, 
 		Sampling.SampleInBall(CTilda, 0, CTildaSize, C, Tau)
 		NTT.ForwardNTTVec(C, C, 1)
 
-		local Rejected = PolyVec.InverseNTTProductSubtractLowBitsExceeds(C, S2, W, R, K, Gamma2 - Beta)
-
-		if not Rejected then
-			Rejected = PolyVec.InverseNTTProductAddExceeds(C, S1, Y, Z, L, Gamma1 - Beta)
-		end
+		local Rejected = PolyVec.InverseNTTProductCombinedExceeds(C, S12, W, R, Y, Z, L, K, Gamma2 - Beta, Gamma1 - Beta)
 
 		if not Rejected then
 			HasSigned = PolyVec.InverseNTTProductMakeHints(C, T0, R, Product, ChallengeInput, 64, Hints, K, Gamma2, Omega)

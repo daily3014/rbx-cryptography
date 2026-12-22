@@ -64,23 +64,52 @@ local HASH_OUT_SCRATCH: buffer = buffer.create(64)
 -- stylua: ignore
 local SMALL_ORDER: buffer = buffer.fromstring("\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x26\xE8\x95\x8F\xC2\xB2\x27\xB0\x45\xC3\xF4\x89\xF2\xEF\x98\xF0\xD5\xDF\xAC\x05\xD3\xC6\x33\x39\xB1\x38\x02\x88\x6D\x53\xFC\x05\xC7\x17\x6A\x70\x3D\x4D\xD8\x4F\xBA\x3C\x0B\x76\x0D\x10\x67\x0F\x2A\x20\x53\xFA\x2C\x39\xCC\xC6\x4E\xC7\xFD\x77\x92\xAC\x03\x7A\xEC\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x7F")
 
+@native
+local function CopyBytes(Dst: buffer, DstOff: number, Src: buffer, SrcOff: number, Len: number): ()
+	if Len <= 256 then
+		local I = 0
+		local Limit = Len - 8
+		while I <= Limit do
+			buffer.writef64(Dst, DstOff + I, buffer.readf64(Src, SrcOff + I))
+			I += 8
+		end
+		while I < Len do
+			buffer.writeu8(Dst, DstOff + I, buffer.readu8(Src, SrcOff + I))
+			I += 1
+		end
+	else
+		buffer.copy(Dst, DstOff, Src, SrcOff, Len)
+	end
+end
+
+@native
 local function Hash2(A: buffer, AOff: number, ALen: number, B: buffer, BLen: number): buffer
 	local Total = ALen + BLen
 	local Buf = if Total <= HASH_IN_SIZE then HASH_IN_SCRATCH else buffer.create(Total)
-	buffer.copy(Buf, 0, A, AOff, ALen)
+	buffer.writef64(Buf, 0, buffer.readf64(A, AOff))
+	buffer.writef64(Buf, 8, buffer.readf64(A, AOff + 8))
+	buffer.writef64(Buf, 16, buffer.readf64(A, AOff + 16))
+	buffer.writef64(Buf, 24, buffer.readf64(A, AOff + 24))
 	if BLen > 0 then
-		buffer.copy(Buf, ALen, B, 0, BLen)
+		CopyBytes(Buf, ALen, B, 0, BLen)
 	end
 	return SHA512Digest(Buf, SHA512_IV, 64, nil, HASH_OUT_SCRATCH, Total)
 end
 
+@native
 local function Hash3(A: buffer, AOff: number, B: buffer, C: buffer, CLen: number): buffer
 	local Total = 64 + CLen
 	local Buf = if Total <= HASH_IN_SIZE then HASH_IN_SCRATCH else buffer.create(Total)
-	buffer.copy(Buf, 0, A, AOff, 32)
-	buffer.copy(Buf, 32, B, 0, 32)
+	buffer.writef64(Buf, 0, buffer.readf64(A, AOff))
+	buffer.writef64(Buf, 8, buffer.readf64(A, AOff + 8))
+	buffer.writef64(Buf, 16, buffer.readf64(A, AOff + 16))
+	buffer.writef64(Buf, 24, buffer.readf64(A, AOff + 24))
+	buffer.writef64(Buf, 32, buffer.readf64(B, 0))
+	buffer.writef64(Buf, 40, buffer.readf64(B, 8))
+	buffer.writef64(Buf, 48, buffer.readf64(B, 16))
+	buffer.writef64(Buf, 56, buffer.readf64(B, 24))
 	if CLen > 0 then
-		buffer.copy(Buf, 64, C, 0, CLen)
+		CopyBytes(Buf, 64, C, 0, CLen)
 	end
 	return SHA512Digest(Buf, SHA512_IV, 64, nil, HASH_OUT_SCRATCH, Total)
 end
@@ -130,12 +159,11 @@ local function DerivePublicKey(SecretKey: buffer): buffer
 	end
 
 	local Hash = SHA512Digest(SecretKey, SHA512_IV, 64, nil, HASH_OUT_SCRATCH)
-	buffer.copy(SCALAR_BYTES, 0, Hash, 0, 32)
-	buffer.writeu8(SCALAR_BYTES, 0, bit32.band(buffer.readu8(SCALAR_BYTES, 0), 0xF8))
-	buffer.writeu8(SCALAR_BYTES, 31, bit32.bor(bit32.band(buffer.readu8(SCALAR_BYTES, 31), 0x7F), 0x40))
+	buffer.writeu8(Hash, 0, bit32.band(buffer.readu8(Hash, 0), 0xF8))
+	buffer.writeu8(Hash, 31, bit32.bor(bit32.band(buffer.readu8(Hash, 31), 0x7F), 0x40))
 
 	local Out = buffer.create(32)
-	Edwards25519.MulGBytesEncodeInto(SCALAR_BYTES, Out)
+	Edwards25519.MulGBytesEncodeInto(Hash, Out)
 	return Out
 end
 
@@ -197,8 +225,7 @@ local function Sign(Message: buffer, SecretKey: buffer, PublicKey: buffer): buff
 
 	local MsgLen: number = buffer.len(Message)
 	local NonceHash = Hash2(Prefix, 0, 32, Message, MsgLen)
-	FieldQuadratic.DecodeWide(NonceHash, SCALAR_A)
-	FieldQuadratic.EncodeInto(SCALAR_A, SCALAR_BYTES)
+	FieldQuadratic.DecodeWideIntoAndBytes(NonceHash, SCALAR_A, SCALAR_BYTES)
 
 	local Signature = buffer.create(ED25519_SIGNATURE_SIZE)
 	Edwards25519.MulGBytesEncodeInto(SCALAR_BYTES, Signature)
@@ -207,8 +234,7 @@ local function Sign(Message: buffer, SecretKey: buffer, PublicKey: buffer): buff
 	FieldQuadratic.DecodeWide(ChallengeHash, SCALAR_B)
 	FieldQuadratic.Mul(ScalarX, SCALAR_B, SCALAR_B)
 	FieldQuadratic.Add(SCALAR_A, SCALAR_B, SCALAR_A)
-	FieldQuadratic.EncodeInto(SCALAR_A, SCALAR_BYTES)
-	buffer.copy(Signature, 32, SCALAR_BYTES, 0, 32)
+	FieldQuadratic.EncodeIntoAt(SCALAR_A, Signature, 32)
 
 	return Signature
 end
@@ -226,8 +252,7 @@ local function Verify(Message: buffer, PublicKey: buffer, Signature: buffer): bo
 		return false
 	end
 
-	buffer.copy(SCALAR_BYTES, 0, Signature, 32, 32)
-	if not FieldQuadratic.IsValidScalar(SCALAR_BYTES) then
+	if not FieldQuadratic.IsValidScalarAt(Signature, 32) then
 		return false
 	end
 
@@ -260,9 +285,8 @@ local function Verify(Message: buffer, PublicKey: buffer, Signature: buffer): bo
 		end
 
 		local ChallengeHash = Hash3(Signature, 0, PublicKey, Message, buffer.len(Message))
-		FieldQuadratic.DecodeWide(ChallengeHash, SCALAR_A)
-		FieldQuadratic.EncodeInto(SCALAR_A, CHALLENGE_BYTES)
-		return Edwards25519.VerifyCheckWithComb(SCALAR_BYTES, CHALLENGE_BYTES, CombTable :: buffer, Signature, POINT_A)
+		FieldQuadratic.DecodeWideToBytes(ChallengeHash, CHALLENGE_BYTES)
+		return Edwards25519.VerifyCheckWithComb(Signature, CHALLENGE_BYTES, CombTable :: buffer, Signature, POINT_A, 32)
 	else
 		if IsSmallOrder(PublicKey) then
 			return false
@@ -305,10 +329,7 @@ local function Verify(Message: buffer, PublicKey: buffer, Signature: buffer): bo
 	local Halves = SPLIT_HALVES
 	local Negative = ScalarSplit.Split(SCALAR_A, Halves)
 
-	FieldQuadratic.MulHalfBytes(Halves, 48, SCALAR_BYTES, SCALAR_BYTES)
-
-	buffer.copy(VERIFY_B_SCALARS, 0, SCALAR_BYTES, 0, 16)
-	buffer.copy(VERIFY_B_SCALARS, 20, SCALAR_BYTES, 16, 16)
+	FieldQuadratic.MulHalfBytesAt(Halves, 48, Signature, 32, VERIFY_B_SCALARS)
 
 	local ActiveKnown = Known :: VerifyKey
 	Edwards25519.WindowedNAFTable(POINT_A, 4, VERIFY_R_TABLE)
