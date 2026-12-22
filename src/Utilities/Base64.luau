@@ -40,8 +40,8 @@ end
 local DECODE_PAIR: buffer? = nil
 local ENCODE_12: buffer? = nil
 
-local FormatInputError: (unknown) -> string
-FormatInputError = function(Input: unknown): string
+@noinline
+local function FormatInputError(Input: unknown): string
 	return `Input must be a buffer, got {typeof(Input)}`
 end
 

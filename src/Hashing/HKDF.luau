@@ -6,7 +6,7 @@
 	Return type: buffer
 	Example usage:
 		local IKM = buffer.fromstring("input key material")
-		local OKM = SHA2.SHA256.HKDF(IKM, Salt, Info, 32)
+		local OKM = SHA2.SHA256.HKDF(IKM, 32, Info, Salt)
 --]=]
 
 --!strict
@@ -18,7 +18,7 @@ type Spec = HMAC.Spec
 type StateParts = HMAC.StateParts
 type HashFunction = HMAC.HashFunction
 
-export type Derive = (IKM: buffer, Salt: buffer?, Info: buffer?, Length: number) -> buffer
+export type Derive = (IKM: buffer, Length: number, Info: buffer?, Salt: buffer?) -> buffer
 
 local LoadKeyStates = HMAC.LoadKeyStates
 local ComputeWithStates = HMAC.ComputeWithStates
@@ -132,21 +132,21 @@ function HKDF.For(Spec: Spec): Derive
 	local MaxLength = 255 * HashLength
 	local LongSalt = if HashLength > BlockBytes then buffer.create(HashLength) else EMPTY_SALT
 
-	return function(IKM: buffer, Salt: buffer?, Info: buffer?, Length: number): buffer
+	return function(IKM: buffer, Length: number, Info: buffer?, Salt: buffer?): buffer
 		if typeof(IKM) ~= "buffer" then
 			error(`IKM must be a buffer, got {typeof(IKM)}`, 2)
-		end
-		if Salt ~= nil and typeof(Salt) ~= "buffer" then
-			error(`Salt must be a buffer or nil, got {typeof(Salt)}`, 2)
-		end
-		if Info ~= nil and typeof(Info) ~= "buffer" then
-			error(`Info must be a buffer or nil, got {typeof(Info)}`, 2)
 		end
 		if type(Length) ~= "number" or Length < 0 or Length ~= math.floor(Length) then
 			error(`Length must be a non-negative integer, got {Length}`, 2)
 		end
 		if Length > MaxLength then
 			error(`HKDF output length {Length} exceeds maximum {MaxLength}`, 2)
+		end
+		if Info ~= nil and typeof(Info) ~= "buffer" then
+			error(`Info must be a buffer or nil, got {typeof(Info)}`, 2)
+		end
+		if Salt ~= nil and typeof(Salt) ~= "buffer" then
+			error(`Salt must be a buffer or nil, got {typeof(Salt)}`, 2)
 		end
 
 		local ActualSalt = if Salt and buffer.len(Salt) > 0 then Salt else LongSalt

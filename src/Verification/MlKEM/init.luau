@@ -8,11 +8,11 @@
 	Example usage:
 		local D = CSPRNG.RandomBytes(32)
 		local Z = CSPRNG.RandomBytes(32)
-		local PublicKey, SecretKey = MlKem.MLKEM_1024.KeyGen(D, Z)
-		
-		local Ciphertext, SharedSecret = MlKem.MLKEM_1024.Encapsulate(PublicKey)
+		local PublicKey, SecretKey = MLKEM1024.KeyGen(D, Z)
 
-		local RecoveredSecret = MlKem.MLKEM_1024.Decapsulate(Ciphertext, SecretKey)
+		local Ciphertext, SharedSecret = MLKEM1024.Encapsulate(PublicKey)
+
+		local RecoveredSecret = MLKEM1024.Decapsulate(Ciphertext, SecretKey)
 --]=]
 
 --!strict
@@ -24,8 +24,6 @@ local Pke = require("@self/PKE")
 local Packing = require("@self/Packing")
 local Sampling = require("@self/Sampling")
 local SHA3 = require("../Hashing/SHA3")
-local Functions = require("../Utilities/Functions")
-local CtCompare = Functions.CtCompare
 
 type PublicKeyCache = {
 	Hashed: buffer,
@@ -121,12 +119,6 @@ local function CtSelect32(Diff: number, Out: buffer, TrueBuf: buffer, FalseBuf: 
 		local F = buffer.readu32(FalseBuf, 28)
 		buffer.writeu32(Out, 28, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 28), F), Mask)))
 	end
-end
-
-local function CheckEncapParams(K: number, Eta1: number, Eta2: number, Du: number, Dv: number): boolean
-	return ((K == 2) and (Eta1 == 3) and (Eta2 == 2) and (Du == 10) and (Dv == 4))
-		or ((K == 3) and (Eta1 == 2) and (Eta2 == 2) and (Du == 10) and (Dv == 4))
-		or ((K == 4) and (Eta1 == 2) and (Eta2 == 2) and (Du == 11) and (Dv == 5))
 end
 
 local function PublicKeyList(K: number): { PublicKeyCache }
@@ -470,91 +462,22 @@ local function MakeScheme(K: number, Eta1: number, Eta2: number, Du: number, Dv:
 		ValidateDecapsulationKey = function(SecretKey: buffer): boolean
 			return ValidateDecapsulationKey(K, SecretKey)
 		end,
+
+		ClearCaches = ClearCaches,
 	}
 
 	return table.freeze(Scheme)
 end
 
-local ML_KEM_512 = MakeScheme(2, 3, 2, 10, 4)
-local ML_KEM_768 = MakeScheme(3, 2, 2, 10, 4)
-local ML_KEM_1024 = MakeScheme(4, 2, 2, 11, 5)
+local MLKEM512 = MakeScheme(2, 3, 2, 10, 4)
+local MLKEM768 = MakeScheme(3, 2, 2, 10, 4)
+local MLKEM1024 = MakeScheme(4, 2, 2, 11, 5)
 
-local MlKem = Lazy.Attach({
-	KeyGen = function(K: number, Eta1: number, D: buffer, Z: buffer): (buffer, buffer)
-		if not (((K == 2) and (Eta1 == 3)) or ((K == 3) and (Eta1 == 2)) or ((K == 4) and (Eta1 == 2))) then
-			error("Invalid keygen parameters", 2)
-		end
-		if typeof(D) ~= "buffer" then
-			error(`D must be a buffer, got {typeof(D)}`, 2)
-		end
-		if typeof(Z) ~= "buffer" then
-			error(`Z must be a buffer, got {typeof(Z)}`, 2)
-		end
-		if buffer.len(D) ~= 32 then
-			error(`D must be exactly 32 bytes long, got {buffer.len(D)} bytes`, 2)
-		end
-		if buffer.len(Z) ~= 32 then
-			error(`Z must be exactly 32 bytes long, got {buffer.len(Z)} bytes`, 2)
-		end
-
-		return KeyGen(K, Eta1, D, Z)
-	end,
-
-	-- stylua: ignore
-	Encapsulate_Internal = function(Message: buffer, K: number, Eta1: number, Eta2: number, Du: number, Dv: number, PublicKey: buffer): (buffer?, buffer?)
-		if not CheckEncapParams(K, Eta1, Eta2, Du, Dv) then
-			error("Invalid encapsulation parameters", 2)
-		end
-		if typeof(Message) ~= "buffer" then
-			error(`Message must be a buffer, got {typeof(Message)}`, 2)
-		end
-		if buffer.len(Message) ~= 32 then
-			error(`Message must be exactly 32 bytes long, got {buffer.len(Message)} bytes`, 2)
-		end
-
-		return Encapsulate(Message, K, Eta1, Eta2, Du, Dv, PublicKey)
-	end,
-
-	-- stylua: ignore
-	Decapsulate = function(Ciphertext: buffer, K: number, Eta1: number, Eta2: number, Du: number, Dv: number, SecretKey: buffer): buffer?
-		if not CheckEncapParams(K, Eta1, Eta2, Du, Dv) then
-			error("Invalid decapsulation parameters", 2)
-		end
-		if typeof(SecretKey) ~= "buffer" then
-			error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
-		end
-		if buffer.len(SecretKey) ~= K * 768 + 96 then
-			error(`SecretKey must be exactly {K * 768 + 96} bytes long, got {buffer.len(SecretKey)} bytes`, 2)
-		end
-
-		local SharedSecret, InvalidHash = Decapsulate(Ciphertext, K, Eta1, Eta2, Du, Dv, SecretKey)
-		if InvalidHash then
-			error("Invalid secret key, the hash it stores does not match its public key", 2)
-		end
-		return SharedSecret
-	end,
-
-	SecretsEqual = CtCompare,
+local MlKem = table.freeze({
+	MLKEM512 = MLKEM512,
+	MLKEM768 = MLKEM768,
+	MLKEM1024 = MLKEM1024,
 	ClearCaches = ClearCaches,
-
-	ValidateDecapsulationKey = function(K: number, SecretKey: buffer): boolean
-		if K ~= 2 and K ~= 3 and K ~= 4 then
-			error("Invalid K parameter", 2)
-		end
-
-		return ValidateDecapsulationKey(K, SecretKey)
-	end,
-
-	ML_KEM_512 = ML_KEM_512,
-	ML_KEM_768 = ML_KEM_768,
-	ML_KEM_1024 = ML_KEM_1024,
-	MLKEM_512 = ML_KEM_512,
-	MLKEM_768 = ML_KEM_768,
-	MLKEM_1024 = ML_KEM_1024,
-}, {
-	CSPRNG = function()
-		return Dependencies.CSPRNG
-	end,
 })
 
 Caches.Register(ClearCaches)

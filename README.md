@@ -16,29 +16,30 @@
 ```luau
 local Cryptography = require(game:GetService("ReplicatedStorage").Cryptography)
 local Hashing, Encryption, Verification = Cryptography.Hashing, Cryptography.Encryption, Cryptography.Verification
-local CSPRNG = Cryptography.Utilities.CSPRNG
+local Utilities = Cryptography.Utilities
+local CSPRNG = Utilities.CSPRNG
 
 local Message = buffer.fromstring("Hello World")
 
 -- Hash
 local Digest = Hashing.SHA2.SHA256.Digest(Message)
-local HexDigest = Hashing.SHA2.SHA256.Digest(Message, true)
+local Hex = Utilities.Conversions.ToHex(Digest)
 
 -- Encrypt and decrypt with ChaCha20-Poly1305
 local Key, Nonce = CSPRNG.RandomBytes(32), CSPRNG.RandomBytes(12)
-local Ciphertext, Tag = Encryption.AEAD.Encrypt(Message, Key, Nonce)
-local Plaintext = Encryption.AEAD.Decrypt(Ciphertext, Key, Nonce, Tag)
+local Ciphertext, Tag = Encryption.ChaCha20Poly1305.Encrypt(Message, Key, Nonce)
+local Plaintext = Encryption.ChaCha20Poly1305.Decrypt(Ciphertext, Key, Nonce, Tag)
 
 -- Sign and verify with Ed25519
 local SecretKey = CSPRNG.RandomBytes(32)
-local PublicKey = Verification.EdDSA.PublicKey(SecretKey)
-local Signature = Verification.EdDSA.Sign(Message, SecretKey, PublicKey)
-local IsValid = Verification.EdDSA.Verify(Message, PublicKey, Signature)
+local PublicKey = Verification.Ed25519.PublicKey(SecretKey)
+local Signature = Verification.Ed25519.Sign(Message, SecretKey, PublicKey)
+local IsValid = Verification.Ed25519.Verify(Message, PublicKey, Signature)
 ```
 
 ## Installation
 
-- **Wally:** `cryptography = "daily3014/cryptography@5.2.2"` under `[dependencies]`
+- **Wally:** `cryptography = "daily3014/cryptography@6.0.0"` under `[dependencies]`
 - **Pesde:** `pesde add daily3014/cryptography`
 - **Manual:** download the latest release from GitHub and place it in your Roblox Studio project
 

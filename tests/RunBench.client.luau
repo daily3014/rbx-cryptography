@@ -71,10 +71,7 @@ local Service = {
 	Hmac = Load({ "CryptographyService", "Util", "Hmac" }),
 	ChaCha20 = Load({ "CryptographyService", "Util", "ChaCha20" }),
 	Poly1305 = Load({ "CryptographyService", "Util", "Poly1305" }),
-}
-local Orbit = {
-	ChaCha = Load({ "Crypto", "ChaChaBor" }),
-	Poly1305 = Load({ "Crypto", "Poly1305" }),
+	Aead = Load({ "CryptographyService", "Util", "Aead" }),
 }
 local Dekkonot = {
 	SHA256 = Load({ "Dekkonot", "SHA256" }),
@@ -89,6 +86,8 @@ local Lute = Load({ "Lute" })
 local Hashing, Encryption, Verification, Utilities =
 	Cryptography.Hashing, Cryptography.Encryption, Cryptography.Verification, Cryptography.Utilities
 local SHA256Core = Load({ "Cryptography", "Hashing", "SHA2", "SHA256" })
+local ChaChaCore = Load({ "Cryptography", "Encryption", "AEAD", "ChaCha" })
+local Poly1305Core = Load({ "Cryptography", "Encryption", "AEAD", "Poly1305" })
 
 local Data, Large = Bytes(51200, 7), Bytes(1048576, 3)
 local Message, Key, Nonce = Bytes(64, 11), Bytes(32, 13), Bytes(12, 17)
@@ -131,42 +130,41 @@ Run("HMAC-SHA256 50 KB", "CryptographyService", function() Service.Hmac.Compute(
 Run("KMAC-128 50 KB", "rbx-cryptography", function() Hashing.KMAC.KMAC128(Data, Key, Output) end)
 Run("KMAC-256 50 KB", "rbx-cryptography", function() Hashing.KMAC.KMAC256(Data, Key, Output) end)
 
-Run("ChaCha20 50 KB", "rbx-cryptography", function() Encryption.AEAD.ChaCha20(Data, Key, Nonce) end)
+Run("ChaCha20 50 KB", "rbx-cryptography", function() ChaChaCore.ChaCha20(Data, Key, Nonce) end)
 Run("ChaCha20 50 KB", "CryptographyService", function() Service.ChaCha20.Apply(Key, Nonce, 1, Data) end)
-Run("ChaCha20 50 KB", "Orbit", function()
-	local Length = buffer.len(Data)
-	local Result = buffer.create(Length)
-	Orbit.ChaCha.Xor(Key, 0, 1, buffer.readu32(Nonce, 0), buffer.readu32(Nonce, 4), buffer.readu32(Nonce, 8), Data, 0, Result, 0, Length, 20)
-end)
 Run("ChaCha20 50 KB", "MrRoblick", function() MrRoblick.ChaCha20(Data, Key, Nonce) end)
 Run("ChaCha20 50 KB", "EncryptedNet", function() EncryptedNet.crypt(DataString, KeyBytes, NonceBytes) end)
-Run("Poly1305 50 KB", "rbx-cryptography", function() Encryption.AEAD.Poly1305(Data, Key) end)
+Run("Poly1305 50 KB", "rbx-cryptography", function() Poly1305Core.Tag(Data, Key) end)
 Run("Poly1305 50 KB", "CryptographyService", function() Service.Poly1305.Mac(Key, Data) end)
-Run("Poly1305 50 KB", "Orbit", function() Orbit.Poly1305.Bor.Tag(Key, 0, nil, 0, 0, Data, 0, buffer.len(Data), false) end)
+Run("ChaCha20-Poly1305 50 KB", "rbx-cryptography", function() Encryption.ChaCha20Poly1305.Encrypt(Data, Key, Nonce) end)
+Run("ChaCha20-Poly1305 50 KB", "CryptographyService", function() Service.Aead.Seal(Key, Nonce, Data) end)
+local AesData = Bytes(51200, 7)
 Run("AES-256-GCM 50 KB", "rbx-cryptography", function() Encryption.AES.Encrypt(Data, Key, Nonce) end)
 Run("AES-256-GCM 50 KB", "RobloxGamerPro200007 CTR", function()
-	RobloxGamerPro.new(Key, RobloxGamerPro.modes.CTR, RobloxGamerPro.pads.None):Encrypt(Data)
+	RobloxGamerPro.new(Key, RobloxGamerPro.modes.CTR, RobloxGamerPro.pads.None):Encrypt(AesData)
 end)
+local LargeOut = buffer.create(1048576)
 Run("XOR 1 MB", "rbx-cryptography", function() Utilities.XOR(Large, Key) end)
+Run("XOR 1 MB", "rbx-cryptography (reusing)", function() Utilities.XOR(Large, Key, LargeOut) end)
 Run("XOR 1 MB", "Gamer", function() Gamer.XOR.crypt(Large, Key) end)
 
-local EdDSA = Verification.EdDSA
-local PublicKey = EdDSA.PublicKey(Key)
-local Signature = EdDSA.Sign(Message, Key, PublicKey)
-Run("EdDSA public key", "rbx-cryptography", function() EdDSA.PublicKey(Key) end)
-Run("EdDSA sign", "rbx-cryptography", function() EdDSA.Sign(Message, Key, PublicKey) end)
-Run("EdDSA verify", "rbx-cryptography", function() EdDSA.Verify(Message, PublicKey, Signature) end)
-local PeerKey = EdDSA.X25519.PublicKey(Bytes(32, 19))
-Run("X25519 exchange", "rbx-cryptography", function() EdDSA.X25519.Exchange(Key, PeerKey) end)
+local Ed25519 = Verification.Ed25519
+local PublicKey = Ed25519.PublicKey(Key)
+local Signature = Ed25519.Sign(Message, Key, PublicKey)
+Run("Ed25519 public key", "rbx-cryptography", function() Ed25519.PublicKey(Key) end)
+Run("Ed25519 sign", "rbx-cryptography", function() Ed25519.Sign(Message, Key, PublicKey) end)
+Run("Ed25519 verify", "rbx-cryptography", function() Ed25519.Verify(Message, PublicKey, Signature) end)
+local PeerKey = Verification.X25519.PublicKey(Bytes(32, 19))
+Run("X25519 exchange", "rbx-cryptography", function() Verification.X25519.Exchange(Key, PeerKey) end)
 
-local MLDSA44 = Verification.MlDSA.ML_DSA_44
-local DsaPublic, DsaSecret = buffer.create(MLDSA44.PubKeyByteLen), buffer.create(MLDSA44.SecKeyByteLen)
-local DsaSignature, Context = buffer.create(MLDSA44.SigByteLen), buffer.create(0)
+local MLDSA44 = Verification.MLDSA44
+local DsaPublic, DsaSecret = MLDSA44.KeyGen(Key)
+local DsaSignature = MLDSA44.SignDeterministic(Message, DsaSecret) :: buffer
 Run("ML-DSA-44 keygen", "rbx-cryptography", function() MLDSA44.KeyGen(Key, DsaPublic, DsaSecret) end)
-Run("ML-DSA-44 sign", "rbx-cryptography", function() MLDSA44.Sign(Message, Key, DsaSecret, Context, DsaSignature) end)
-Run("ML-DSA-44 verify", "rbx-cryptography", function() MLDSA44.Verify(Message, DsaPublic, Context, DsaSignature) end)
+Run("ML-DSA-44 sign", "rbx-cryptography", function() MLDSA44.SignDeterministic(Message, DsaSecret, nil, DsaSignature) end)
+Run("ML-DSA-44 verify", "rbx-cryptography", function() MLDSA44.Verify(Message, DsaPublic, DsaSignature) end)
 
-local MLKEM512 = Verification.MlKEM.MLKEM_512
+local MLKEM512 = Verification.MLKEM512
 local KemPublic, KemSecret = MLKEM512.KeyGen(Key, Key)
 local KemCiphertext = MLKEM512.Encapsulate(KemPublic)
 Run("ML-KEM-512 keygen", "rbx-cryptography", function() MLKEM512.KeyGen(Key, Key) end)
@@ -175,7 +173,7 @@ Run("ML-KEM-512 decapsulate", "rbx-cryptography", function() MLKEM512.Decapsulat
 
 local Base64 = Utilities.Base64
 Run("Base64 round trip 50 KB", "rbx-cryptography", function() Base64.Decode(Base64.Encode(Data)) end)
-Run("Base64 round trip 50 KB", "HashLib", function() HashLib.base64Decode(HashLib.base64Encode(DataString)) end)
+Run("Base64 round trip 50 KB", "HashLib", function() HashLib.base64ToBin(HashLib.binToBase64(DataString)) end)
 Run("Base64 round trip 50 KB", "Gamer", function() Gamer.Base64.Decode(Gamer.Base64.Encode(Data)) end)
 Run("Base64 round trip 50 KB", "Reselim", function() Reselim.decode(Reselim.encode(Data)) end)
 Run("Base64 round trip 50 KB", "Lute", function() Lute.decode(Lute.encode(Data)) end)

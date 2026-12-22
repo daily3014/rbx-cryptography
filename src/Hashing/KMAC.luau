@@ -11,25 +11,23 @@
 		For key derivation, use information related to the derived keying material
 		as input data. Include identities and optionally a nonce.
 
-	Return type: buffer, hex characters when AsHex is true
+	Return type: buffer
 	Example usage:
 		local Key = CSPRNG.RandomBytes(32)
 		local Message = buffer.fromstring("Hello World")
 		local Output = buffer.create(32)
 
 		-- KMAC128 with 32-byte output
-		local HexBuffer = KMAC.KMAC128(Message, Key, Output, buffer.create(0), true)
+		local Tag = KMAC.KMAC128(Message, Key, Output)
 
 		-- KMAC256 with custom string
-		local HexBuffer2 = KMAC.KMAC256(Message, Key, Output, buffer.fromstring("super-code"), true)
+		local Tag2 = KMAC.KMAC256(Message, Key, Output, buffer.fromstring("super-code"))
 --]=]
 
 --!strict
 --!optimize 2
 
 local Caches = require("../Caches")
-local Conversions = require("../Utilities/Conversions")
-local ToHexBuffer = Conversions.ToHexBuffer
 local SHA3 = require("./SHA3")
 local ZeroState = SHA3.ZeroState_Internal
 local CopyState = SHA3.CopyState_Internal
@@ -265,7 +263,7 @@ local function KMACCore(Data: buffer, Key: buffer, Output: buffer, CustomBuffer:
 end
 
 @native
-function KMAC.KMAC128(Message: buffer, Key: buffer, Output: buffer, Customization: buffer?, AsHex: boolean?): buffer
+function KMAC.KMAC128(Message: buffer, Key: buffer, Output: buffer, Customization: buffer?): buffer
 	if typeof(Message) ~= "buffer" then
 		error(`Message must be a buffer, got {typeof(Message)}`, 2)
 	end
@@ -280,15 +278,11 @@ function KMAC.KMAC128(Message: buffer, Key: buffer, Output: buffer, Customizatio
 	end
 
 	KMACCore(Message, Key, Output, Customization, 168, EMPTY_CUSTOM_STATE_128)
-
-	if AsHex then
-		return ToHexBuffer(Output)
-	end
 	return Output
 end
 
 @native
-function KMAC.KMAC256(Message: buffer, Key: buffer, Output: buffer, Customization: buffer?, AsHex: boolean?): buffer
+function KMAC.KMAC256(Message: buffer, Key: buffer, Output: buffer, Customization: buffer?): buffer
 	if typeof(Message) ~= "buffer" then
 		error(`Message must be a buffer, got {typeof(Message)}`, 2)
 	end
@@ -303,10 +297,6 @@ function KMAC.KMAC256(Message: buffer, Key: buffer, Output: buffer, Customizatio
 	end
 
 	KMACCore(Message, Key, Output, Customization, 136, EMPTY_CUSTOM_STATE_256)
-
-	if AsHex then
-		return ToHexBuffer(Output)
-	end
 	return Output
 end
 

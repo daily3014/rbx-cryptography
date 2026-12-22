@@ -8,26 +8,23 @@
 	Sizes:
 		Digest: 20 bytes
 
-	Return type: buffer, hex characters when AsHex is true
+	Return type: buffer
 	Example usage:
 		local Message = buffer.fromstring("Hello World")
 
 		--------Usage Case 1--------
 		local HashBuffer = SHA1.Digest(Message)
-		local HexBuffer = SHA1.Digest(Message, nil, true)
 
 		--------Usage Case 2--------
 		local OptionalSalt = buffer.fromstring("Salty")
-		local HexBuffer = SHA1.Digest(Message, OptionalSalt, true)
+		local SaltedHash = SHA1.Digest(Message, OptionalSalt)
 --]=]
 
 --!strict
 --!optimize 2
 
-local Conversions = require("../Utilities/Conversions")
 local Caches = require("../Caches")
 local Lazy = require("../Lazy")
-local ToHexBuffer = Conversions.ToHexBuffer
 
 local STATE: buffer = buffer.create(20)
 local TAIL: buffer = buffer.create(128)
@@ -122,7 +119,7 @@ local function FeedSalted(Message: buffer, MessageLength: number, Salt: buffer, 
 end
 
 @native
-local function SHA1(Message: buffer, Salt: buffer?, AsHex: boolean?): buffer
+local function SHA1(Message: buffer, Salt: buffer?): buffer
 	if typeof(Message) ~= "buffer" then
 		error(`Message must be a buffer, got {typeof(Message)}`, 2)
 	end
@@ -170,9 +167,6 @@ local function SHA1(Message: buffer, Salt: buffer?, AsHex: boolean?): buffer
 	buffer.writeu32(Result, 0, bit32.byteswap(buffer.readu32(State, 0))); buffer.writeu32(Result, 4, bit32.byteswap(buffer.readu32(State, 4))); buffer.writeu32(Result, 8, bit32.byteswap(buffer.readu32(State, 8))); buffer.writeu32(Result, 12, bit32.byteswap(buffer.readu32(State, 12))); buffer.writeu32(Result, 16, bit32.byteswap(buffer.readu32(State, 16)))
 	-- stylua: ignore end
 
-	if AsHex then
-		return ToHexBuffer(Result)
-	end
 	return Result
 end
 

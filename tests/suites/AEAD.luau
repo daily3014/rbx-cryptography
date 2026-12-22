@@ -48,7 +48,7 @@ type AeadData = {
 local CHACHA20_VECTORS = require("../tadashi/chacha20_poly1305_test") :: any
 local XCHACHA20_VECTORS = require("../tadashi/xchacha20_poly1305_test") :: any
 
-local function RunAeadTests(Data: AeadData, IsXChaCha: boolean)
+local function RunAeadTests(Data: AeadData, Cipher: typeof(AEAD.ChaCha20Poly1305))
 	for GroupIndex, Group in ipairs(Data.testGroups) do
 		local IvSize = Group.ivSize
 		local KeySize = Group.keySize
@@ -78,34 +78,19 @@ local function RunAeadTests(Data: AeadData, IsXChaCha: boolean)
 						local ExpectedTag = FromHex(Test.tag)
 
 						if ExpectedResult == "valid" then
-							local Ct, Tag
-							if IsXChaCha then
-								Ct, Tag = AEAD.Encrypt(Msg, Key, Iv, Aad, true)
-							else
-								Ct, Tag = AEAD.Encrypt(Msg, Key, Iv, Aad)
-							end
+							local Ct, Tag = Cipher.Encrypt(Msg, Key, Iv, Aad)
 
 							Testing.Expect(BuffersEqual(Ct, ExpectedCt)).ToBe(true)
 							Testing.Expect(BuffersEqual(Tag, ExpectedTag)).ToBe(true)
 
-							local Plaintext
-							if IsXChaCha then
-								Plaintext = AEAD.Decrypt(Ct, Key, Iv, Tag, Aad, true)
-							else
-								Plaintext = AEAD.Decrypt(Ct, Key, Iv, Tag, Aad)
-							end
+							local Plaintext = Cipher.Decrypt(Ct, Key, Iv, Tag, Aad)
 
 							Testing.Expect(Plaintext).ToBeDefined()
 							if Plaintext then
 								Testing.Expect(BuffersEqual(Plaintext, Msg)).ToBe(true)
 							end
 						elseif ExpectedResult == "invalid" then
-							local Ok, Plaintext
-							if IsXChaCha then
-								Ok, Plaintext = pcall(AEAD.Decrypt, ExpectedCt, Key, Iv, ExpectedTag, Aad, true)
-							else
-								Ok, Plaintext = pcall(AEAD.Decrypt, ExpectedCt, Key, Iv, ExpectedTag, Aad, nil, nil)
-							end
+							local Ok, Plaintext = pcall(Cipher.Decrypt, ExpectedCt, Key, Iv, ExpectedTag, Aad)
 
 							Testing.Expect(Ok == false or Plaintext == nil).ToBe(true)
 						end
@@ -118,12 +103,12 @@ end
 
 Testing.Describe("ChaCha20-Poly1305 Tadashi Tests", function()
 	local Data = CHACHA20_VECTORS
-	RunAeadTests(Data, false)
+	RunAeadTests(Data, AEAD.ChaCha20Poly1305)
 end)
 
 Testing.Describe("XChaCha20-Poly1305 Tadashi Tests", function()
 	local Data = XCHACHA20_VECTORS
-	RunAeadTests(Data, true)
+	RunAeadTests(Data, AEAD.XChaCha20Poly1305)
 end)
 
 return 0

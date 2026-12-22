@@ -220,6 +220,6 @@ function X25519.ClearCaches(): ()
 	FieldPrime.ClearCaches()
 end
 
-Caches.Register(X25519.ClearCaches, "X25519")
+Caches.Register(X25519.ClearCaches)
 
 return table.freeze(X25519)

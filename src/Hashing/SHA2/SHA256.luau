@@ -4,21 +4,18 @@
 	Sizes:
 		Digest: 32 bytes
 
-	Return type: buffer, hex characters when AsHex is true
+	Return type: buffer
 
 	Example usage:
 		local Message = buffer.fromstring("Hello World")
 		local HashBuffer = SHA256.Digest(Message)
-		local HexBuffer = SHA256.Digest(Message, true)
 --]=]
 
 --!strict
 --!optimize 2
 
-local Conversions = require("../../Utilities/Conversions")
 local Lazy = require("../../Lazy")
 local Caches = require("../../Caches")
-local ToHexBuffer = Conversions.ToHexBuffer
 
 local CARRY = 2 ^ -32
 
@@ -30,8 +27,8 @@ local IV_224: buffer = buffer.fromstring("\xD8\x9E\x05\xC1\x07\xD5\x7C\x36\x17\x
 local STATE: buffer = buffer.create(32)
 local TAIL: buffer = buffer.create(64)
 
-local FormatMessageError: (unknown) -> string
-FormatMessageError = function(Message: unknown): string
+@noinline
+local function FormatMessageError(Message: unknown): string
 	return `Message must be a buffer, got {typeof(Message)}`
 end
 
@@ -122,16 +119,12 @@ local function Digest(Message: buffer, InitialState: buffer, OutputBytes: number
 end
 
 @native
-local function SHA256(Message: buffer, AsHex: boolean?): buffer
+local function SHA256(Message: buffer): buffer
 	if typeof(Message) ~= "buffer" then
 		error(FormatMessageError(Message), 2)
 	end
 
-	local Result = Digest(Message, IV_256, 32)
-	if AsHex then
-		return ToHexBuffer(Result)
-	end
-	return Result
+	return Digest(Message, IV_256, 32)
 end
 
 local function ClearCaches(): ()

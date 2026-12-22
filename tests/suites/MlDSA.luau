@@ -57,22 +57,22 @@ local MLDSA_VARIANTS = {
 	{
 		Name = "ML-DSA-44",
 		Vectors = require("../tadashi/mldsa_44_test") :: any,
-		Params = MlDsa.ML_DSA_44,
+		Params = MlDsa.MLDSA44,
 	},
 	{
 		Name = "ML-DSA-65",
 		Vectors = require("../tadashi/mldsa_65_test") :: any,
-		Params = MlDsa.ML_DSA_65,
+		Params = MlDsa.MLDSA65,
 	},
 	{
 		Name = "ML-DSA-87",
 		Vectors = require("../tadashi/mldsa_87_test") :: any,
-		Params = MlDsa.ML_DSA_87,
+		Params = MlDsa.MLDSA87,
 	},
 }
 
 local function Sha3_256Hex(Data: buffer): string
-	return buffer.tostring(SHA3.SHA3_256.Digest(Data, true))
+	return ToHex(SHA3.SHA3_256.Digest(Data))
 end
 
 local function SecretKeyFor(Group: MlDsaGroup, Test: MlDsaTest, Params: any): buffer
@@ -81,18 +81,21 @@ local function SecretKeyFor(Group: MlDsaGroup, Test: MlDsaTest, Params: any): bu
 	end
 
 	local Seed = FromHex((Test.seed or Group.privateSeed) :: string)
-	local Pk = buffer.create(Params.PubKeyByteLen)
-	local Sk = buffer.create(Params.SecKeyByteLen)
-	Params.KeyGen(Seed, Pk, Sk)
+	local _, Sk = Params.KeyGen(Seed)
 	return Sk
 end
 
-local function Sign(Group: MlDsaGroup, Test: MlDsaTest, Params: any, Sig: buffer): boolean
+local function Sign(Group: MlDsaGroup, Test: MlDsaTest, Params: any, Sig: buffer): buffer?
 	local Sk = SecretKeyFor(Group, Test, Params)
-	local Rnd = FromHex(Test.rnd or DETERMINISTIC_RND)
 	if Test.msg then
-		return Params.Sign(FromHex(Test.msg), Rnd, Sk, FromHex(Test.ctx or ""), Sig)
+		local Msg = FromHex(Test.msg)
+		local Ctx: buffer? = if Test.ctx ~= nil then FromHex(Test.ctx) else nil
+		if Test.rnd then
+			return Params.Sign_Internal(Msg, FromHex(Test.rnd), Sk, Ctx, Sig)
+		end
+		return Params.SignDeterministic(Msg, Sk, Ctx, Sig)
 	end
+	local Rnd = FromHex(Test.rnd or DETERMINISTIC_RND)
 	return Params.SignMu(FromHex(Test.mu :: string), Rnd, Sk, Sig)
 end
 
@@ -111,26 +114,24 @@ local function RunMlDsaTests(Data: MlDsaData, Params: any)
 				Testing.Test(TestName, function()
 					if Group.type == "MlDsaKeyGen" then
 						local Seed = FromHex(Test.seed :: string)
-						local Pk = buffer.create(Params.PubKeyByteLen)
-						local Sk = buffer.create(Params.SecKeyByteLen)
-						Params.KeyGen(Seed, Pk, Sk)
+						local Pk, Sk = Params.KeyGen(Seed)
 						Testing.Expect(Sha3_256Hex(Pk)).ToBe(Test.pkSha3_256 :: string)
 						Testing.Expect(Sha3_256Hex(Sk)).ToBe(Test.skSha3_256 :: string)
 					elseif Group.type == "MlDsaSign" then
 						local Sig = buffer.create(Params.SigByteLen)
-						local SignOk, Ok = pcall(Sign, Group, Test, Params, Sig)
+						local SignOk, Result = pcall(Sign, Group, Test, Params, Sig)
 						if Test.result == "invalid" then
-							Testing.Expect(SignOk == false or Ok == false).ToBe(true)
+							Testing.Expect(SignOk == false or Result == nil).ToBe(true)
 						else
-							Testing.Expect(SignOk and Ok == true).ToBe(true)
+							Testing.Expect(SignOk and Result == Sig).ToBe(true)
 							Testing.Expect(ToHex(Sig)).ToBe(Test.sig :: string)
 						end
 					elseif Group.type == "MlDsaVerify" then
 						local Pk = FromHex((Test.pk or Group.publicKey) :: string)
-						local Ctx = FromHex(Test.ctx or "")
+						local Ctx: buffer? = if Test.ctx ~= nil and #Test.ctx > 0 then FromHex(Test.ctx) else nil
 						local Msg = FromHex(Test.msg :: string)
 						local Sig = FromHex(Test.sig :: string)
-						local Verified = Params.Verify(Msg, Pk, Ctx, Sig)
+						local Verified = Params.Verify(Msg, Pk, Sig, Ctx)
 						Testing.Expect(Verified).ToBe(Test.result == "valid")
 					end
 				end)
@@ -144,5 +145,35 @@ for _, Variant in ipairs(MLDSA_VARIANTS) do
 		RunMlDsaTests(Variant.Vectors, Variant.Params)
 	end)
 end
+
+Testing.Describe("ML-DSA Sign draws randomness and defaults Context and Output", function()
+	for _, Variant in ipairs(MLDSA_VARIANTS) do
+		Testing.Test(Variant.Name, function()
+			local Scheme = Variant.Params
+			local PublicKey, SecretKey = Scheme.GenerateKeys()
+			local Message = buffer.fromstring("post-quantum signature")
+
+			local First = Scheme.Sign(Message, SecretKey)
+			local Second = Scheme.Sign(Message, SecretKey)
+			Testing.Expect(First).ToBeDefined()
+			Testing.Expect(Second).ToBeDefined()
+			Testing.Expect(ToHex(First :: buffer)).Never.ToBe(ToHex(Second :: buffer))
+			Testing.Expect(Scheme.Verify(Message, PublicKey, First :: buffer)).ToBe(true)
+			Testing.Expect(Scheme.Verify(Message, PublicKey, Second :: buffer)).ToBe(true)
+
+			local Det1 = Scheme.SignDeterministic(Message, SecretKey)
+			local Det2 = Scheme.SignDeterministic(Message, SecretKey)
+			Testing.Expect(Det1).ToBeDefined()
+			Testing.Expect(ToHex(Det1 :: buffer)).ToBe(ToHex(Det2 :: buffer))
+			Testing.Expect(Scheme.Verify(Message, PublicKey, Det1 :: buffer)).ToBe(true)
+
+			local Context = buffer.fromstring("trade-v1")
+			local WithCtx = Scheme.Sign(Message, SecretKey, Context)
+			Testing.Expect(WithCtx).ToBeDefined()
+			Testing.Expect(Scheme.Verify(Message, PublicKey, WithCtx :: buffer, Context)).ToBe(true)
+			Testing.Expect(Scheme.Verify(Message, PublicKey, WithCtx :: buffer)).ToBe(false)
+		end)
+	end
+end)
 
 return 0

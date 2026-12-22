@@ -14,9 +14,10 @@ local Testing = require("../")
 
 local Hashing = require("../../src/Hashing")
 local FromHex = Testing.FromHex
+local ToHex = Testing.ToHex
 
-type Mac = (Message: buffer, Key: buffer, AsHex: boolean?) -> buffer
-type KeyedMac = (Key: buffer) -> (Message: buffer, AsHex: boolean?) -> buffer
+type Mac = (Message: buffer, Key: buffer) -> buffer
+type KeyedMac = (Key: buffer) -> (Message: buffer) -> buffer
 
 type HmacTest = {
 	tcId: number,
@@ -72,10 +73,10 @@ local function RunHmacTests(Data: HmacData, Mac: Mac, Keyed: KeyedMac)
 				Testing.Test(TestName, function()
 					local Key = FromHex(Test.key)
 					local Msg = FromHex(Test.msg)
-					local Tag = Mac(Msg, Key, true)
-					Testing.Expect(buffer.tostring(Tag)).ToBe(Test.tag)
-					local KeyedTag = Keyed(Key)(Msg, true)
-					Testing.Expect(buffer.tostring(KeyedTag)).ToBe(Test.tag)
+					local Tag = Mac(Msg, Key)
+					Testing.Expect(ToHex(Tag)).ToBe(Test.tag)
+					local KeyedTag = Keyed(Key)(Msg)
+					Testing.Expect(ToHex(KeyedTag)).ToBe(Test.tag)
 				end)
 			end
 		end)
@@ -103,8 +104,8 @@ Testing.Describe("HMAC over hashes with no state-level path (RFC 2202)", functio
 		Testing.Test(`{Case.Name} case {Index}`, function()
 			local Key = FromHex(Case.Key)
 			local Data = buffer.fromstring(Case.Data)
-			Testing.Expect(buffer.tostring(Case.Mac(Data, Key, true))).ToBe(Case.Tag)
-			Testing.Expect(buffer.tostring(Case.Keyed(Key)(Data, true))).ToBe(Case.Tag)
+			Testing.Expect(ToHex(Case.Mac(Data, Key))).ToBe(Case.Tag)
+			Testing.Expect(ToHex(Case.Keyed(Key)(Data))).ToBe(Case.Tag)
 		end)
 	end
 end)
@@ -143,10 +144,10 @@ local SHA3_HMAC_CASES: { { Name: string, Mac: Mac, Keyed: KeyedMac, Key: buffer,
 Testing.Describe("HMAC and KeyedHMAC over SHA-3 family", function()
 	for _, Case in SHA3_HMAC_CASES do
 		Testing.Test(Case.Name, function()
-			Testing.Expect(buffer.tostring(Case.Mac(Case.Data, Case.Key, true))).ToBe(Case.Tag)
+			Testing.Expect(ToHex(Case.Mac(Case.Data, Case.Key))).ToBe(Case.Tag)
 			local Prepared = Case.Keyed(Case.Key)
-			Testing.Expect(buffer.tostring(Prepared(Case.Data, true))).ToBe(Case.Tag)
-			Testing.Expect(buffer.tostring(Prepared(Case.Data, true))).ToBe(Case.Tag)
+			Testing.Expect(ToHex(Prepared(Case.Data))).ToBe(Case.Tag)
+			Testing.Expect(ToHex(Prepared(Case.Data))).ToBe(Case.Tag)
 		end)
 	end
 end)

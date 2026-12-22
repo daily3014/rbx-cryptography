@@ -13,6 +13,7 @@ local Testing = require("../")
 
 local SHA256 = require("../../src/Hashing/SHA2/SHA256").Digest
 local FromHex = Testing.FromHex
+local ToHex = Testing.ToHex
 
 type HashTest = {
 	tcId: number,
@@ -57,7 +58,7 @@ Testing.Describe("SHA-256 Tadashi Tests", function()
 						then Testing.ExpandPattern(Test.msgPattern.pattern, Test.msgPattern.length)
 						else FromHex(Test.msg :: string)
 
-					Testing.Expect(buffer.tostring(SHA256(Msg, true))).ToBe(Test.digest)
+					Testing.Expect(ToHex(SHA256(Msg))).ToBe(Test.digest)
 				end)
 			end
 		end)

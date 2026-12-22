@@ -61,28 +61,33 @@ type MlKemData = {
 	testGroups: { MlKemGroup },
 }
 
-local MLKEM_VARIANTS = {
+type MlKemScheme = typeof(MlKem.MLKEM512)
+
+local MLKEM_VARIANTS: { { Name: string, Vectors: any, Scheme: MlKemScheme } } = {
 	{
 		Name = "ML-KEM-512",
 		Vectors = require("../tadashi/mlkem_512_test") :: any,
+		Scheme = MlKem.MLKEM512,
 	},
 	{
 		Name = "ML-KEM-768",
 		Vectors = require("../tadashi/mlkem_768_test") :: any,
+		Scheme = MlKem.MLKEM768,
 	},
 	{
 		Name = "ML-KEM-1024",
 		Vectors = require("../tadashi/mlkem_1024_test") :: any,
+		Scheme = MlKem.MLKEM1024,
 	},
 }
 
 local function Sha3_256Hex(Data: buffer): string
-	return buffer.tostring(SHA3.SHA3_256.Digest(Data, true))
+	return ToHex(SHA3.SHA3_256.Digest(Data))
 end
 
-local function KeysFor(Test: MlKemTest, K: number, Eta1: number): (buffer, buffer)
+local function KeysFor(Test: MlKemTest, Scheme: MlKemScheme): (buffer, buffer)
 	if not Test.seed then
-		return MlKem.KeyGen(K, Eta1, FromHex(Test.d :: string), FromHex(Test.z :: string))
+		return Scheme.KeyGen(FromHex(Test.d :: string), FromHex(Test.z :: string))
 	end
 
 	local Seed = FromHex(Test.seed)
@@ -94,16 +99,10 @@ local function KeysFor(Test: MlKemTest, K: number, Eta1: number): (buffer, buffe
 	local Z = buffer.create(32)
 	buffer.copy(D, 0, Seed, 0, 32)
 	buffer.copy(Z, 0, Seed, 32, 32)
-	return MlKem.KeyGen(K, Eta1, D, Z)
+	return Scheme.KeyGen(D, Z)
 end
 
-local function RunMlKemTests(Data: MlKemData)
-	local K = Data.params.k
-	local Eta1 = Data.params.eta1
-	local Eta2 = Data.params.eta2
-	local Du = Data.params.du
-	local Dv = Data.params.dv
-
+local function RunMlKemTests(Data: MlKemData, Scheme: MlKemScheme)
 	for GroupIndex, Group in ipairs(Data.testGroups) do
 		Testing.Describe(`Group_{GroupIndex}: {Data.algorithm} ({Group.type})`, function()
 			for _, Test in ipairs(Group.tests) do
@@ -117,7 +116,7 @@ local function RunMlKemTests(Data: MlKemData)
 
 				Testing.Test(TestName, function()
 					if Group.type == "MlKemKeyGen" then
-						local Ek, Dk = KeysFor(Test, K, Eta1)
+						local Ek, Dk = KeysFor(Test, Scheme)
 						if Test.ek then
 							Testing.Expect(ToHex(Ek)).ToBe(Test.ek)
 							Testing.Expect(ToHex(Dk)).ToBe(Test.dk :: string)
@@ -130,17 +129,17 @@ local function RunMlKemTests(Data: MlKemData)
 						if Test.ekOverride and #Test.ekOverride > 0 then
 							Ek = FromHex(Test.ekOverride)
 						else
-							Ek = (KeysFor(Test, K, Eta1))
+							Ek = (KeysFor(Test, Scheme))
 						end
 
 						local Msg = FromHex(Test.msg :: string)
 
 						if Test.result == "invalid" then
-							local Ct, Shared = MlKem.Encapsulate_Internal(Msg, K, Eta1, Eta2, Du, Dv, Ek)
+							local Ct, Shared = Scheme.Encapsulate_Internal(Msg, Ek)
 							Testing.Expect(Ct).ToBeNil()
 							Testing.Expect(Shared).ToBeNil()
 						else
-							local Ct, Shared = MlKem.Encapsulate_Internal(Msg, K, Eta1, Eta2, Du, Dv, Ek)
+							local Ct, Shared = Scheme.Encapsulate_Internal(Msg, Ek)
 							Testing.Expect(Ct).ToBeDefined()
 							Testing.Expect(Shared).ToBeDefined()
 							if Ct and Shared then
@@ -153,7 +152,7 @@ local function RunMlKemTests(Data: MlKemData)
 						if Test.dkOverride and #Test.dkOverride > 0 then
 							Dk = FromHex(Test.dkOverride)
 						else
-							local KeysMade, Ek, DkFresh = pcall(KeysFor, Test, K, Eta1)
+							local KeysMade, Ek, DkFresh = pcall(KeysFor, Test, Scheme)
 							if KeysMade then
 								if Test.ek then
 									Testing.Expect(ToHex(Ek)).ToBe(Test.ek)
@@ -165,7 +164,7 @@ local function RunMlKemTests(Data: MlKemData)
 						local Shared: buffer? = nil
 						if Dk then
 							local Ct = FromHex(Test.ct :: string)
-							local Success, Result = pcall(MlKem.Decapsulate, Ct, K, Eta1, Eta2, Du, Dv, Dk)
+							local Success, Result = pcall(Scheme.Decapsulate, Ct, Dk)
 							if Success then
 								Shared = Result
 							end
@@ -187,14 +186,14 @@ end
 
 for _, Variant in ipairs(MLKEM_VARIANTS) do
 	Testing.Describe(`{Variant.Name} Tadashi Tests`, function()
-		RunMlKemTests(Variant.Vectors)
+		RunMlKemTests(Variant.Vectors, Variant.Scheme)
 	end)
 end
 
-local SCHEMES: { [string]: typeof(MlKem.ML_KEM_512) } = {
-	ML_KEM_512 = MlKem.ML_KEM_512,
-	ML_KEM_768 = MlKem.ML_KEM_768,
-	ML_KEM_1024 = MlKem.ML_KEM_1024,
+local SCHEMES: { [string]: MlKemScheme } = {
+	MLKEM512 = MlKem.MLKEM512,
+	MLKEM768 = MlKem.MLKEM768,
+	MLKEM1024 = MlKem.MLKEM1024,
 }
 
 Testing.Describe("ML-KEM Encapsulate draws its own randomness", function()

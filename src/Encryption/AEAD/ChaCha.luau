@@ -46,8 +46,8 @@ local AEAD_KEY_BLOCK: buffer = buffer.create(64)
 
 local ChaCha = {}
 
-local FormatStreamError: (unknown, unknown, unknown, number) -> string
-FormatStreamError = function(Data: unknown, Key: unknown, Nonce: unknown, ExpectedNonceSize: number): string
+@noinline
+local function FormatStreamError(Data: unknown, Key: unknown, Nonce: unknown, ExpectedNonceSize: number): string
 	if Data == nil then
 		return "Data cannot be nil"
 	end
@@ -73,8 +73,8 @@ FormatStreamError = function(Data: unknown, Key: unknown, Nonce: unknown, Expect
 	return `Nonce must be exactly {ExpectedNonceSize} bytes long, got {buffer.len(Nonce)} bytes`
 end
 
-local FormatCounterError: (unknown, number) -> string
-FormatCounterError = function(Counter: unknown, DataLength: number): string
+@noinline
+local function FormatCounterError(Counter: unknown, DataLength: number): string
 	if typeof(Counter) ~= "number" then
 		return `Counter must be a number, got {typeof(Counter)}`
 	end
@@ -91,8 +91,8 @@ FormatCounterError = function(Counter: unknown, DataLength: number): string
 	return `Counter would exceed 2^32 blocks, got {Counter} with {BlockCount} blocks of data`
 end
 
-local FormatHChaChaError: (unknown, unknown) -> string
-FormatHChaChaError = function(Key: unknown, Nonce: unknown): string
+@noinline
+local function FormatHChaChaError(Key: unknown, Nonce: unknown): string
 	if Key == nil then
 		return "Key cannot be nil"
 	end

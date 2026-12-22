@@ -40,8 +40,8 @@ local TAIL: buffer = buffer.create(16)
 
 local Poly1305 = {}
 
-local FormatTagError: (unknown, unknown) -> string
-FormatTagError = function(Message: unknown, Key: unknown): string
+@noinline
+local function FormatTagError(Message: unknown, Key: unknown): string
 	if Message == nil then
 		return "Message cannot be nil"
 	end

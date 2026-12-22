@@ -4,20 +4,17 @@
 	Sizes:
 		Digest: 64 bytes
 
-	Return type: buffer, hex characters when AsHex is true
+	Return type: buffer
 	Example usage:
 		local Message = buffer.fromstring("Hello World")
 		local HashBuffer = SHA512.Digest(Message)
-		local HexBuffer = SHA512.Digest(Message, true)
 --]=]
 
 --!strict
 --!optimize 2
 
-local Conversions = require("../../Utilities/Conversions")
 local Lazy = require("../../Lazy")
 local Caches = require("../../Caches")
-local ToHexBuffer = Conversions.ToHexBuffer
 
 local CARRY = 2 ^ -32
 
@@ -112,19 +109,15 @@ end
 -- stylua: ignore end
 
 @native
-local function SHA512(Message: buffer, AsHex: boolean?): buffer
+local function SHA512(Message: buffer): buffer
 	if typeof(Message) ~= "buffer" then
 		error(`Message must be a buffer, got {typeof(Message)}`, 2)
 	end
 
-	local Result = Digest(Message, IV_512, 64)
-	if AsHex then
-		return ToHexBuffer(Result)
-	end
-	return Result
+	return Digest(Message, IV_512, 64)
 end
 
-local function ClearCaches()
+local function ClearCaches(): ()
 	buffer.fill(BUF, 0, 0, 1344)
 	buffer.fill(STATE, 0, 0)
 	buffer.fill(TAIL, 0, 0)

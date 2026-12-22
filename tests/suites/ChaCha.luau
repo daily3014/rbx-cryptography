@@ -15,7 +15,7 @@
 
 local Testing = require("../")
 
-local AEAD = require("../../src/Encryption/AEAD")
+local ChaCha = require("../../src/Encryption/AEAD/ChaCha")
 local FromHex = Testing.FromHex
 local ToHex = Testing.ToHex
 
@@ -65,7 +65,7 @@ local function RunChaChaTests(Data: ChaChaData, IsXChaCha: boolean)
 
 					if Group.type == "HChaCha20" then
 						local Nonce = FromHex(Test.nonce :: string)
-						local Subkey = AEAD.Internal.HChaCha20(Key, Nonce)
+						local Subkey = ChaCha.HChaCha20(Key, Nonce)
 						Testing.Expect(ToHex(Subkey)).ToBe(Test.subkey :: string)
 						return
 					end
@@ -74,7 +74,7 @@ local function RunChaChaTests(Data: ChaChaData, IsXChaCha: boolean)
 					local Msg = FromHex(Test.msg :: string)
 					local ExpectedCt = Test.ct :: string
 
-					local Crypt = if IsXChaCha then AEAD.XChaCha20 else AEAD.ChaCha20
+					local Crypt = if IsXChaCha then ChaCha.XChaCha20 else ChaCha.ChaCha20
 					local Success, Ct = pcall(Crypt, Msg, Key, Iv, Test.counter :: number)
 					if not Success then
 						Testing.Expect(Test.result).ToBe("acceptable")

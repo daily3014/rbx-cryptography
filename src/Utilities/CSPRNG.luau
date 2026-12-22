@@ -281,6 +281,9 @@ local function RandomStringError(Length: any, AsBuffer: any): string
 	if Length <= 0 then
 		return `Length must be bigger than 0, got {Length}`
 	end
+	if Length > MAX_SAFE_INTEGER then
+		return `Length must be at most 2^53, got {Length}`
+	end
 	if AsBuffer ~= nil and type(AsBuffer) ~= "boolean" then
 		return `AsBuffer must be a boolean or nil, got {typeof(AsBuffer)}`
 	end

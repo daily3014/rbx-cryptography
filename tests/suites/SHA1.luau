@@ -13,6 +13,7 @@ local Testing = require("../")
 
 local SHA1 = require("../../src/Hashing/SHA1")
 local FromHex = Testing.FromHex
+local ToHex = Testing.ToHex
 
 type HashTest = {
 	tcId: number,
@@ -52,7 +53,7 @@ Testing.Describe("SHA-1 Tadashi Tests", function()
 				end
 
 				Testing.Test(TestName, function()
-					Testing.Expect(buffer.tostring(SHA1.Digest(FromHex(Test.msg), nil, true))).ToBe(Test.digest)
+					Testing.Expect(ToHex(SHA1.Digest(FromHex(Test.msg)))).ToBe(Test.digest)
 				end)
 			end
 		end)

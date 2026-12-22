@@ -13,6 +13,7 @@ local Testing = require("../")
 
 local MD5 = require("../../src/Hashing/MD5")
 local FromHex = Testing.FromHex
+local ToHex = Testing.ToHex
 
 type HashTest = {
 	tcId: number,
@@ -52,7 +53,7 @@ Testing.Describe("MD5 Tadashi Tests", function()
 				end
 
 				Testing.Test(TestName, function()
-					Testing.Expect(buffer.tostring(MD5.Digest(FromHex(Test.msg), nil, true))).ToBe(Test.digest)
+					Testing.Expect(ToHex(MD5.Digest(FromHex(Test.msg)))).ToBe(Test.digest)
 				end)
 			end
 		end)

@@ -13,6 +13,7 @@ local Testing = require("../")
 
 local Blake3 = require("../../src/Hashing/Blake3")
 local FromHex = Testing.FromHex
+local ToHex = Testing.ToHex
 
 type Blake3Test = {
 	tcId: number,
@@ -48,11 +49,11 @@ local function VectorDigest(Test: Blake3Test): string
 
 	if Test.context and #Test.context > 0 then
 		local Fn = Blake3.DeriveKey(FromHex(Test.context))
-		return buffer.tostring(Fn(Msg, Test.outputLen, true))
+		return ToHex(Fn(Msg, Test.outputLen))
 	elseif Test.key and #Test.key > 0 then
-		return buffer.tostring(Blake3.DigestKeyed(Msg, FromHex(Test.key), Test.outputLen, true))
+		return ToHex(Blake3.DigestKeyed(Msg, FromHex(Test.key), Test.outputLen))
 	end
-	return buffer.tostring(Blake3.Digest(Msg, Test.outputLen, true))
+	return ToHex(Blake3.Digest(Msg, Test.outputLen))
 end
 
 Testing.Describe("BLAKE3 Tadashi Tests", function()

@@ -67,18 +67,18 @@ local FROM_HEX_SCRATCH: buffer = buffer.create(FROM_HEX_SCRATCH_BYTES)
 
 local Conversions = {}
 
-local FormatBufferError: (unknown) -> string
-FormatBufferError = function(Buffer: unknown): string
+@noinline
+local function FormatBufferError(Buffer: unknown): string
 	return `Buffer must be a buffer, got {typeof(Buffer)}`
 end
 
-local FormatOutputTypeError: (unknown) -> string
-FormatOutputTypeError = function(Output: unknown): string
+@noinline
+local function FormatOutputTypeError(Output: unknown): string
 	return `Output must be a buffer, got {typeof(Output)}`
 end
 
-local FormatOutputSizeError: (number, number) -> string
-FormatOutputSizeError = function(Required: number, Actual: number): string
+@noinline
+local function FormatOutputSizeError(Required: number, Actual: number): string
 	return `Output buffer must be at least {Required} bytes long, got {Actual}`
 end
 

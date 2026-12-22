@@ -14,7 +14,7 @@ local Testing = require("../")
 
 local Hashing = require("../../src/Hashing")
 
-type Derive = (IKM: buffer, Salt: buffer?, Info: buffer?, Length: number) -> buffer
+type Derive = (IKM: buffer, Length: number, Info: buffer?, Salt: buffer?) -> buffer
 local FromHex = Testing.FromHex
 local ToHex = Testing.ToHex
 
@@ -77,10 +77,10 @@ local function RunHkdfTests(Data: HkdfData, Derive: Derive)
 					local Info: buffer? = if buffer.len(InfoBuf) > 0 then InfoBuf else nil
 
 					if Test.result == "invalid" then
-						local Ok = pcall(Derive, Ikm, Salt, Info, Test.outputLen)
+						local Ok = pcall(Derive, Ikm, Test.outputLen, Info, Salt)
 						Testing.Expect(Ok).ToBe(false)
 					else
-						local Okm = Derive(Ikm, Salt, Info, Test.outputLen)
+						local Okm = Derive(Ikm, Test.outputLen, Info, Salt)
 						Testing.Expect(ToHex(Okm)).ToBe(Test.okm)
 					end
 				end)
@@ -101,9 +101,9 @@ Testing.Describe("HKDF with no salt (RFC 5869 test case 3)", function()
 		local IKM = FromHex(string.rep("0b", 22))
 		local Expected = "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8"
 		local Derive = Hashing.SHA2.SHA256.HKDF
-		Testing.Expect(ToHex(Derive(IKM, nil, nil, 42))).ToBe(Expected)
-		Testing.Expect(ToHex(Derive(IKM, buffer.create(0), buffer.create(0), 42))).ToBe(Expected)
-		Testing.Expect(ToHex(Derive(IKM, buffer.create(32), nil, 42))).ToBe(Expected)
+		Testing.Expect(ToHex(Derive(IKM, 42))).ToBe(Expected)
+		Testing.Expect(ToHex(Derive(IKM, 42, buffer.create(0), buffer.create(0)))).ToBe(Expected)
+		Testing.Expect(ToHex(Derive(IKM, 42, nil, buffer.create(32)))).ToBe(Expected)
 	end)
 end)
 
@@ -120,9 +120,9 @@ Testing.Describe("HKDF over SHA-3 family", function()
 	local Info = FromHex("f0f1f2f3f4f5f6f7f8f9")
 	for _, Case in SHA3_HKDF_CASES do
 		Testing.Test(`{Case.Name} salted and unsalted`, function()
-			Testing.Expect(ToHex(Case.Derive(IKM, Salt, Info, Case.SaltedLen))).ToBe(Case.SaltedOkm)
-			Testing.Expect(ToHex(Case.Derive(IKM, nil, nil, Case.UnsaltedLen))).ToBe(Case.UnsaltedOkm)
-			Testing.Expect(ToHex(Case.Derive(IKM, buffer.create(0), buffer.create(0), Case.UnsaltedLen))).ToBe(Case.UnsaltedOkm)
+			Testing.Expect(ToHex(Case.Derive(IKM, Case.SaltedLen, Info, Salt))).ToBe(Case.SaltedOkm)
+			Testing.Expect(ToHex(Case.Derive(IKM, Case.UnsaltedLen))).ToBe(Case.UnsaltedOkm)
+			Testing.Expect(ToHex(Case.Derive(IKM, Case.UnsaltedLen, buffer.create(0), buffer.create(0)))).ToBe(Case.UnsaltedOkm)
 		end)
 	end
 end)
@@ -130,21 +130,21 @@ end)
 Testing.Describe("Family HKDF argument checks", function()
 	Testing.Test("bad arguments error", function()
 		local Derive = Hashing.SHA2.SHA256.HKDF
-		Testing.Expect((pcall(Derive, nil :: any, nil, nil, 32))).ToBe(false)
-		Testing.Expect((pcall(Derive, buffer.create(4), "salt" :: any, nil, 32))).ToBe(false)
-		Testing.Expect((pcall(Derive, buffer.create(4), nil, 5 :: any, 32))).ToBe(false)
-		Testing.Expect((pcall(Derive, buffer.create(4), nil, nil, -1))).ToBe(false)
-		Testing.Expect((pcall(Derive, buffer.create(4), nil, nil, 1.5))).ToBe(false)
-		Testing.Expect((pcall(Derive, buffer.create(4), nil, nil, 0 / 0))).ToBe(false)
-		Testing.Expect((pcall(Derive, buffer.create(4), nil, nil, "32" :: any))).ToBe(false)
-		Testing.Expect((pcall(Derive, buffer.create(4), nil, nil, 255 * 32))).ToBe(true)
-		Testing.Expect((pcall(Derive, buffer.create(4), nil, nil, 255 * 32 + 1))).ToBe(false)
-		Testing.Expect((pcall(Hashing.SHA3.SHA3_512.HKDF, buffer.create(4), nil, nil, 255 * 64 + 1))).ToBe(false)
+		Testing.Expect((pcall(Derive, nil :: any, 32))).ToBe(false)
+		Testing.Expect((pcall(Derive, buffer.create(4), 32, nil, "salt" :: any))).ToBe(false)
+		Testing.Expect((pcall(Derive, buffer.create(4), 32, 5 :: any))).ToBe(false)
+		Testing.Expect((pcall(Derive, buffer.create(4), -1))).ToBe(false)
+		Testing.Expect((pcall(Derive, buffer.create(4), 1.5))).ToBe(false)
+		Testing.Expect((pcall(Derive, buffer.create(4), 0 / 0))).ToBe(false)
+		Testing.Expect((pcall(Derive, buffer.create(4), "32" :: any))).ToBe(false)
+		Testing.Expect((pcall(Derive, buffer.create(4), 255 * 32))).ToBe(true)
+		Testing.Expect((pcall(Derive, buffer.create(4), 255 * 32 + 1))).ToBe(false)
+		Testing.Expect((pcall(Hashing.SHA3.SHA3_512.HKDF, buffer.create(4), 255 * 64 + 1))).ToBe(false)
 	end)
 
 	Testing.Test("the error names the caller", function()
 		local Derive = Hashing.MD5.HKDF
-		local _, Problem = pcall(function() Derive(buffer.create(4), nil, nil, -1) end)
+		local _, Problem = pcall(function() Derive(buffer.create(4), -1) end)
 		Testing.Expect(string.find(tostring(Problem), "suites/HKDF.luau:", 1, true) ~= nil).ToBe(true)
 	end)
 end)

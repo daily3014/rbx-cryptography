@@ -33,6 +33,7 @@ local Verification = Cryptography.Verification
 local Key16 = Filled(16, 1)
 local Key32 = Filled(32, 2)
 local Nonce = Filled(12, 3)
+local Nonce24 = Filled(24, 3)
 local Short = Filled(100, 4)
 local Long = Filled(5000, 5)
 
@@ -47,9 +48,17 @@ local CASES: { { Name: string, Run: () -> string } } = {
 		local C, T = Encryption.AES.Encrypt(Long, ZeroKey, Nonce)
 		return Joined(C, T)
 	end },
-	{ Name = "ChaCha20-Poly1305", Run = function()
-		local C, T = Encryption.AEAD.Encrypt(Long, Key32, Nonce)
-		return Joined(C, T, Encryption.AEAD.Decrypt(C, Key32, Nonce, T), Encryption.AEAD.Poly1305(Short, Key32))
+	{ Name = "ChaCha20-Poly1305 and XChaCha20-Poly1305", Run = function()
+		local C1, T1 = Encryption.ChaCha20Poly1305.Encrypt(Long, Key32, Nonce)
+		local C2, T2 = Encryption.XChaCha20Poly1305.Encrypt(Long, Key32, Nonce24)
+		return Joined(
+			C1,
+			T1,
+			Encryption.ChaCha20Poly1305.Decrypt(C1, Key32, Nonce, T1),
+			C2,
+			T2,
+			Encryption.XChaCha20Poly1305.Decrypt(C2, Key32, Nonce24, T2)
+		)
 	end },
 	{ Name = "HMAC, KeyedHMAC and HKDF", Run = function()
 		local Mac = Hashing.SHA2.SHA512.KeyedHMAC(Key32)
@@ -57,10 +66,10 @@ local CASES: { { Name: string, Run: () -> string } } = {
 		return Joined(
 			Hashing.SHA2.SHA256.HMAC(Long, Key32),
 			Mac(Short),
-			Hashing.SHA2.SHA256.HKDF(Key32, Key16, Short, 100),
+			Hashing.SHA2.SHA256.HKDF(Key32, 100, Short, Key16),
 			Hashing.SHA3.SHA3_256.HMAC(Long, Key32),
 			Sha3Mac(Short),
-			Hashing.SHA3.SHA3_256.HKDF(Key32, Key16, Short, 100),
+			Hashing.SHA3.SHA3_256.HKDF(Key32, 100, Short, Key16),
 			Hashing.MD5.HMAC(Short, Key32)
 		)
 	end },
@@ -77,26 +86,24 @@ local CASES: { { Name: string, Run: () -> string } } = {
 		local Hex = Utilities.Conversions.ToHex(Short)
 		return Joined(Utilities.XOR(Long, Filled(7, 6)), buffer.fromstring(Hex), Utilities.Conversions.FromHex(Hex))
 	end },
-	{ Name = "EdDSA and X25519", Run = function()
-		local PublicKey = Verification.EdDSA.PublicKey(Key32)
-		local Signature = Verification.EdDSA.Sign(Short, Key32, PublicKey)
-		local Valid = Verification.EdDSA.Verify(Short, PublicKey, Signature)
-		local Shared = Verification.EdDSA.X25519.Exchange(Key32, Verification.EdDSA.X25519.PublicKey(Filled(32, 9)))
+	{ Name = "Ed25519 and X25519", Run = function()
+		local PublicKey = Verification.Ed25519.PublicKey(Key32)
+		local Signature = Verification.Ed25519.Sign(Short, Key32, PublicKey)
+		local Valid = Verification.Ed25519.Verify(Short, PublicKey, Signature)
+		local Shared = Verification.X25519.Exchange(Key32, Verification.X25519.PublicKey(Filled(32, 9)))
 		return Joined(PublicKey, Signature, buffer.fromstring(tostring(Valid)), Shared)
 	end },
 	{ Name = "ML-KEM", Run = function()
-		local Scheme = Verification.MlKEM.ML_KEM_768
+		local Scheme = Verification.MLKEM768
 		local PublicKey, SecretKey = Scheme.KeyGen(Key32, Filled(32, 7))
 		local Ciphertext, Shared = Scheme.Encapsulate_Internal(Filled(32, 8), PublicKey)
 		return Joined(PublicKey, Ciphertext, Shared, Scheme.Decapsulate(Ciphertext :: buffer, SecretKey))
 	end },
 	{ Name = "ML-DSA", Run = function()
-		local Scheme = Verification.MlDSA.ML_DSA_44
-		local PublicKey, SecretKey = buffer.create(Scheme.PubKeyByteLen), buffer.create(Scheme.SecKeyByteLen)
-		Scheme.KeyGen(Key32, PublicKey, SecretKey)
-		local Signature = buffer.create(Scheme.SigByteLen)
-		Scheme.Sign(Short, Key32, SecretKey, buffer.create(0), Signature)
-		local Valid = Scheme.Verify(Short, PublicKey, buffer.create(0), Signature)
+		local Scheme = Verification.MLDSA44
+		local PublicKey, SecretKey = Scheme.KeyGen(Key32)
+		local Signature = Scheme.SignDeterministic(Short, SecretKey)
+		local Valid = Signature ~= nil and Scheme.Verify(Short, PublicKey, Signature)
 		return Joined(PublicKey, Signature, buffer.fromstring(tostring(Valid)))
 	end },
 }
@@ -158,13 +165,19 @@ Testing.Describe("ClearCaches and Preload", function()
 		Testing.Expect((pcall(Cryptography.Preload, 5 :: any))).ToBe(false)
 		Testing.Expect((pcall(Cryptography.Preload, "Hashing/SHA2/SHA256"))).ToBe(true)
 		Testing.Expect((pcall(Cryptography.Preload, "Hashing/Blake3"))).ToBe(true)
+		Testing.Expect((pcall(Cryptography.Preload, "Encryption/ChaCha20Poly1305"))).ToBe(true)
+		Testing.Expect((pcall(Cryptography.Preload, "Encryption/XChaCha20Poly1305"))).ToBe(true)
+		Testing.Expect((pcall(Cryptography.Preload, "Verification/Ed25519"))).ToBe(true)
+		Testing.Expect((pcall(Cryptography.Preload, "Verification/X25519"))).ToBe(true)
+		Testing.Expect((pcall(Cryptography.Preload, "Verification/MLKEM768"))).ToBe(true)
+		Testing.Expect((pcall(Cryptography.Preload, "Verification/MLDSA65"))).ToBe(true)
 		Testing.Expect(ErrorBlamesCaller(function() Cryptography.Preload("Hashing/NoSuchAlgorithm") end, "src/init")).ToBe(true)
 		Testing.Expect(ErrorBlamesCaller(function() Cryptography.Preload("Hashing/NoSuchAlgorithm") end, "src/Lazy")).ToBe(true)
 	end)
 
-	Testing.Test("ML-KEM SecretsEqual errors point at the caller", function()
-		Testing.Expect(ErrorBlamesCaller(function() Verification.MlKEM.SecretsEqual(5 :: any, buffer.create(1)) end, "MlKEM/init")).ToBe(true)
-		Testing.Expect(Verification.MlKEM.SecretsEqual(buffer.fromstring("ab"), buffer.fromstring("ab"))).ToBe(true)
+	Testing.Test("CtCompare errors point at the caller", function()
+		Testing.Expect(ErrorBlamesCaller(function() Utilities.CtCompare(5 :: any, buffer.create(1)) end, "Utilities/Functions")).ToBe(true)
+		Testing.Expect(Utilities.CtCompare(buffer.fromstring("ab"), buffer.fromstring("ab"))).ToBe(true)
 	end)
 end)
 

@@ -1,14 +1,14 @@
 --[=[
-	Cryptography library: EdDSA (Ed25519)
+	Cryptography library: Ed25519
 
 	Example usage:
 		local SecretKey = CSPRNG.RandomBytes(32)
-		local PublicKey = EdDSA.PublicKey(SecretKey)
+		local PublicKey = Ed25519.PublicKey(SecretKey)
 
 		local Message = buffer.fromstring("Hello World")
-		local Signature = EdDSA.Sign(Message, SecretKey, PublicKey)
+		local Signature = Ed25519.Sign(Message, SecretKey, PublicKey)
 
-		local IsValid = EdDSA.Verify(Message, PublicKey, Signature)
+		local IsValid = Ed25519.Verify(Message, PublicKey, Signature)
 --]=]
 
 --!strict
@@ -20,7 +20,6 @@ local SHA512Digest = SHA512Module.Digest_Internal
 local SHA512_IV = SHA512Module.IV_512
 local Edwards25519 = require("@self/Edwards25519")
 local ScalarSplit = require("@self/ScalarSplit")
-local Lazy = require("../Lazy")
 local Caches = require("../Caches")
 
 local ED25519_SECRET_KEY_SIZE = 32
@@ -338,24 +337,19 @@ local function ClearCaches(): ()
 	end
 	table.clear(VERIFY_KEYS)
 
-	Caches.Clear("X25519")
 	Edwards25519.ClearCaches()
 	FieldQuadratic.ClearCaches()
 	ScalarSplit.ClearCaches()
 	SHA512Module.ClearCaches()
 end
 
-local EDDSA = Lazy.Attach({
+local Ed25519 = table.freeze({
 	PublicKey = DerivePublicKey,
 	Sign = Sign,
 	Verify = Verify,
 	ClearCaches = ClearCaches,
-}, {
-	X25519 = function()
-		return require("@self/X25519")
-	end,
 })
 
 Caches.Register(ClearCaches)
 
-return EDDSA
+return Ed25519

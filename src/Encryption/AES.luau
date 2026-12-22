@@ -80,8 +80,8 @@ type GhashBlockFn = (buffer, buffer, number, number) -> ()
 
 local AES = {}
 
-local FormatEncryptTypeError: (unknown, unknown, unknown, unknown) -> string
-FormatEncryptTypeError = function(Plaintext: unknown, Key: unknown, IV: unknown, AAD: unknown): string
+@noinline
+local function FormatEncryptTypeError(Plaintext: unknown, Key: unknown, IV: unknown, AAD: unknown): string
 	if typeof(Key) ~= "buffer" then
 		return `Key must be a buffer, got {typeof(Key)}`
 	end
@@ -94,16 +94,16 @@ FormatEncryptTypeError = function(Plaintext: unknown, Key: unknown, IV: unknown,
 	return `AAD must be a buffer or nil, got {typeof(AAD)}`
 end
 
-local FormatEncryptLengthError: (number, number) -> string
-FormatEncryptLengthError = function(KeyLength: number, IVLength: number): string
+@noinline
+local function FormatEncryptLengthError(KeyLength: number, IVLength: number): string
 	if KeyLength ~= 16 and KeyLength ~= 24 and KeyLength ~= 32 then
 		return `Key must be 16, 24 or 32 bytes long, got {KeyLength} bytes`
 	end
 	return `IV must be at least {MIN_IV_LENGTH} bytes long (12 recommended), got {IVLength} bytes`
 end
 
-local FormatKeyError: (unknown) -> string
-FormatKeyError = function(Key: unknown): string
+@noinline
+local function FormatKeyError(Key: unknown): string
 	if typeof(Key) ~= "buffer" then
 		return `Key must be a buffer, got {typeof(Key)}`
 	end

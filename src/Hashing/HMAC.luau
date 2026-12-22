@@ -1,13 +1,12 @@
 --[=[
 	Cryptography library: HMAC
 
-	Return type: buffer, hex characters when AsHex is true
+	Return type: buffer
 	Example usage:
 		local Message = buffer.fromstring("Hello World")
 		local Key = CSPRNG.RandomBytes(32)
 
 		local Result = SHA2.SHA256.HMAC(Message, Key)
-		local HexResult = SHA2.SHA256.HMAC(Message, Key, true)
 
 		local Mac = SHA2.SHA256.KeyedHMAC(Key)
 		local Tag = Mac(Message)
@@ -17,8 +16,6 @@
 --!optimize 2
 
 local Caches = require("../Caches")
-local Conversions = require("../Utilities/Conversions")
-local ToHexBuffer = Conversions.ToHexBuffer
 
 export type HashFunction = (Message: buffer, ...any) -> buffer
 
@@ -43,8 +40,8 @@ export type Spec = {
 	read State: StateParts?,
 }
 
-export type Mac = (Message: buffer, Key: buffer, AsHex: boolean?) -> buffer
-export type KeyedMac = (Message: buffer, AsHex: boolean?) -> buffer
+export type Mac = (Message: buffer, Key: buffer) -> buffer
+export type KeyedMac = (Message: buffer) -> buffer
 export type Prepared = (Message: buffer) -> buffer
 
 local INNER_PAD = 0x36363636
@@ -202,7 +199,7 @@ function HMAC.For(Spec: Spec): Mac
 	local Parts = Spec.State
 
 	if Parts then
-		return @native function(Message: buffer, Key: buffer, AsHex: boolean?): buffer
+		return @native function(Message: buffer, Key: buffer): buffer
 			if typeof(Message) ~= "buffer" then
 				error(`Message must be a buffer, got {typeof(Message)}`, 2)
 			end
@@ -210,15 +207,11 @@ function HMAC.For(Spec: Spec): Mac
 				error(`Key must be a buffer, got {typeof(Key)}`, 2)
 			end
 
-			local Digest = ComputeWithParts(Parts, BlockBytes, OutputBytes, Message, Key)
-			if AsHex then
-				return ToHexBuffer(Digest)
-			end
-			return Digest
+			return ComputeWithParts(Parts, BlockBytes, OutputBytes, Message, Key)
 		end
 	end
 
-	return @native function(Message: buffer, Key: buffer, AsHex: boolean?): buffer
+	return @native function(Message: buffer, Key: buffer): buffer
 		if typeof(Message) ~= "buffer" then
 			error(`Message must be a buffer, got {typeof(Message)}`, 2)
 		end
@@ -226,11 +219,7 @@ function HMAC.For(Spec: Spec): Mac
 			error(`Key must be a buffer, got {typeof(Key)}`, 2)
 		end
 
-		local Digest = ComputeTwoPass(Hash, BlockBytes, Message, Key)
-		if AsHex then
-			return ToHexBuffer(Digest)
-		end
-		return Digest
+		return ComputeTwoPass(Hash, BlockBytes, Message, Key)
 	end
 end
 
@@ -242,16 +231,12 @@ function HMAC.KeyedFor(Spec: Spec): (Key: buffer) -> KeyedMac
 
 		local Mac = HMAC.Prepare(Spec, Key)
 
-		return @native function(Message: buffer, AsHex: boolean?): buffer
+		return @native function(Message: buffer): buffer
 			if typeof(Message) ~= "buffer" then
 				error(`Message must be a buffer, got {typeof(Message)}`, 2)
 			end
 
-			local Digest = Mac(Message)
-			if AsHex then
-				return ToHexBuffer(Digest)
-			end
-			return Digest
+			return Mac(Message)
 		end
 	end
 end

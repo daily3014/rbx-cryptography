@@ -5,20 +5,17 @@
 	Only use for legacy compatibility, checksums, or non-security purposes.
 	For security, use SHA256 or higher. ⚠️
 
-	Return type: buffer, hex characters when AsHex is true
+	Return type: buffer
 	Usage:
 		local Message = buffer.fromstring("Hello World")
 		local HashBuffer = MD5.Digest(Message)
-		local HexBuffer = MD5.Digest(Message, nil, true)
 --]=]
 
 --!strict
 --!optimize 2
 
-local Conversions = require("../Utilities/Conversions")
 local Caches = require("../Caches")
 local Lazy = require("../Lazy")
-local ToHexBuffer = Conversions.ToHexBuffer
 
 local STATE: buffer = buffer.create(16)
 local TAIL: buffer = buffer.create(128)
@@ -109,7 +106,7 @@ local function FeedSalted(Message: buffer, MessageLength: number, Salt: buffer, 
 end
 
 @native
-local function MD5(Message: buffer, Salt: buffer?, AsHex: boolean?): buffer
+local function MD5(Message: buffer, Salt: buffer?): buffer
 	if typeof(Message) ~= "buffer" then
 		error(`Message must be a buffer, got {typeof(Message)}`, 2)
 	end
@@ -157,9 +154,6 @@ local function MD5(Message: buffer, Salt: buffer?, AsHex: boolean?): buffer
 	buffer.writef64(Result, 0, buffer.readf64(State, 0))
 	buffer.writef64(Result, 8, buffer.readf64(State, 8))
 
-	if AsHex then
-		return ToHexBuffer(Result)
-	end
 	return Result
 end
 

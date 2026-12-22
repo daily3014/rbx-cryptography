@@ -6,14 +6,11 @@
 	Signing exits early per polynomial on rejection and is not constant-time.
 
 	Example usage:
-		local PubKey, SecKey = MLDSA.ML_DSA_44.GenerateKeys()
+		local PubKey, SecKey = MLDSA65.GenerateKeys()
 		local Message = buffer.fromstring("Hello World")
-		local Context = buffer.create(0)
-		local Signature = buffer.create(MLDSA.ML_DSA_44.SigByteLen)
-		local Random = MLDSA.CSPRNG.RandomBytes(32)
 
-		local Success = MLDSA.ML_DSA_44.Sign(Message, Random, SecKey, Context, Signature)
-		local Valid = MLDSA.ML_DSA_44.Verify(Message, PubKey, Context, Signature)
+		local Signature = MLDSA65.Sign(Message, SecKey)
+		local Valid = Signature ~= nil and MLDSA65.Verify(Message, PubKey, Signature)
 --]=]
 
 --!strict
@@ -69,6 +66,8 @@ local RHO_PRIME_INPUT: buffer = buffer.create(128)
 local RHO_PRIME: buffer = buffer.create(64)
 local MU_OUT: buffer = buffer.create(64)
 local MU_PREFIX: buffer = buffer.create(321)
+local EMPTY_CONTEXT: buffer = buffer.create(0)
+local ZERO_RND: buffer = buffer.create(RND_BYTE_LEN)
 
 local MAX_CACHED_KEYS = 8
 local SIGN_KEYS: { SignKey } = {}
@@ -418,10 +417,6 @@ end
 
 -- stylua: ignore
 local function VerifyCore(Msg: buffer, PubKey: buffer, Ctx: buffer, Sig: buffer, K: number, L: number, Gamma1: number, Gamma2: number, Tau: number, Beta: number, Omega: number, W1Bw: number, CTildaSize: number, Gamma1Bw: number, PubKeyByteLen: number, SigByteLen: number): boolean
-	if typeof(Ctx) ~= "buffer" then
-		error(`Context must be a buffer, got {typeof(Ctx)}`, 3)
-	end
-
 	if typeof(Msg) ~= "buffer" or typeof(PubKey) ~= "buffer" or typeof(Sig) ~= "buffer" then
 		return false
 	end
@@ -467,6 +462,31 @@ local function VerifyCore(Msg: buffer, PubKey: buffer, Ctx: buffer, Sig: buffer,
 	return CtCompareMask(Sig, CTilda, CTildaSize) ~= 0
 end
 
+local function ClearCaches(): ()
+	for _, Cached in SIGN_KEYS do
+		ZeroSignKey(Cached)
+	end
+	table.clear(SIGN_KEYS)
+	table.clear(VERIFY_KEYS)
+
+	buffer.fill(SEED_HASH_INPUT, 0, 0)
+	buffer.fill(SEED_HASH, 0, 0)
+	buffer.fill(RHO_PRIME_INPUT, 0, 0)
+	buffer.fill(RHO_PRIME, 0, 0)
+	buffer.fill(MU_OUT, 0, 0)
+	buffer.fill(MU_PREFIX, 0, 0)
+
+	local Work = SCRATCH
+	if Work then
+		ZeroScratch(Work)
+		SCRATCH = nil
+	end
+
+	NTT.ClearCaches()
+	Sampling.ClearCaches()
+	SHA3.ClearCaches()
+end
+
 local Dependencies = Lazy.Attach({}, {
 	CSPRNG = function()
 		return require("../Utilities/CSPRNG")
@@ -500,30 +520,102 @@ local function MakeScheme(K: number, L: number, D: number, Eta: number, Gamma1: 
 		SigningSeedByteLen = RND_BYTE_LEN,
 		SigByteLen = SigByteLen,
 
-		KeyGen = function(Seed: buffer, PublicKey: buffer, SecretKey: buffer): ()
+		KeyGen = function(Seed: buffer, PublicKey: buffer?, SecretKey: buffer?): (buffer, buffer)
 			if typeof(Seed) ~= "buffer" then
 				error(`Seed must be a buffer, got {typeof(Seed)}`, 2)
 			end
-			if typeof(PublicKey) ~= "buffer" then
-				error(`PublicKey must be a buffer, got {typeof(PublicKey)}`, 2)
+			if PublicKey ~= nil and typeof(PublicKey) ~= "buffer" then
+				error(`PublicKey must be a buffer or nil, got {typeof(PublicKey)}`, 2)
 			end
-			if typeof(SecretKey) ~= "buffer" then
-				error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
+			if SecretKey ~= nil and typeof(SecretKey) ~= "buffer" then
+				error(`SecretKey must be a buffer or nil, got {typeof(SecretKey)}`, 2)
 			end
 			if buffer.len(Seed) ~= KEYGEN_SEED_BYTE_LEN then
 				error(`Seed must be exactly {KEYGEN_SEED_BYTE_LEN} bytes long, got {buffer.len(Seed)} bytes`, 2)
 			end
-			if buffer.len(PublicKey) ~= PubKeyByteLen then
+			if PublicKey ~= nil and buffer.len(PublicKey) ~= PubKeyByteLen then
 				error(`PublicKey must be exactly {PubKeyByteLen} bytes long, got {buffer.len(PublicKey)} bytes`, 2)
+			end
+			if SecretKey ~= nil and buffer.len(SecretKey) ~= SecKeyByteLen then
+				error(`SecretKey must be exactly {SecKeyByteLen} bytes long, got {buffer.len(SecretKey)} bytes`, 2)
+			end
+
+			local PubBuf = PublicKey or buffer.create(PubKeyByteLen)
+			local SecBuf = SecretKey or buffer.create(SecKeyByteLen)
+			Keygen(Seed, PubBuf, SecBuf, K, L, D, Eta, W1Bw, CTildaSize, PubKeyByteLen)
+			return PubBuf, SecBuf
+		end,
+
+		Sign = function(Message: buffer, SecretKey: buffer, Context: buffer?, Output: buffer?): buffer?
+			if typeof(Message) ~= "buffer" then
+				error(`Message must be a buffer, got {typeof(Message)}`, 2)
+			end
+			if typeof(SecretKey) ~= "buffer" then
+				error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
+			end
+			if Context ~= nil and typeof(Context) ~= "buffer" then
+				error(`Context must be a buffer or nil, got {typeof(Context)}`, 2)
+			end
+			if Output ~= nil and typeof(Output) ~= "buffer" then
+				error(`Output must be a buffer or nil, got {typeof(Output)}`, 2)
 			end
 			if buffer.len(SecretKey) ~= SecKeyByteLen then
 				error(`SecretKey must be exactly {SecKeyByteLen} bytes long, got {buffer.len(SecretKey)} bytes`, 2)
 			end
+			if Output ~= nil and buffer.len(Output) ~= SigByteLen then
+				error(`Output must be exactly {SigByteLen} bytes long, got {buffer.len(Output)} bytes`, 2)
+			end
 
-			Keygen(Seed, PublicKey, SecretKey, K, L, D, Eta, W1Bw, CTildaSize, PubKeyByteLen)
+			local Ctx = Context or EMPTY_CONTEXT
+			if buffer.len(Ctx) > 255 then
+				return nil
+			end
+
+			local Rnd = Dependencies.CSPRNG.RandomBytes(RND_BYTE_LEN)
+			local Target = Output or buffer.create(SigByteLen)
+			HashMessageInto(SecretKey, 64, Ctx, Message, MU_OUT, 0)
+			-- stylua: ignore
+			if SignMuCore(MU_OUT, Rnd, SecretKey, Target, K, L, D, Eta, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw) then
+				return Target
+			end
+			return nil
 		end,
 
-		Sign = function(Message: buffer, Rnd: buffer, SecretKey: buffer, Context: buffer, Signature: buffer): boolean
+		SignDeterministic = function(Message: buffer, SecretKey: buffer, Context: buffer?, Output: buffer?): buffer?
+			if typeof(Message) ~= "buffer" then
+				error(`Message must be a buffer, got {typeof(Message)}`, 2)
+			end
+			if typeof(SecretKey) ~= "buffer" then
+				error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
+			end
+			if Context ~= nil and typeof(Context) ~= "buffer" then
+				error(`Context must be a buffer or nil, got {typeof(Context)}`, 2)
+			end
+			if Output ~= nil and typeof(Output) ~= "buffer" then
+				error(`Output must be a buffer or nil, got {typeof(Output)}`, 2)
+			end
+			if buffer.len(SecretKey) ~= SecKeyByteLen then
+				error(`SecretKey must be exactly {SecKeyByteLen} bytes long, got {buffer.len(SecretKey)} bytes`, 2)
+			end
+			if Output ~= nil and buffer.len(Output) ~= SigByteLen then
+				error(`Output must be exactly {SigByteLen} bytes long, got {buffer.len(Output)} bytes`, 2)
+			end
+
+			local Ctx = Context or EMPTY_CONTEXT
+			if buffer.len(Ctx) > 255 then
+				return nil
+			end
+
+			local Target = Output or buffer.create(SigByteLen)
+			HashMessageInto(SecretKey, 64, Ctx, Message, MU_OUT, 0)
+			-- stylua: ignore
+			if SignMuCore(MU_OUT, ZERO_RND, SecretKey, Target, K, L, D, Eta, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw) then
+				return Target
+			end
+			return nil
+		end,
+
+		Sign_Internal = function(Message: buffer, Rnd: buffer, SecretKey: buffer, Context: buffer?, Output: buffer?): buffer?
 			if typeof(Message) ~= "buffer" then
 				error(`Message must be a buffer, got {typeof(Message)}`, 2)
 			end
@@ -533,14 +625,11 @@ local function MakeScheme(K: number, L: number, D: number, Eta: number, Gamma1: 
 			if typeof(SecretKey) ~= "buffer" then
 				error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
 			end
-			if typeof(Context) ~= "buffer" then
-				error(`Context must be a buffer, got {typeof(Context)}`, 2)
+			if Context ~= nil and typeof(Context) ~= "buffer" then
+				error(`Context must be a buffer or nil, got {typeof(Context)}`, 2)
 			end
-			if typeof(Signature) ~= "buffer" then
-				error(`Signature must be a buffer, got {typeof(Signature)}`, 2)
-			end
-			if buffer.len(Context) > 255 then
-				return false
+			if Output ~= nil and typeof(Output) ~= "buffer" then
+				error(`Output must be a buffer or nil, got {typeof(Output)}`, 2)
 			end
 			if buffer.len(Rnd) ~= RND_BYTE_LEN then
 				error(`Rnd must be exactly {RND_BYTE_LEN} bytes long, got {buffer.len(Rnd)} bytes`, 2)
@@ -548,16 +637,25 @@ local function MakeScheme(K: number, L: number, D: number, Eta: number, Gamma1: 
 			if buffer.len(SecretKey) ~= SecKeyByteLen then
 				error(`SecretKey must be exactly {SecKeyByteLen} bytes long, got {buffer.len(SecretKey)} bytes`, 2)
 			end
-			if buffer.len(Signature) ~= SigByteLen then
-				error(`Signature must be exactly {SigByteLen} bytes long, got {buffer.len(Signature)} bytes`, 2)
+			if Output ~= nil and buffer.len(Output) ~= SigByteLen then
+				error(`Output must be exactly {SigByteLen} bytes long, got {buffer.len(Output)} bytes`, 2)
 			end
 
-			HashMessageInto(SecretKey, 64, Context, Message, MU_OUT, 0)
+			local Ctx = Context or EMPTY_CONTEXT
+			if buffer.len(Ctx) > 255 then
+				return nil
+			end
+
+			local Target = Output or buffer.create(SigByteLen)
+			HashMessageInto(SecretKey, 64, Ctx, Message, MU_OUT, 0)
 			-- stylua: ignore
-			return SignMuCore(MU_OUT, Rnd, SecretKey, Signature, K, L, D, Eta, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw)
+			if SignMuCore(MU_OUT, Rnd, SecretKey, Target, K, L, D, Eta, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw) then
+				return Target
+			end
+			return nil
 		end,
 
-		SignInternal = function(MPrime: buffer, Rnd: buffer, SecretKey: buffer, Signature: buffer): boolean
+		SignInternal = function(MPrime: buffer, Rnd: buffer, SecretKey: buffer, Output: buffer?): buffer?
 			if typeof(MPrime) ~= "buffer" then
 				error(`MPrime must be a buffer, got {typeof(MPrime)}`, 2)
 			end
@@ -567,8 +665,8 @@ local function MakeScheme(K: number, L: number, D: number, Eta: number, Gamma1: 
 			if typeof(SecretKey) ~= "buffer" then
 				error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
 			end
-			if typeof(Signature) ~= "buffer" then
-				error(`Signature must be a buffer, got {typeof(Signature)}`, 2)
+			if Output ~= nil and typeof(Output) ~= "buffer" then
+				error(`Output must be a buffer or nil, got {typeof(Output)}`, 2)
 			end
 			if buffer.len(Rnd) ~= RND_BYTE_LEN then
 				error(`Rnd must be exactly {RND_BYTE_LEN} bytes long, got {buffer.len(Rnd)} bytes`, 2)
@@ -576,16 +674,20 @@ local function MakeScheme(K: number, L: number, D: number, Eta: number, Gamma1: 
 			if buffer.len(SecretKey) ~= SecKeyByteLen then
 				error(`SecretKey must be exactly {SecKeyByteLen} bytes long, got {buffer.len(SecretKey)} bytes`, 2)
 			end
-			if buffer.len(Signature) ~= SigByteLen then
-				error(`Signature must be exactly {SigByteLen} bytes long, got {buffer.len(Signature)} bytes`, 2)
+			if Output ~= nil and buffer.len(Output) ~= SigByteLen then
+				error(`Output must be exactly {SigByteLen} bytes long, got {buffer.len(Output)} bytes`, 2)
 			end
 
+			local Target = Output or buffer.create(SigByteLen)
 			SHA3.SHAKE256_TwoPart_Into(SecretKey, 64, 64, MPrime, 0, buffer.len(MPrime), MU_OUT, 0, 64)
 			-- stylua: ignore
-			return SignMuCore(MU_OUT, Rnd, SecretKey, Signature, K, L, D, Eta, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw)
+			if SignMuCore(MU_OUT, Rnd, SecretKey, Target, K, L, D, Eta, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw) then
+				return Target
+			end
+			return nil
 		end,
 
-		SignMu = function(Mu: buffer, Rnd: buffer, SecretKey: buffer, Signature: buffer): boolean
+		SignMu = function(Mu: buffer, Rnd: buffer, SecretKey: buffer, Output: buffer?): buffer?
 			if typeof(Mu) ~= "buffer" then
 				error(`Mu must be a buffer, got {typeof(Mu)}`, 2)
 			end
@@ -595,8 +697,8 @@ local function MakeScheme(K: number, L: number, D: number, Eta: number, Gamma1: 
 			if typeof(SecretKey) ~= "buffer" then
 				error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
 			end
-			if typeof(Signature) ~= "buffer" then
-				error(`Signature must be a buffer, got {typeof(Signature)}`, 2)
+			if Output ~= nil and typeof(Output) ~= "buffer" then
+				error(`Output must be a buffer or nil, got {typeof(Output)}`, 2)
 			end
 			if buffer.len(Mu) ~= 64 then
 				error(`Mu must be exactly 64 bytes long, got {buffer.len(Mu)} bytes`, 2)
@@ -607,17 +709,24 @@ local function MakeScheme(K: number, L: number, D: number, Eta: number, Gamma1: 
 			if buffer.len(SecretKey) ~= SecKeyByteLen then
 				error(`SecretKey must be exactly {SecKeyByteLen} bytes long, got {buffer.len(SecretKey)} bytes`, 2)
 			end
-			if buffer.len(Signature) ~= SigByteLen then
-				error(`Signature must be exactly {SigByteLen} bytes long, got {buffer.len(Signature)} bytes`, 2)
+			if Output ~= nil and buffer.len(Output) ~= SigByteLen then
+				error(`Output must be exactly {SigByteLen} bytes long, got {buffer.len(Output)} bytes`, 2)
 			end
 
+			local Target = Output or buffer.create(SigByteLen)
 			-- stylua: ignore
-			return SignMuCore(Mu, Rnd, SecretKey, Signature, K, L, D, Eta, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw)
+			if SignMuCore(Mu, Rnd, SecretKey, Target, K, L, D, Eta, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw) then
+				return Target
+			end
+			return nil
 		end,
 
-		Verify = function(Message: buffer, PublicKey: buffer, Context: buffer, Signature: buffer): boolean
+		Verify = function(Message: buffer, PublicKey: buffer, Signature: buffer, Context: buffer?): boolean
+			if Context ~= nil and typeof(Context) ~= "buffer" then
+				error(`Context must be a buffer or nil, got {typeof(Context)}`, 2)
+			end
 			-- stylua: ignore
-			return VerifyCore(Message, PublicKey, Context, Signature, K, L, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw, PubKeyByteLen, SigByteLen)
+			return VerifyCore(Message, PublicKey, Context or EMPTY_CONTEXT, Signature, K, L, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw, PubKeyByteLen, SigByteLen)
 		end,
 
 		GenerateKeys = function(): (buffer, buffer)
@@ -627,48 +736,18 @@ local function MakeScheme(K: number, L: number, D: number, Eta: number, Gamma1: 
 			Keygen(Seed, PubKey, SecKey, K, L, D, Eta, W1Bw, CTildaSize, PubKeyByteLen)
 			return PubKey, SecKey
 		end,
+
+		ClearCaches = ClearCaches,
 	}
 
 	return table.freeze(Scheme)
 end
 
-local function ClearCaches(): ()
-	for _, Cached in SIGN_KEYS do
-		ZeroSignKey(Cached)
-	end
-	table.clear(SIGN_KEYS)
-	table.clear(VERIFY_KEYS)
-
-	buffer.fill(SEED_HASH_INPUT, 0, 0)
-	buffer.fill(SEED_HASH, 0, 0)
-	buffer.fill(RHO_PRIME_INPUT, 0, 0)
-	buffer.fill(RHO_PRIME, 0, 0)
-	buffer.fill(MU_OUT, 0, 0)
-	buffer.fill(MU_PREFIX, 0, 0)
-
-	local Work = SCRATCH
-	if Work then
-		ZeroScratch(Work)
-		SCRATCH = nil
-	end
-
-	NTT.ClearCaches()
-	Sampling.ClearCaches()
-	SHA3.ClearCaches()
-end
-
-local Mldsa = Lazy.Attach({
-	ML_DSA_44 = MakeScheme(4, 4, 13, 2, 131072, 95232, 39, 78, 80, 128),
-	ML_DSA_65 = MakeScheme(6, 5, 13, 4, 524288, 261888, 49, 196, 55, 192),
-	ML_DSA_87 = MakeScheme(8, 7, 13, 2, 524288, 261888, 60, 120, 75, 256),
+local Mldsa = table.freeze({
+	MLDSA44 = MakeScheme(4, 4, 13, 2, 131072, 95232, 39, 78, 80, 128),
+	MLDSA65 = MakeScheme(6, 5, 13, 4, 524288, 261888, 49, 196, 55, 192),
+	MLDSA87 = MakeScheme(8, 7, 13, 2, 524288, 261888, 60, 120, 75, 256),
 	ClearCaches = ClearCaches,
-	PubKeyLen = PubKeyLen,
-	SecKeyLen = SecKeyLen,
-	SigLen = SigLen,
-}, {
-	CSPRNG = function()
-		return Dependencies.CSPRNG
-	end,
 })
 
 Caches.Register(ClearCaches)

@@ -21,6 +21,7 @@ local Testing = require("../")
 
 local SHA3 = require("../../src/Hashing/SHA3")
 local FromHex = Testing.FromHex
+local ToHex = Testing.ToHex
 
 type DigestTest = {
 	tcId: number,
@@ -82,7 +83,7 @@ local SHAKE_VECTORS = {
 	},
 }
 
-local function RunSha3Tests(Data: DigestData, HashFn: (buffer, boolean?) -> buffer)
+local function RunSha3Tests(Data: DigestData, HashFn: (buffer) -> buffer)
 	for GroupIndex, Group in ipairs(Data.testGroups) do
 		Testing.Describe(`Group_{GroupIndex}: {Data.algorithm}`, function()
 			for _, Test in ipairs(Group.tests) do
@@ -96,15 +97,15 @@ local function RunSha3Tests(Data: DigestData, HashFn: (buffer, boolean?) -> buff
 
 				Testing.Test(TestName, function()
 					local Msg = FromHex(Test.msg)
-					local Digest = HashFn(Msg, true)
-					Testing.Expect(buffer.tostring(Digest)).ToBe(Test.digest)
+					local Digest = HashFn(Msg)
+					Testing.Expect(ToHex(Digest)).ToBe(Test.digest)
 				end)
 			end
 		end)
 	end
 end
 
-local function RunShakeTests(Data: DigestData, ShakeFn: (buffer, number, boolean?) -> buffer)
+local function RunShakeTests(Data: DigestData, ShakeFn: (buffer, number) -> buffer)
 	for GroupIndex, Group in ipairs(Data.testGroups) do
 		Testing.Describe(`Group_{GroupIndex}: {Data.algorithm}`, function()
 			for _, Test in ipairs(Group.tests) do
@@ -118,8 +119,8 @@ local function RunShakeTests(Data: DigestData, ShakeFn: (buffer, number, boolean
 
 				Testing.Test(TestName, function()
 					local Msg = FromHex(Test.msg)
-					local Digest = ShakeFn(Msg, Test.outputLen :: number, true)
-					Testing.Expect(buffer.tostring(Digest)).ToBe(Test.digest)
+					local Digest = ShakeFn(Msg, Test.outputLen :: number)
+					Testing.Expect(ToHex(Digest)).ToBe(Test.digest)
 				end)
 			end
 		end)

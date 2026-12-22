@@ -1,9 +1,9 @@
 --[=[
-	Cryptography library: ChaCha20-Poly1305 AEAD
+	Cryptography library: ChaCha20-Poly1305 and XChaCha20-Poly1305 AEAD
 
 	Sizes:
 		Key: 32 bytes
-		Nonce: 12 bytes (24 with XChaCha20)
+		Nonce: 12 bytes (ChaCha20Poly1305), 24 bytes (XChaCha20Poly1305)
 		Tag: 16 bytes
 
 	Return type: buffer, buffer (ciphertext, tag)
@@ -16,8 +16,8 @@
 		local Nonce = CSPRNG.RandomBytes(12)
 		local AAD = buffer.fromstring("additional data")
 
-		local Ciphertext, Tag = AEAD.Encrypt(Plaintext, Key, Nonce, AAD, UseXChaCha20)
-		local DecryptedText = AEAD.Decrypt(Ciphertext, Key, Nonce, Tag, AAD, UseXChaCha20)
+		local Ciphertext, Tag = ChaCha20Poly1305.Encrypt(Plaintext, Key, Nonce, AAD)
+		local DecryptedText = ChaCha20Poly1305.Decrypt(Ciphertext, Key, Nonce, Tag, AAD)
 --]=]
 
 --!strict
@@ -36,18 +36,9 @@ local CHACHA20_NONCE_SIZE = 12
 local XCHACHA20_NONCE_SIZE = 24
 local POLY1305_TAG_SIZE = 16
 
-local AEAD = {
-	ChaCha20 = ChaCha.ChaCha20,
-	XChaCha20 = ChaCha.XChaCha20,
-	Poly1305 = Poly1305.Tag,
-	Internal = {
-		HChaCha20 = ChaCha.HChaCha20,
-	},
-}
-
-local FormatEncryptError: (unknown, unknown, unknown, unknown, unknown) -> string
 -- stylua: ignore
-FormatEncryptError = function(Plaintext: unknown, Key: unknown, Nonce: unknown, AAD: unknown, UseXChaCha20: unknown): string
+@noinline
+local function FormatEncryptError(Plaintext: unknown, Key: unknown, Nonce: unknown, AAD: unknown, NonceSize: number): string
 	if Plaintext == nil then
 		return "Plaintext cannot be nil"
 	end
@@ -63,10 +54,6 @@ FormatEncryptError = function(Plaintext: unknown, Key: unknown, Nonce: unknown, 
 	if buffer.len(Key) ~= CHACHA20_KEY_SIZE then
 		return `Key must be exactly {CHACHA20_KEY_SIZE} bytes long, got {buffer.len(Key)} bytes`
 	end
-	if UseXChaCha20 ~= nil and type(UseXChaCha20) ~= "boolean" then
-		return `UseXChaCha20 must be a boolean or nil, got {typeof(UseXChaCha20)}`
-	end
-	local NonceSize = if UseXChaCha20 == true then XCHACHA20_NONCE_SIZE else CHACHA20_NONCE_SIZE
 	if Nonce == nil then
 		return "Nonce cannot be nil"
 	end
@@ -79,8 +66,8 @@ FormatEncryptError = function(Plaintext: unknown, Key: unknown, Nonce: unknown, 
 	return `AAD must be a buffer or nil, got {typeof(AAD)}`
 end
 
-local FormatKeyError: (unknown) -> string
-FormatKeyError = function(Key: unknown): string
+@noinline
+local function FormatKeyError(Key: unknown): string
 	if Key == nil then
 		return "Key cannot be nil"
 	end
@@ -90,54 +77,50 @@ FormatKeyError = function(Key: unknown): string
 	return `Key must be exactly {CHACHA20_KEY_SIZE} bytes long, got {buffer.len(Key)} bytes`
 end
 
-local FormatXChaChaError: (unknown) -> string
-FormatXChaChaError = function(UseXChaCha20: unknown): string
-	return `UseXChaCha20 must be a boolean or nil, got {typeof(UseXChaCha20)}`
+local function MakeCipher(NonceSize: number, UseXChaCha20: boolean)
+	@native
+	local function Encrypt(Plaintext: buffer, Key: buffer, Nonce: buffer, AAD: buffer?): (buffer, buffer)
+		-- stylua: ignore
+		if typeof(Plaintext) ~= "buffer" or typeof(Key) ~= "buffer" or typeof(Nonce) ~= "buffer" or (AAD ~= nil and typeof(AAD) ~= "buffer") or buffer.len(Key) ~= CHACHA20_KEY_SIZE or buffer.len(Nonce) ~= NonceSize then
+			error(FormatEncryptError(Plaintext, Key, Nonce, AAD, NonceSize), 2)
+		end
+
+		local Ciphertext, AuthenticationKey = AeadEncrypt(Key, Nonce, UseXChaCha20, Plaintext)
+		local Tag = AeadTag(AuthenticationKey, AAD, Ciphertext)
+
+		return Ciphertext, Tag
+	end
+
+	@native
+	local function Decrypt(Ciphertext: buffer, Key: buffer, Nonce: buffer, Tag: buffer, AAD: buffer?): buffer?
+		if typeof(Key) ~= "buffer" or buffer.len(Key) ~= CHACHA20_KEY_SIZE then
+			error(FormatKeyError(Key), 2)
+		end
+
+		-- stylua: ignore
+		if typeof(Ciphertext) ~= "buffer" or typeof(Nonce) ~= "buffer" or typeof(Tag) ~= "buffer" or (AAD ~= nil and typeof(AAD) ~= "buffer") then
+			return nil
+		end
+
+		if buffer.len(Nonce) ~= NonceSize or buffer.len(Tag) ~= POLY1305_TAG_SIZE then
+			return nil
+		end
+
+		local State, AuthenticationKey = AeadKeySetup(Key, Nonce, UseXChaCha20)
+		if not AeadVerify(AuthenticationKey, AAD, Ciphertext, Tag) then
+			return nil
+		end
+
+		return AeadCrypt(State, Ciphertext)
+	end
+
+	return table.freeze({
+		Encrypt = Encrypt,
+		Decrypt = Decrypt,
+	})
 end
 
--- stylua: ignore
-@native
-function AEAD.Encrypt(Plaintext: buffer, Key: buffer, Nonce: buffer, AAD: buffer?, UseXChaCha20: boolean?): (buffer, buffer)
-	local XChaCha = UseXChaCha20 == true
-	local NonceSize = if XChaCha then XCHACHA20_NONCE_SIZE else CHACHA20_NONCE_SIZE
-	-- stylua: ignore
-	if typeof(Plaintext) ~= "buffer" or typeof(Key) ~= "buffer" or typeof(Nonce) ~= "buffer" or (UseXChaCha20 ~= nil and type(UseXChaCha20) ~= "boolean") or (AAD ~= nil and typeof(AAD) ~= "buffer") or buffer.len(Key) ~= CHACHA20_KEY_SIZE or buffer.len(Nonce) ~= NonceSize then
-		error(FormatEncryptError(Plaintext, Key, Nonce, AAD, UseXChaCha20), 2)
-	end
-
-	local Ciphertext, AuthenticationKey = AeadEncrypt(Key, Nonce, XChaCha, Plaintext)
-	local Tag = AeadTag(AuthenticationKey, AAD, Ciphertext)
-
-	return Ciphertext, Tag
-end
-
--- stylua: ignore
-@native
-function AEAD.Decrypt(Ciphertext: buffer, Key: buffer, Nonce: buffer, Tag: buffer, AAD: buffer?, UseXChaCha20: boolean?): buffer?
-	if typeof(Key) ~= "buffer" or buffer.len(Key) ~= CHACHA20_KEY_SIZE then
-		error(FormatKeyError(Key), 2)
-	end
-
-	-- stylua: ignore
-	if typeof(Ciphertext) ~= "buffer" or typeof(Nonce) ~= "buffer" or typeof(Tag) ~= "buffer" or (AAD ~= nil and typeof(AAD) ~= "buffer") then
-		return nil
-	end
-
-	if UseXChaCha20 ~= nil and type(UseXChaCha20) ~= "boolean" then
-		error(FormatXChaChaError(UseXChaCha20), 2)
-	end
-	local XChaCha = UseXChaCha20 == true
-	local RequiredNonceLength = if XChaCha then XCHACHA20_NONCE_SIZE else CHACHA20_NONCE_SIZE
-	if buffer.len(Nonce) ~= RequiredNonceLength or buffer.len(Tag) ~= POLY1305_TAG_SIZE then
-		return nil
-	end
-
-	local State, AuthenticationKey = AeadKeySetup(Key, Nonce, XChaCha)
-	if not AeadVerify(AuthenticationKey, AAD, Ciphertext, Tag) then
-		return nil
-	end
-
-	return AeadCrypt(State, Ciphertext)
-end
-
-return table.freeze(AEAD)
+return table.freeze({
+	ChaCha20Poly1305 = MakeCipher(CHACHA20_NONCE_SIZE, false),
+	XChaCha20Poly1305 = MakeCipher(XCHACHA20_NONCE_SIZE, true),
+})

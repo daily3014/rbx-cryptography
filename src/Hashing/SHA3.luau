@@ -9,22 +9,19 @@
 		SHAKE128 Digest: variable
 		SHAKE256 Digest: variable
 
-	Return type: buffer, hex characters when AsHex is true
+	Return type: buffer
 	Example usage:
 		local Message = buffer.fromstring("Hello World")
 
 		local HashBuffer1 = SHA3.SHA3_256.Digest(Message)
-		local HexBuffer1 = SHA3.SHA3_256.Digest(Message, true)
-		local HexBuffer2 = SHA3.SHAKE128.Digest(Message, 32, true)
+		local HashBuffer2 = SHA3.SHAKE128.Digest(Message, 32)
 --]=]
 
 --!strict
 --!optimize 2
 
-local Conversions = require("../Utilities/Conversions")
 local Caches = require("../Caches")
 local Lazy = require("../Lazy")
-local ToHexBuffer = Conversions.ToHexBuffer
 
 local SHA3 = {}
 
@@ -373,63 +370,51 @@ function SHA3.SHAKE256_TwoPart_Into(Part1: buffer, Offset1: number, Length1: num
 end
 
 @native
-local function SHA3_224(Message: buffer, AsHex: boolean?): buffer
+local function SHA3_224(Message: buffer): buffer
 	if typeof(Message) ~= "buffer" then
 		error(`Message must be a buffer, got {typeof(Message)}`, 2)
 	end
 
 	local Buf = buffer.create(28)
 	ProcessSpongeInto(Message, 0, buffer.len(Message), 144, Buf, 0, 28, 0x06)
-	if AsHex then
-		return ToHexBuffer(Buf)
-	end
 	return Buf
 end
 
 @native
-local function SHA3_256(Message: buffer, AsHex: boolean?): buffer
+local function SHA3_256(Message: buffer): buffer
 	if typeof(Message) ~= "buffer" then
 		error(`Message must be a buffer, got {typeof(Message)}`, 2)
 	end
 
 	local Buf = buffer.create(32)
 	ProcessSpongeInto(Message, 0, buffer.len(Message), 136, Buf, 0, 32, 0x06)
-	if AsHex then
-		return ToHexBuffer(Buf)
-	end
 	return Buf
 end
 
 @native
-local function SHA3_384(Message: buffer, AsHex: boolean?): buffer
+local function SHA3_384(Message: buffer): buffer
 	if typeof(Message) ~= "buffer" then
 		error(`Message must be a buffer, got {typeof(Message)}`, 2)
 	end
 
 	local Buf = buffer.create(48)
 	ProcessSpongeInto(Message, 0, buffer.len(Message), 104, Buf, 0, 48, 0x06)
-	if AsHex then
-		return ToHexBuffer(Buf)
-	end
 	return Buf
 end
 
 @native
-local function SHA3_512(Message: buffer, AsHex: boolean?): buffer
+local function SHA3_512(Message: buffer): buffer
 	if typeof(Message) ~= "buffer" then
 		error(`Message must be a buffer, got {typeof(Message)}`, 2)
 	end
 
 	local Buf = buffer.create(64)
 	ProcessSpongeInto(Message, 0, buffer.len(Message), 72, Buf, 0, 64, 0x06)
-	if AsHex then
-		return ToHexBuffer(Buf)
-	end
 	return Buf
 end
 
 @native
-local function SHAKE128(Message: buffer, OutputBytes: number, AsHex: boolean?): buffer
+local function SHAKE128(Message: buffer, OutputBytes: number): buffer
 	if typeof(Message) ~= "buffer" then
 		error(`Message must be a buffer, got {typeof(Message)}`, 2)
 	end
@@ -440,14 +425,11 @@ local function SHAKE128(Message: buffer, OutputBytes: number, AsHex: boolean?): 
 
 	local Buf = buffer.create(OutputBytes)
 	ProcessSpongeInto(Message, 0, buffer.len(Message), 168, Buf, 0, OutputBytes, 0x1F)
-	if AsHex then
-		return ToHexBuffer(Buf)
-	end
 	return Buf
 end
 
 @native
-local function SHAKE256(Message: buffer, OutputBytes: number, AsHex: boolean?): buffer
+local function SHAKE256(Message: buffer, OutputBytes: number): buffer
 	if typeof(Message) ~= "buffer" then
 		error(`Message must be a buffer, got {typeof(Message)}`, 2)
 	end
@@ -458,9 +440,6 @@ local function SHAKE256(Message: buffer, OutputBytes: number, AsHex: boolean?): 
 
 	local Buf = buffer.create(OutputBytes)
 	ProcessSpongeInto(Message, 0, buffer.len(Message), 136, Buf, 0, OutputBytes, 0x1F)
-	if AsHex then
-		return ToHexBuffer(Buf)
-	end
 	return Buf
 end
 
