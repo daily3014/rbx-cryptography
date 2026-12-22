@@ -658,10 +658,7 @@ do
 	local Expected = Utilities.XOR(Large, Key)
 	local ExpectedStr = buffer.tostring(Expected)
 
-	Run("XOR", "rbx-cryptography", MB_1, nil, function()
-		Utilities.XOR(Large, Key)
-	end)
-	Run("XOR", "rbx-cryptography (reusing buffer)", MB_1, function()
+	Run("XOR", "rbx-cryptography", MB_1, function()
 		Utilities.XOR(Large, Key, LargeOut)
 		return BuffersEqual(LargeOut, Expected)
 	end, function()

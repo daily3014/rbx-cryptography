@@ -144,8 +144,7 @@ Run("AES-256-GCM 50 KB", "RobloxGamerPro200007 CTR", function()
 	RobloxGamerPro.new(Key, RobloxGamerPro.modes.CTR, RobloxGamerPro.pads.None):Encrypt(AesData)
 end)
 local LargeOut = buffer.create(1048576)
-Run("XOR 1 MB", "rbx-cryptography", function() Utilities.XOR(Large, Key) end)
-Run("XOR 1 MB", "rbx-cryptography (reusing)", function() Utilities.XOR(Large, Key, LargeOut) end)
+Run("XOR 1 MB", "rbx-cryptography", function() Utilities.XOR(Large, Key, LargeOut) end)
 Run("XOR 1 MB", "Gamer", function() Gamer.XOR.crypt(Large, Key) end)
 
 local Ed25519 = Verification.Ed25519
