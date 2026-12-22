@@ -1,27 +1,9 @@
 --[=[
-	rbx-cryptography benchmark suite (standalone Luau CLI)
+	rbx-cryptography benchmark suite
 
 	Run with:
 		luau --codegen -O2 bench/compare.luau
-		luau --codegen -O2 bench/compare.luau -a SHA-256 XOR   -- optional case filter
-
-	Every case runs a correctness check first, warms up, calibrates a batch of at least
-	20 ms, and reports the best of 9 batches.
-
-	Optional competitor libraries live in the gitignored `bench/libs/` directory.
-	Missing libraries are skipped cleanly so this script always runs against
-	rbx-cryptography on its own.
-
-	Competitor sources:
-		- bench/libs/Hashlib/init.luau         HashLib (Egor Skriptunoff / boatbomber)
-		- bench/libs/Gamer.luau                Gamer Crypto v2.0.0 (@DarkGamer)
-		- bench/libs/CryptographyService/      CryptographyService (Util/*)
-		- bench/libs/Dekkonot/                 Dekkonot (SHA256, SHA512)
-		- bench/libs/MrRoblick.luau            chacha20-luau (@MrRoblick)
-		- bench/libs/EncryptedNet/             EncryptedNet ChaCha20 (Anavrins)
-		- bench/libs/AES/                      AES (@RobloxGamerPro200007)
-		- bench/libs/Reselim.luau              Base64 (@Reselim)
-		- bench/libs/Lute.luau                 Lute Base64
+		luau --codegen -O2 bench/compare.luau -a SHA-256 XOR
 ]=]
 
 --!native
