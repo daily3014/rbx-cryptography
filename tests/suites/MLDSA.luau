@@ -15,7 +15,7 @@
 
 local Testing = require("../")
 
-local MlDsa = require("../../src/Verification/MlDSA")
+local MlDsa = require("../../src/Verification/MLDSA")
 local SHA3 = require("../../src/Hashing/SHA3")
 local FromHex = Testing.FromHex
 local ToHex = Testing.ToHex

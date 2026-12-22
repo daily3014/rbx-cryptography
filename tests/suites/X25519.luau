@@ -11,7 +11,7 @@
 
 local Testing = require("../")
 
-local X25519 = require("../../src/Verification/EdDSA/X25519")
+local X25519 = require("../../src/Verification/X25519")
 local FromHex = Testing.FromHex
 local ToHex = Testing.ToHex
 

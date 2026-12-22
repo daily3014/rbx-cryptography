@@ -3,10 +3,10 @@
 
 local Testing = require("../")
 
-local Ed25519 = require("../../src/Verification/EdDSA")
-local X25519 = require("../../src/Verification/EdDSA/X25519")
-local MlDSA = require("../../src/Verification/MlDSA")
-local MlKEM = require("../../src/Verification/MlKEM")
+local Ed25519 = require("../../src/Verification/Ed25519")
+local X25519 = require("../../src/Verification/X25519")
+local MlDSA = require("../../src/Verification/MLDSA")
+local MlKEM = require("../../src/Verification/MLKEM")
 local AES = require("../../src/Encryption/AES")
 local AEAD = require("../../src/Encryption/AEAD")
 local Base64 = require("../../src/Utilities/Base64")

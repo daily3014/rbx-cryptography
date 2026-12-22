@@ -4,28 +4,28 @@ local Lazy = require("./Lazy")
 
 local Algorithms = Lazy.Group("Verification", {
 	Ed25519 = function()
-		return require("@self/EdDSA")
+		return require("@self/Ed25519")
 	end,
 	X25519 = function()
-		return require("@self/EdDSA/X25519")
+		return require("@self/X25519")
 	end,
 	MLKEM512 = function()
-		return require("@self/MlKEM").MLKEM512
+		return require("@self/MLKEM").MLKEM512
 	end,
 	MLKEM768 = function()
-		return require("@self/MlKEM").MLKEM768
+		return require("@self/MLKEM").MLKEM768
 	end,
 	MLKEM1024 = function()
-		return require("@self/MlKEM").MLKEM1024
+		return require("@self/MLKEM").MLKEM1024
 	end,
 	MLDSA44 = function()
-		return require("@self/MlDSA").MLDSA44
+		return require("@self/MLDSA").MLDSA44
 	end,
 	MLDSA65 = function()
-		return require("@self/MlDSA").MLDSA65
+		return require("@self/MLDSA").MLDSA65
 	end,
 	MLDSA87 = function()
-		return require("@self/MlDSA").MLDSA87
+		return require("@self/MLDSA").MLDSA87
 	end,
 })
 

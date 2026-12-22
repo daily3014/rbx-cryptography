@@ -11,7 +11,7 @@
 
 local Testing = require("../")
 
-local EDDSA = require("../../src/Verification/EdDSA")
+local EDDSA = require("../../src/Verification/Ed25519")
 local FromHex = Testing.FromHex
 local BuffersEqual = Testing.BuffersEqual
 
@@ -110,8 +110,8 @@ Testing.Describe("Ed25519 Tadashi Tests", function()
 
 		-- Cofactor-only signature: R shifted by order-2 point (0, -1), valid only under 8*(sB - kA - R) == O.
 		local SHA512 = require("../../src/Hashing/SHA2/SHA512")
-		local FieldQuadratic = require("../../src/Verification/EdDSA/FieldQuadratic")
-		local Edwards25519 = require("../../src/Verification/EdDSA/Edwards25519")
+		local FieldQuadratic = require("../../src/Verification/Ed25519/FieldQuadratic")
+		local Edwards25519 = require("../../src/Verification/Ed25519/Edwards25519")
 		local Scalar = buffer.create(32)
 		buffer.copy(Scalar, 0, SHA512.Digest(Sk), 0, 32)
 		buffer.writeu8(Scalar, 0, bit32.band(buffer.readu8(Scalar, 0), 0xF8))

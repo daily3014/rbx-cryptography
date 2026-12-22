@@ -75,8 +75,8 @@ When using this library, follow these recommendations:
 ### Algorithm Selection
 - **For hashing**: Use SHA2-256, SHA3-256, or BLAKE3
 - **For encryption**: Use ChaCha20 Poly1305 or AES GCM (authenticated encryption)
-- **For signatures**: Use Ed25519 or MlDSA for post quantum security
-- **For key exchange**: Use X25519 or MlKEM for post quantum security
+- **For signatures**: Use Ed25519 or ML-DSA for post quantum security
+- **For key exchange**: Use X25519 or ML-KEM for post quantum security
 
 ### Random Number Generation
 - Always use the CSPRNG util for key gen etc

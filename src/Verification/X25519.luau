@@ -14,12 +14,12 @@
 --!strict
 --!optimize 2
 
-local FieldPrime = require("./FieldPrime")
-local Curve25519 = require("./Curve25519")
-local Edwards25519 = require("./Edwards25519")
-local CtIsAllZero = require("../../Utilities/Functions").CtIsAllZero
+local FieldPrime = require("./Ed25519/FieldPrime")
+local Curve25519 = require("./Ed25519/Curve25519")
+local Edwards25519 = require("./Ed25519/Edwards25519")
+local CtIsAllZero = require("../Utilities/Functions").CtIsAllZero
 
-local Caches = require("../../Caches")
+local Caches = require("../Caches")
 local COORD_SIZE = 96
 local POINT_SIZE = 384
 local X25519_SECRET_KEY_SIZE = 32

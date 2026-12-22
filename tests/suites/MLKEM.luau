@@ -18,7 +18,7 @@
 
 local Testing = require("../")
 
-local MlKem = require("../../src/Verification/MlKEM")
+local MlKem = require("../../src/Verification/MLKEM")
 local SHA3 = require("../../src/Hashing/SHA3")
 local FromHex = Testing.FromHex
 local ToHex = Testing.ToHex
