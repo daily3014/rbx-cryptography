@@ -43,8 +43,9 @@ local ED25519_SECRET_KEY_SIZE = 32
 local ED25519_PUBLIC_KEY_SIZE = 32
 local ED25519_SIGNATURE_SIZE = 64
 local POINT_SIZE = 384
+local SCALAR_LIMB_SIZE = 96
 local BATCH_MSM_MIN = 16
-local MAX_MSM_CHUNK = 256
+local MAX_BATCH_CHUNK = 256
 local MAX_BISECT_FAILURES = 3
 
 export type Signer = {
@@ -67,18 +68,40 @@ type VerifierState = {
 	Cleared: boolean,
 }
 
+type BatchScratch = {
+	DecodedR: buffer,
+	Challenges: buffer,
+	Points: buffer,
+	Scalars: buffer,
+	GroupSums: buffer,
+}
+
+type BatchChunk = {
+	Scratch: BatchScratch,
+	OriginalIndices: { number },
+	States: { VerifierState },
+	Messages: { buffer },
+	Signatures: { buffer },
+	Weights: buffer,
+	Results: { boolean },
+	CandidateCount: number,
+	FailedSplits: number,
+}
+
 local SPLIT_HALVES: buffer = buffer.create(144)
 local SCALAR_BYTES: buffer = buffer.create(32)
 local CHALLENGE_BYTES: buffer = buffer.create(32)
-local SCALAR_A: buffer = buffer.create(96)
-local SCALAR_B: buffer = buffer.create(96)
-local SCALAR_Z: buffer = buffer.create(96)
-local SCALAR_SUM_B: buffer = buffer.create(96)
-local SCALAR_TMP: buffer = buffer.create(96)
+local SCALAR_A: buffer = buffer.create(SCALAR_LIMB_SIZE)
+local SCALAR_B: buffer = buffer.create(SCALAR_LIMB_SIZE)
+local SCALAR_Z: buffer = buffer.create(SCALAR_LIMB_SIZE)
+local SCALAR_SUM_B: buffer = buffer.create(SCALAR_LIMB_SIZE)
+local SCALAR_TMP: buffer = buffer.create(SCALAR_LIMB_SIZE)
+local SCALAR_ACCUMULATOR: buffer = buffer.create(SCALAR_LIMB_SIZE)
 local Z_BYTES32: buffer = buffer.create(32)
 local POINT_A: buffer = buffer.create(POINT_SIZE)
 local VERIFY_B_SCALARS: buffer = buffer.create(40)
 local VERIFY_R_TABLE: buffer = buffer.create(4 * POINT_SIZE)
+local BATCH_SCRATCH: BatchScratch? = nil
 
 local HASH_IN_SIZE = 4096
 local HASH_IN_SCRATCH: buffer = buffer.create(HASH_IN_SIZE)
@@ -391,136 +414,198 @@ local function NewVerifier(PublicKey: buffer): Verifier?
 	return Handle
 end
 
-local function CheckBatchSubrange(
-	CandIndices: { number },
-	StartPos: number,
-	EndPos: number,
-	States: { VerifierState },
-	SingleState: VerifierState?,
-	Signatures: { buffer },
-	DecodedR: buffer,
-	DecodedRSlot: { number },
-	Challenges: { buffer },
-	RandomWeights: buffer
-): boolean
-	local NumR = EndPos - StartPos + 1
-	local UniqueStates: { VerifierState } = {}
-	local StateToGroup: { [VerifierState]: number } = {}
-	local GroupSums: { buffer } = {}
+local function AcquireBatchScratch(): BatchScratch
+	local Scratch = BATCH_SCRATCH
+	if Scratch then
+		return Scratch
+	end
+	local Created: BatchScratch = {
+		DecodedR = buffer.create(MAX_BATCH_CHUNK * POINT_SIZE),
+		Challenges = buffer.create(MAX_BATCH_CHUNK * SCALAR_LIMB_SIZE),
+		Points = buffer.create(2 * MAX_BATCH_CHUNK * POINT_SIZE),
+		Scalars = buffer.create(2 * MAX_BATCH_CHUNK * 32),
+		GroupSums = buffer.create(MAX_BATCH_CHUNK * SCALAR_LIMB_SIZE),
+	}
+	BATCH_SCRATCH = Created
+	return Created
+end
 
-	for Pos = StartPos, EndPos do
-		local OrigIdx = CandIndices[Pos]
-		local St = SingleState or States[OrigIdx]
-		if not StateToGroup[St] then
-			local GroupIdx = #UniqueStates + 1
-			StateToGroup[St] = GroupIdx
-			UniqueStates[GroupIdx] = St
-			GroupSums[GroupIdx] = buffer.create(96)
+local function CheckBatchRange(Chunk: BatchChunk, StartSlot: number, EndSlot: number): boolean
+	local Scratch = Chunk.Scratch
+	local Points = Scratch.Points
+	local Scalars = Scratch.Scalars
+	local GroupSums = Scratch.GroupSums
+	local DecodedR = Scratch.DecodedR
+	local Challenges = Scratch.Challenges
+	local States = Chunk.States
+	local Signatures = Chunk.Signatures
+	local Weights = Chunk.Weights
+
+	local SignatureCount = EndSlot - StartSlot + 1
+	local UniqueStates: { VerifierState } = {}
+	local GroupByState: { [VerifierState]: number } = {}
+
+	for Slot = StartSlot, EndSlot do
+		local State = States[Slot]
+		if not GroupByState[State] then
+			local GroupIndex = #UniqueStates + 1
+			GroupByState[State] = GroupIndex
+			UniqueStates[GroupIndex] = State
+			buffer.fill(GroupSums, (GroupIndex - 1) * SCALAR_LIMB_SIZE, 0, SCALAR_LIMB_SIZE)
 		end
 	end
 
-	local NumA = #UniqueStates
-	local TotalPoints = NumR + NumA
-	local PointsBuf = buffer.create(TotalPoints * POINT_SIZE)
-	local ScalarsBuf = buffer.create(TotalPoints * 32)
-
+	local PublicKeyCount = #UniqueStates
 	buffer.fill(SCALAR_SUM_B, 0, 0)
 	buffer.fill(Z_BYTES32, 0, 0)
 
-	for Offset = 0, NumR - 1 do
-		local Pos = StartPos + Offset
-		local OrigIdx = CandIndices[Pos]
-		local St = SingleState or States[OrigIdx]
-		local Sig = Signatures[OrigIdx]
+	for Offset = 0, SignatureCount - 1 do
+		local Slot = StartSlot + Offset
+		local Signature = Signatures[Slot]
 
-		local WOff = (Pos - 1) * 16
-		buffer.copy(Z_BYTES32, 0, RandomWeights, WOff, 16)
+		buffer.copy(Z_BYTES32, 0, Weights, (Slot - 1) * 16, 16)
 		buffer.writeu8(Z_BYTES32, 0, bit32.bor(buffer.readu8(Z_BYTES32, 0), 1))
-		buffer.copy(ScalarsBuf, Offset * 32, Z_BYTES32, 0, 16)
-
-		local RSlot = DecodedRSlot[Pos]
-		buffer.copy(PointsBuf, Offset * POINT_SIZE, DecodedR, RSlot * POINT_SIZE, POINT_SIZE)
+		buffer.copy(Scalars, Offset * 32, Z_BYTES32, 0, 16)
+		buffer.copy(Points, Offset * POINT_SIZE, DecodedR, (Slot - 1) * POINT_SIZE, POINT_SIZE)
 
 		FieldQuadratic.Decode(Z_BYTES32, SCALAR_Z)
 
-		buffer.copy(SCALAR_BYTES, 0, Sig, 32, 32)
+		buffer.copy(SCALAR_BYTES, 0, Signature, 32, 32)
 		FieldQuadratic.Decode(SCALAR_BYTES, SCALAR_A)
 		FieldQuadratic.Mul(SCALAR_Z, SCALAR_A, SCALAR_TMP)
 		FieldQuadratic.Add(SCALAR_SUM_B, SCALAR_TMP, SCALAR_SUM_B)
 
-		FieldQuadratic.Mul(SCALAR_Z, Challenges[Pos], SCALAR_TMP)
-		local SumA = GroupSums[StateToGroup[St]]
-		FieldQuadratic.Add(SumA, SCALAR_TMP, SumA)
+		buffer.copy(SCALAR_A, 0, Challenges, (Slot - 1) * SCALAR_LIMB_SIZE, SCALAR_LIMB_SIZE)
+		FieldQuadratic.Mul(SCALAR_Z, SCALAR_A, SCALAR_TMP)
+
+		local GroupOffset = (GroupByState[States[Slot]] - 1) * SCALAR_LIMB_SIZE
+		buffer.copy(SCALAR_ACCUMULATOR, 0, GroupSums, GroupOffset, SCALAR_LIMB_SIZE)
+		FieldQuadratic.Add(SCALAR_ACCUMULATOR, SCALAR_TMP, SCALAR_ACCUMULATOR)
+		buffer.copy(GroupSums, GroupOffset, SCALAR_ACCUMULATOR, 0, SCALAR_LIMB_SIZE)
 	end
 
-	for GroupIdx = 1, NumA do
-		local PointSlot = NumR + GroupIdx - 1
-		buffer.copy(PointsBuf, PointSlot * POINT_SIZE, UniqueStates[GroupIdx].Point, 0, POINT_SIZE)
-		FieldQuadratic.EncodeIntoAt(GroupSums[GroupIdx], ScalarsBuf, PointSlot * 32)
+	for GroupIndex = 1, PublicKeyCount do
+		local PointSlot = SignatureCount + GroupIndex - 1
+		buffer.copy(Points, PointSlot * POINT_SIZE, UniqueStates[GroupIndex].Point, 0, POINT_SIZE)
+		buffer.copy(SCALAR_ACCUMULATOR, 0, GroupSums, (GroupIndex - 1) * SCALAR_LIMB_SIZE, SCALAR_LIMB_SIZE)
+		FieldQuadratic.EncodeIntoAt(SCALAR_ACCUMULATOR, Scalars, PointSlot * 32)
 	end
 
 	FieldQuadratic.EncodeInto(SCALAR_SUM_B, SCALAR_BYTES)
-	return Edwards25519.BatchVerifyCheck(SCALAR_BYTES, PointsBuf, ScalarsBuf, NumR, NumA)
+	return Edwards25519.BatchVerifyCheck(SCALAR_BYTES, Points, Scalars, SignatureCount, PublicKeyCount)
 end
 
-local function VerifyRangeIndividually(
-	CandIndices: { number },
-	StartPos: number,
-	EndPos: number,
-	States: { VerifierState },
-	SingleState: VerifierState?,
-	Messages: { buffer },
-	Signatures: { buffer },
-	Results: { boolean }
-): boolean
-	local SubAll = true
-	for Pos = StartPos, EndPos do
-		local OrigIdx = CandIndices[Pos]
-		local Ok = VerifyOne(SingleState or States[OrigIdx], Messages[OrigIdx], Signatures[OrigIdx])
-		Results[OrigIdx] = Ok
-		if not Ok then
-			SubAll = false
+local function VerifyBatchRangeIndividually(Chunk: BatchChunk, StartSlot: number, EndSlot: number): boolean
+	local OriginalIndices = Chunk.OriginalIndices
+	local States = Chunk.States
+	local Messages = Chunk.Messages
+	local Signatures = Chunk.Signatures
+	local Results = Chunk.Results
+	local AllValid = true
+
+	for Slot = StartSlot, EndSlot do
+		local Valid = VerifyOne(States[Slot], Messages[Slot], Signatures[Slot])
+		Results[OriginalIndices[Slot]] = Valid
+		if not Valid then
+			AllValid = false
 		end
 	end
-	return SubAll
+	return AllValid
 end
 
-local function BisectBatch(
-	CandIndices: { number },
-	StartPos: number,
-	EndPos: number,
-	States: { VerifierState },
-	SingleState: VerifierState?,
-	Messages: { buffer },
-	Signatures: { buffer },
-	DecodedR: buffer,
-	DecodedRSlot: { number },
-	Challenges: { buffer },
-	RandomWeights: buffer,
-	Results: { boolean },
-	FailureBudget: { Count: number }
-): boolean
-	local Length = EndPos - StartPos + 1
-	if Length <= BATCH_MSM_MIN or FailureBudget.Count >= MAX_BISECT_FAILURES then
-		return VerifyRangeIndividually(CandIndices, StartPos, EndPos, States, SingleState, Messages, Signatures, Results)
+local function ResolveBatchRange(Chunk: BatchChunk, StartSlot: number, EndSlot: number): boolean
+	local Length = EndSlot - StartSlot + 1
+	if Length <= BATCH_MSM_MIN or Chunk.FailedSplits >= MAX_BISECT_FAILURES then
+		return VerifyBatchRangeIndividually(Chunk, StartSlot, EndSlot)
 	end
 
-	if CheckBatchSubrange(CandIndices, StartPos, EndPos, States, SingleState, Signatures, DecodedR, DecodedRSlot, Challenges, RandomWeights) then
-		for Pos = StartPos, EndPos do
-			Results[CandIndices[Pos]] = true
+	if CheckBatchRange(Chunk, StartSlot, EndSlot) then
+		local OriginalIndices = Chunk.OriginalIndices
+		local Results = Chunk.Results
+		for Slot = StartSlot, EndSlot do
+			Results[OriginalIndices[Slot]] = true
 		end
 		return true
 	end
 
-	FailureBudget.Count += 1
-	if FailureBudget.Count >= MAX_BISECT_FAILURES then
-		return VerifyRangeIndividually(CandIndices, StartPos, EndPos, States, SingleState, Messages, Signatures, Results)
+	Chunk.FailedSplits += 1
+	if Chunk.FailedSplits >= MAX_BISECT_FAILURES then
+		return VerifyBatchRangeIndividually(Chunk, StartSlot, EndSlot)
 	end
 
-	local Mid = StartPos + math.floor((Length - 1) / 2)
-	local LeftOk = BisectBatch(CandIndices, StartPos, Mid, States, SingleState, Messages, Signatures, DecodedR, DecodedRSlot, Challenges, RandomWeights, Results, FailureBudget)
-	local RightOk = BisectBatch(CandIndices, Mid + 1, EndPos, States, SingleState, Messages, Signatures, DecodedR, DecodedRSlot, Challenges, RandomWeights, Results, FailureBudget)
-	return LeftOk and RightOk
+	local Middle = StartSlot + math.floor((Length - 1) / 2)
+	local LeftValid = ResolveBatchRange(Chunk, StartSlot, Middle)
+	local RightValid = ResolveBatchRange(Chunk, Middle + 1, EndSlot)
+	return LeftValid and RightValid
+end
+
+local function CollectBatchChunk(
+	Scratch: BatchScratch,
+	States: { VerifierState },
+	Messages: { buffer },
+	Signatures: { buffer },
+	Results: { boolean },
+	ChunkStart: number,
+	ChunkEnd: number
+): (BatchChunk?, boolean)
+	local DecodedR = Scratch.DecodedR
+	local Challenges = Scratch.Challenges
+	local OriginalIndices: { number } = {}
+	local CandidateStates: { VerifierState } = {}
+	local CandidateMessages: { buffer } = {}
+	local CandidateSignatures: { buffer } = {}
+	local CandidateCount = 0
+	local AllPassedPrefilter = true
+
+	for Index = ChunkStart, ChunkEnd do
+		local Message = Messages[Index]
+		local Signature = Signatures[Index]
+		local ValidHeader = typeof(Message) == "buffer"
+			and typeof(Signature) == "buffer"
+			and buffer.len(Signature) == ED25519_SIGNATURE_SIZE
+			and not bit32.btest(buffer.readu8(Signature, 63), 0xE0)
+			and FieldQuadratic.IsValidScalarAt(Signature, 32)
+			and Edwards25519.IsCanonicalY(Signature)
+			and Edwards25519.DecodeInto(Signature, POINT_A)
+
+		if not ValidHeader then
+			AllPassedPrefilter = false
+			continue
+		end
+
+		local State = States[Index]
+		buffer.copy(DecodedR, CandidateCount * POINT_SIZE, POINT_A, 0, POINT_SIZE)
+		local ChallengeHash = Hash3(Signature, 0, State.PublicKey, Message, buffer.len(Message))
+		FieldQuadratic.DecodeWide(ChallengeHash, SCALAR_A)
+		buffer.copy(Challenges, CandidateCount * SCALAR_LIMB_SIZE, SCALAR_A, 0, SCALAR_LIMB_SIZE)
+
+		CandidateCount += 1
+		OriginalIndices[CandidateCount] = Index
+		CandidateStates[CandidateCount] = State
+		CandidateMessages[CandidateCount] = Message
+		CandidateSignatures[CandidateCount] = Signature
+	end
+
+	if CandidateCount == 0 then
+		return nil, false
+	end
+
+	local Weights = if CandidateCount > BATCH_MSM_MIN
+		then Dependencies.CSPRNG.RandomBytes(CandidateCount * 16)
+		else Z_BYTES32
+
+	local Chunk: BatchChunk = {
+		Scratch = Scratch,
+		OriginalIndices = OriginalIndices,
+		States = CandidateStates,
+		Messages = CandidateMessages,
+		Signatures = CandidateSignatures,
+		Weights = Weights,
+		Results = Results,
+		CandidateCount = CandidateCount,
+		FailedSplits = 0,
+	}
+	return Chunk, AllPassedPrefilter
 end
 
 local function VerifyBatch(
@@ -550,7 +635,6 @@ local function VerifyBatch(
 		if SingleState.Cleared then
 			error("Ed25519 verifier has been cleared", 2)
 		end
-		AllHaveComb = SingleState.CombTable ~= nil
 	else
 		local List = Verifiers :: { Verifier }
 		if #List ~= Count then
@@ -577,88 +661,27 @@ local function VerifyBatch(
 
 	local Results = table.create(Count, false)
 
-	-- A single verifier builds one Comb6x4Table after its first valid signature
-	-- (~30 us/sig, 2x+ faster than Pippenger MSM and immune to batch poisoning).
-	-- Small batches (<= 16) or batches whose verifiers all have comb tables are
-	-- also faster directly via VerifyOne (skipping R decompression).
 	if SingleState ~= nil or Count <= BATCH_MSM_MIN or AllHaveComb then
 		local AllValid = true
 		for Index = 1, Count do
-			local Ok = VerifyOne(SingleState or States[Index], Messages[Index], Signatures[Index])
-			Results[Index] = Ok
-			if not Ok then
+			local Valid = VerifyOne(SingleState or States[Index], Messages[Index], Signatures[Index])
+			Results[Index] = Valid
+			if not Valid then
 				AllValid = false
 			end
 		end
 		return AllValid, Results
 	end
 
-	-- Process in bounded chunks so peak scratch memory is O(MAX_MSM_CHUNK)
-	-- and a poisoned signature only affects its local chunk.
+	local Scratch = AcquireBatchScratch()
 	local AllValid = true
-	for ChunkStart = 1, Count, MAX_MSM_CHUNK do
-		local ChunkEnd = math.min(Count, ChunkStart + MAX_MSM_CHUNK - 1)
-		local ChunkLen = ChunkEnd - ChunkStart + 1
-
-		-- Pre-filter cheap structural/scalar/point checks so garbage never poisons the batch.
-		local CandIndices: { number } = {}
-		local DecodedRSlot: { number } = {}
-		local Challenges: { buffer } = {}
-		local DecodedR = buffer.create(ChunkLen * POINT_SIZE)
-		local CandCount = 0
-
-		for Index = ChunkStart, ChunkEnd do
-			local Msg = Messages[Index]
-			local Sig = Signatures[Index]
-			local PreOk = typeof(Msg) == "buffer"
-				and typeof(Sig) == "buffer"
-				and buffer.len(Sig) == ED25519_SIGNATURE_SIZE
-				and not bit32.btest(buffer.readu8(Sig, 63), 0xE0)
-				and FieldQuadratic.IsValidScalarAt(Sig, 32)
-				and Edwards25519.IsCanonicalY(Sig)
-				and Edwards25519.DecodeInto(Sig, POINT_A)
-			if PreOk then
-				buffer.copy(DecodedR, CandCount * POINT_SIZE, POINT_A, 0, POINT_SIZE)
-				CandCount += 1
-				CandIndices[CandCount] = Index
-				DecodedRSlot[CandCount] = CandCount - 1
-				local St = States[Index]
-				local ChallengeHash = Hash3(Sig, 0, St.PublicKey, Msg, buffer.len(Msg))
-				Challenges[CandCount] = FieldQuadratic.DecodeWide(ChallengeHash)
-			else
-				AllValid = false
-			end
+	for ChunkStart = 1, Count, MAX_BATCH_CHUNK do
+		local ChunkEnd = math.min(Count, ChunkStart + MAX_BATCH_CHUNK - 1)
+		local Chunk, PrefilterOk = CollectBatchChunk(Scratch, States, Messages, Signatures, Results, ChunkStart, ChunkEnd)
+		if not PrefilterOk then
+			AllValid = false
 		end
-
-		if CandCount == 0 then
-			continue
-		end
-
-		if CandCount <= BATCH_MSM_MIN then
-			if not VerifyRangeIndividually(CandIndices, 1, CandCount, States, nil, Messages, Signatures, Results) then
-				AllValid = false
-			end
-			continue
-		end
-
-		local RandomWeights = Dependencies.CSPRNG.RandomBytes(CandCount * 16)
-		local FailureBudget = { Count = 0 }
-		local BatchOk = BisectBatch(
-			CandIndices,
-			1,
-			CandCount,
-			States,
-			nil,
-			Messages,
-			Signatures,
-			DecodedR,
-			DecodedRSlot,
-			Challenges,
-			RandomWeights,
-			Results,
-			FailureBudget
-		)
-		if not BatchOk then
+		if Chunk and not ResolveBatchRange(Chunk, 1, Chunk.CandidateCount) then
 			AllValid = false
 		end
 	end
@@ -675,12 +698,23 @@ local function ClearCaches(): ()
 	buffer.fill(SCALAR_Z, 0, 0)
 	buffer.fill(SCALAR_SUM_B, 0, 0)
 	buffer.fill(SCALAR_TMP, 0, 0)
+	buffer.fill(SCALAR_ACCUMULATOR, 0, 0)
 	buffer.fill(Z_BYTES32, 0, 0)
 	buffer.fill(POINT_A, 0, 0)
 	buffer.fill(VERIFY_B_SCALARS, 0, 0)
 	buffer.fill(VERIFY_R_TABLE, 0, 0)
 	buffer.fill(HASH_IN_SCRATCH, 0, 0)
 	buffer.fill(HASH_OUT_SCRATCH, 0, 0)
+
+	local Scratch = BATCH_SCRATCH
+	if Scratch then
+		buffer.fill(Scratch.DecodedR, 0, 0)
+		buffer.fill(Scratch.Challenges, 0, 0)
+		buffer.fill(Scratch.Points, 0, 0)
+		buffer.fill(Scratch.Scalars, 0, 0)
+		buffer.fill(Scratch.GroupSums, 0, 0)
+		BATCH_SCRATCH = nil
+	end
 
 	Edwards25519.ClearCaches()
 	FieldQuadratic.ClearCaches()

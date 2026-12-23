@@ -62,11 +62,20 @@ local JOINT_DIGITS_B0: buffer = buffer.create(136)
 local JOINT_DIGITS_B1: buffer = buffer.create(136)
 local COMB_DIGITS: buffer = buffer.create(44)
 
-local MSM_BUCKETS: buffer = buffer.create(8 * POINT_SIZE)
-local MSM_BUCKET_SET: buffer = buffer.create(8)
-local MSM_RUNNING: buffer = buffer.create(POINT_SIZE)
-local MSM_OUTER: buffer = buffer.create(POINT_SIZE)
-local MSM_STEP: buffer = buffer.create(POINT_SIZE)
+type MsmScratch = {
+	Capacity: number,
+	Buckets: buffer,
+	BucketSet: buffer,
+	Running: buffer,
+	Outer: buffer,
+	Step: buffer,
+	Niels: buffer,
+	Digits: buffer,
+}
+
+local MSM_BUCKET_COUNT = 16
+local MSM_DIGITS_STRIDE = 52
+local MSM_SCRATCH: MsmScratch? = nil
 
 local AFFINE_BASEPOINT_TABLE: buffer? = nil
 local VERIFY_BASE_TABLE: buffer? = nil
@@ -936,45 +945,126 @@ local function MulGAccCoreWithT(Scalar32: buffer, CombTable: buffer): ()
 	-- stylua: ignore end
 end
 
+local function AcquireMsmScratch(PointCount: number): MsmScratch
+	local Scratch = MSM_SCRATCH
+	if Scratch and Scratch.Capacity >= PointCount then
+		return Scratch
+	end
+	if Scratch then
+		buffer.fill(Scratch.Niels, 0, 0)
+		buffer.fill(Scratch.Digits, 0, 0)
+		Scratch.Niels = buffer.create(PointCount * POINT_SIZE)
+		Scratch.Digits = buffer.create(PointCount * MSM_DIGITS_STRIDE)
+		Scratch.Capacity = PointCount
+		return Scratch
+	end
+	local Created: MsmScratch = {
+		Capacity = PointCount,
+		Buckets = buffer.create(MSM_BUCKET_COUNT * POINT_SIZE),
+		BucketSet = buffer.create(MSM_BUCKET_COUNT),
+		Running = buffer.create(POINT_SIZE),
+		Outer = buffer.create(POINT_SIZE),
+		Step = buffer.create(POINT_SIZE),
+		Niels = buffer.create(PointCount * POINT_SIZE),
+		Digits = buffer.create(PointCount * MSM_DIGITS_STRIDE),
+	}
+	MSM_SCRATCH = Created
+	return Created
+end
+
 @native
-local function LoadNegatedAcc(Point: buffer, PointOff: number): ()
+local function LoadNegatedAcc(Point: buffer, PointOffset: number): ()
 	local X, Y, Z, T = ACC_X, ACC_Y, ACC_Z, ACC_T
-	for Off = 0, 88, 8 do
-		buffer.writef64(X, Off, -buffer.readf64(Point, PointOff + Off))
-		buffer.writef64(Y, Off, buffer.readf64(Point, PointOff + 96 + Off))
-		buffer.writef64(Z, Off, buffer.readf64(Point, PointOff + 192 + Off))
-		buffer.writef64(T, Off, -buffer.readf64(Point, PointOff + 288 + Off))
+	for Offset = 0, 88, 8 do
+		buffer.writef64(X, Offset, -buffer.readf64(Point, PointOffset + Offset))
+		buffer.writef64(Y, Offset, buffer.readf64(Point, PointOffset + 96 + Offset))
+		buffer.writef64(Z, Offset, buffer.readf64(Point, PointOffset + 192 + Offset))
+		buffer.writef64(T, Offset, -buffer.readf64(Point, PointOffset + 288 + Offset))
 	end
 end
 
 @native
-local function FillSigned4Digits(Scalars32: buffer, TotalPoints: number, NumR: number, OutDigits: buffer): ()
-	for Index = 0, TotalPoints - 1 do
-		local SOff = Index * 32
-		local DOff = Index * 65
-		local ByteCount = if Index < NumR then 16 else 32
+local function FillSigned5Digits(Scalars32: buffer, TotalPoints: number, ShortScalarCount: number, OutDigits: buffer): ()
+	for PointIndex = 0, TotalPoints - 1 do
+		local ScalarOffset = PointIndex * 32
+		local DigitOffset = PointIndex * MSM_DIGITS_STRIDE
+		local GroupCount = if PointIndex < ShortScalarCount then 3 else 6
 		local Carry = 0
-		for ByteIdx = 0, ByteCount - 1 do
-			local Byte = buffer.readu8(Scalars32, SOff + ByteIdx)
-			local Lo = bit32.band(Byte, 15) + Carry
-			if Lo >= 8 then
-				Lo -= 16
-				Carry = 1
-			else
-				Carry = 0
-			end
-			buffer.writei8(OutDigits, DOff + ByteIdx * 2, Lo)
+		local Cursor = 0
 
-			local Hi = bit32.rshift(Byte, 4) + Carry
-			if Hi >= 8 then
-				Hi -= 16
+		for Group = 0, GroupCount - 1 do
+			local BaseOffset = ScalarOffset + Group * 5
+			local Low = buffer.readu32(Scalars32, BaseOffset)
+			local High = buffer.readu8(Scalars32, BaseOffset + 4)
+
+			for Shift = 0, 25, 5 do
+				local Digit = bit32.extract(Low, Shift, 5) + Carry
+				if Digit >= 16 then
+					Digit -= 32
+					Carry = 1
+				else
+					Carry = 0
+				end
+				buffer.writei8(OutDigits, DigitOffset + Cursor, Digit)
+				Cursor += 1
+			end
+
+			local Split = bit32.bor(bit32.rshift(Low, 30), bit32.lshift(bit32.band(High, 7), 2)) + Carry
+			if Split >= 16 then
+				Split -= 32
 				Carry = 1
 			else
 				Carry = 0
 			end
-			buffer.writei8(OutDigits, DOff + ByteIdx * 2 + 1, Hi)
+			buffer.writei8(OutDigits, DigitOffset + Cursor, Split)
+			Cursor += 1
+
+			local Top = bit32.rshift(High, 3) + Carry
+			if Top >= 16 then
+				Top -= 32
+				Carry = 1
+			else
+				Carry = 0
+			end
+			buffer.writei8(OutDigits, DigitOffset + Cursor, Top)
+			Cursor += 1
 		end
-		buffer.writei8(OutDigits, DOff + ByteCount * 2, Carry)
+
+		if PointIndex < ShortScalarCount then
+			local LastByte = buffer.readu8(Scalars32, ScalarOffset + 15)
+			local Digit24 = bit32.band(LastByte, 31) + Carry
+			if Digit24 >= 16 then
+				Digit24 -= 32
+				Carry = 1
+			else
+				Carry = 0
+			end
+			buffer.writei8(OutDigits, DigitOffset + 24, Digit24)
+
+			local Digit25 = bit32.rshift(LastByte, 5) + Carry
+			if Digit25 >= 16 then
+				Digit25 -= 32
+				Carry = 1
+			else
+				Carry = 0
+			end
+			buffer.writei8(OutDigits, DigitOffset + 25, Digit25)
+			buffer.writei8(OutDigits, DigitOffset + 26, Carry)
+		else
+			local TailWord = buffer.readu16(Scalars32, ScalarOffset + 30)
+			for Shift = 0, 10, 5 do
+				local Digit = bit32.extract(TailWord, Shift, 5) + Carry
+				if Digit >= 16 then
+					Digit -= 32
+					Carry = 1
+				else
+					Carry = 0
+				end
+				buffer.writei8(OutDigits, DigitOffset + Cursor, Digit)
+				Cursor += 1
+			end
+			buffer.writei8(OutDigits, DigitOffset + 51, bit32.rshift(TailWord, 15) + Carry)
+		end
 	end
 end
 
@@ -982,27 +1072,29 @@ end
 local function BatchVerifyCore(
 	ScalarB32: buffer,
 	Points: buffer,
-	NielsBuf: buffer,
-	Digits: buffer,
 	TotalPoints: number,
-	NumR: number,
-	CombG: buffer
+	ShortScalarCount: number,
+	CombG: buffer,
+	Buckets: buffer,
+	BucketSet: buffer,
+	Running: buffer,
+	Outer: buffer,
+	Step: buffer,
+	Niels: buffer,
+	Digits: buffer
 ): boolean
-	for Index = 0, TotalPoints - 1 do
-		NielsFromPoint(Points, Index * POINT_SIZE, NielsBuf, Index * POINT_SIZE)
+	for PointIndex = 0, TotalPoints - 1 do
+		NielsFromPoint(Points, PointIndex * POINT_SIZE, Niels, PointIndex * POINT_SIZE)
 	end
 
-	local Buckets = MSM_BUCKETS
-	local BucketSet = MSM_BUCKET_SET
-	local Running = MSM_RUNNING
-	local Outer = MSM_OUTER
-	local Step = MSM_STEP
 	local HasOuter = false
-	local MaxWindow = if TotalPoints > NumR then 64 else 32
+	local MaxWindow = if TotalPoints > ShortScalarCount then 51 else 26
+	local LastPointIndex = TotalPoints - 1
 
 	for Window = MaxWindow, 0, -1 do
 		if HasOuter then
 			LoadAcc(Outer, 0)
+			DoubleAcc(false)
 			DoubleAcc(false)
 			DoubleAcc(false)
 			DoubleAcc(false)
@@ -1011,47 +1103,47 @@ local function BatchVerifyCore(
 		end
 
 		buffer.writef64(BucketSet, 0, 0)
-		local Limit = if Window > 32 then TotalPoints - 1 else TotalPoints - 1
-		local StartIdx = if Window > 32 then NumR else 0
-		for Index = StartIdx, Limit do
-			local Digit = buffer.readi8(Digits, Index * 65 + Window)
+		buffer.writef64(BucketSet, 8, 0)
+		local StartPointIndex = if Window > 26 then ShortScalarCount else 0
+		for PointIndex = StartPointIndex, LastPointIndex do
+			local Digit = buffer.readi8(Digits, PointIndex * MSM_DIGITS_STRIDE + Window)
 			if Digit == 0 then
 				continue
 			end
 			local Sign = if Digit < 0 then -1 else 1
-			local BucketIdx = (if Digit < 0 then -Digit else Digit) - 1
-			local BucketOff = BucketIdx * POINT_SIZE
-			if buffer.readu8(BucketSet, BucketIdx) == 0 then
+			local BucketIndex = (if Digit < 0 then -Digit else Digit) - 1
+			local BucketOffset = BucketIndex * POINT_SIZE
+			local PointOffset = PointIndex * POINT_SIZE
+			if buffer.readu8(BucketSet, BucketIndex) == 0 then
 				if Sign > 0 then
-					LoadAcc(Points, Index * POINT_SIZE)
+					LoadAcc(Points, PointOffset)
 				else
-					LoadNegatedAcc(Points, Index * POINT_SIZE)
+					LoadNegatedAcc(Points, PointOffset)
 				end
-				StoreAcc(Buckets, BucketOff, true)
-				buffer.writeu8(BucketSet, BucketIdx, 1)
+				StoreAcc(Buckets, BucketOffset, true)
+				buffer.writeu8(BucketSet, BucketIndex, 1)
 			else
-				LoadAcc(Buckets, BucketOff)
-				local NOff = Index * POINT_SIZE
+				LoadAcc(Buckets, BucketOffset)
 				if Sign > 0 then
-					AddAcc(NielsBuf, NOff, NOff + 96, NOff + 288, NOff + 192, 1, true)
+					AddAcc(Niels, PointOffset, PointOffset + 96, PointOffset + 288, PointOffset + 192, 1, true)
 				else
-					AddAcc(NielsBuf, NOff + 96, NOff, NOff + 288, NOff + 192, -1, true)
+					AddAcc(Niels, PointOffset + 96, PointOffset, PointOffset + 288, PointOffset + 192, -1, true)
 				end
-				StoreAcc(Buckets, BucketOff, true)
+				StoreAcc(Buckets, BucketOffset, true)
 			end
 		end
 
 		local HasRunning = false
-		for BucketIdx = 7, 0, -1 do
-			if buffer.readu8(BucketSet, BucketIdx) ~= 0 then
-				local BucketOff = BucketIdx * POINT_SIZE
+		for BucketIndex = MSM_BUCKET_COUNT - 1, 0, -1 do
+			if buffer.readu8(BucketSet, BucketIndex) ~= 0 then
+				local BucketOffset = BucketIndex * POINT_SIZE
 				if not HasRunning then
-					LoadAcc(Buckets, BucketOff)
+					LoadAcc(Buckets, BucketOffset)
 					StoreAcc(Running, 0, true)
 					NielsFromAcc(Step, 0)
 					HasRunning = true
 				else
-					NielsFromPoint(Buckets, BucketOff, Step, 0)
+					NielsFromPoint(Buckets, BucketOffset, Step, 0)
 					LoadAcc(Running, 0)
 					AddAcc(Step, 0, 96, 288, 192, 1, true)
 					StoreAcc(Running, 0, true)
@@ -1095,14 +1187,26 @@ function Edwards25519.BatchVerifyCheck(
 	ScalarB32: buffer,
 	Points: buffer,
 	Scalars32: buffer,
-	NumR: number,
-	NumA: number
+	ShortScalarCount: number,
+	FullScalarCount: number
 ): boolean
-	local TotalPoints = NumR + NumA
-	local NielsBuf = buffer.create(TotalPoints * POINT_SIZE)
-	local Digits = buffer.create(TotalPoints * 65)
-	FillSigned4Digits(Scalars32, TotalPoints, NumR, Digits)
-	return BatchVerifyCore(ScalarB32, Points, NielsBuf, Digits, TotalPoints, NumR, GetBaseTable())
+	local TotalPoints = ShortScalarCount + FullScalarCount
+	local Scratch = AcquireMsmScratch(TotalPoints)
+	FillSigned5Digits(Scalars32, TotalPoints, ShortScalarCount, Scratch.Digits)
+	return BatchVerifyCore(
+		ScalarB32,
+		Points,
+		TotalPoints,
+		ShortScalarCount,
+		GetBaseTable(),
+		Scratch.Buckets,
+		Scratch.BucketSet,
+		Scratch.Running,
+		Scratch.Outer,
+		Scratch.Step,
+		Scratch.Niels,
+		Scratch.Digits
+	)
 end
 
 function Edwards25519.MulComb6x4MontgomeryInto(ScalarDiv8: buffer, CombTable: buffer, Out32: buffer): ()
@@ -1111,7 +1215,13 @@ end
 
 -- stylua: ignore start
 function Edwards25519.ClearCaches(): ()
-	buffer.fill(ACC_X, 0, 0); buffer.fill(ACC_Y, 0, 0); buffer.fill(ACC_Z, 0, 0); buffer.fill(ACC_T, 0, 0); buffer.fill(TMP_A, 0, 0); buffer.fill(TMP_B, 0, 0); buffer.fill(TMP_C, 0, 0); buffer.fill(TMP_D, 0, 0); buffer.fill(TMP_E, 0, 0); buffer.fill(TMP_F, 0, 0); buffer.fill(TMP_G, 0, 0); buffer.fill(NAF_STEP, 0, 0); buffer.fill(JOINT_DIGITS_P, 0, 0); buffer.fill(JOINT_DIGITS_Q, 0, 0); buffer.fill(JOINT_DIGITS_B0, 0, 0); buffer.fill(JOINT_DIGITS_B1, 0, 0); buffer.fill(COMB_DIGITS, 0, 0); buffer.fill(MSM_BUCKETS, 0, 0); buffer.fill(MSM_BUCKET_SET, 0, 0); buffer.fill(MSM_RUNNING, 0, 0); buffer.fill(MSM_OUTER, 0, 0); buffer.fill(MSM_STEP, 0, 0); FieldPrime.ClearCaches()
+	buffer.fill(ACC_X, 0, 0); buffer.fill(ACC_Y, 0, 0); buffer.fill(ACC_Z, 0, 0); buffer.fill(ACC_T, 0, 0); buffer.fill(TMP_A, 0, 0); buffer.fill(TMP_B, 0, 0); buffer.fill(TMP_C, 0, 0); buffer.fill(TMP_D, 0, 0); buffer.fill(TMP_E, 0, 0); buffer.fill(TMP_F, 0, 0); buffer.fill(TMP_G, 0, 0); buffer.fill(NAF_STEP, 0, 0); buffer.fill(JOINT_DIGITS_P, 0, 0); buffer.fill(JOINT_DIGITS_Q, 0, 0); buffer.fill(JOINT_DIGITS_B0, 0, 0); buffer.fill(JOINT_DIGITS_B1, 0, 0); buffer.fill(COMB_DIGITS, 0, 0)
+	local Scratch = MSM_SCRATCH
+	if Scratch then
+		buffer.fill(Scratch.Buckets, 0, 0); buffer.fill(Scratch.BucketSet, 0, 0); buffer.fill(Scratch.Running, 0, 0); buffer.fill(Scratch.Outer, 0, 0); buffer.fill(Scratch.Step, 0, 0); buffer.fill(Scratch.Niels, 0, 0); buffer.fill(Scratch.Digits, 0, 0)
+		MSM_SCRATCH = nil
+	end
+	FieldPrime.ClearCaches()
 end
 -- stylua: ignore end
 

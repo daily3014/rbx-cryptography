@@ -12,7 +12,7 @@
 local Cryptography = require("../src")
 local ChaChaCore = require("../src/Encryption/AEAD/ChaCha")
 local Poly1305Core = require("../src/Encryption/AEAD/Poly1305")
-local Blake3Core = require("../src/Hashing/Blake3Core")
+local Blake3Internal = require("../src/Hashing/Blake3/Internal")
 
 local Hashing = Cryptography.Hashing
 local Encryption = Cryptography.Encryption
@@ -458,8 +458,8 @@ end
 
 -- BLAKE3 (50 KB, pure Luau; EncodingService runs inside Roblox Studio)
 do
-	local ProcessMessage = Blake3Core.ProcessMessage
-	local IV = Blake3Core.INITIAL_VECTORS
+	local ProcessMessage = Blake3Internal.ProcessMessage
+	local IV = Blake3Internal.INITIAL_VECTORS
 	Run("BLAKE3", "rbx-cryptography Luau", KB_50, nil, function()
 		ProcessMessage(IV, 0, Data, 32)
 	end)

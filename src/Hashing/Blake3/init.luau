@@ -43,7 +43,7 @@ local Blake3 = {}
 
 local Dependencies = Lazy.Private(Blake3, {
 	Core = function()
-		return require("./Blake3Core")
+		return require("@self/Internal")
 	end,
 })
 

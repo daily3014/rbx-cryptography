@@ -26,7 +26,7 @@
 --!optimize 2
 
 local Blake3 = require("../Hashing/Blake3")
-local Blake3Core = require("../Hashing/Blake3Core")
+local Blake3Internal = require("../Hashing/Blake3/Internal")
 local Conversions = require("./Conversions")
 local Caches = require("../Caches")
 local ToHex = Conversions.ToHex
@@ -69,8 +69,8 @@ local SOURCE_LIMIT = 1024
 
 local CSPRNG = {} :: CSPRNGModule
 
-local KeystreamInto = Blake3Core.KeystreamInto
-local KeystreamFloatsInto = Blake3Core.KeystreamFloatsInto
+local KeystreamInto = Blake3Internal.KeystreamInto
+local KeystreamFloatsInto = Blake3Internal.KeystreamFloatsInto
 
 local STREAM: buffer = buffer.create(POOL_SIZE + 4)
 local FLOAT_POOL: { number } = table.create(FLOAT_POOL_COUNT, 0)

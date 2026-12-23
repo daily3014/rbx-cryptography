@@ -1,19 +1,16 @@
---[=[
-	Cryptography library: Blake3 Luau path, used by Blake3 when EncodingService can't serve a call
-
-	Layout notes:
-		KeystreamInto and KeystreamFloatsInto unroll zero-message BLAKE3 XOF
-		(M0..M15 == 0) to skip message loads/adds, emitting 64-byte blocks or
-		8 exact 53-bit uniform floats per block directly from registers.
-
-	Example usage:
-		local Digest = Blake3Core.ProcessMessage(Blake3Core.INITIAL_VECTORS, 0, Message, 32)
---]=]
-
 --!strict
 --!optimize 2
 
-local Caches = require("../Caches")
+--[=[
+	Cryptography library: Blake3 Luau implementation (compression, Merkle tree, XOF keystream)
+
+	Private internal module used by Blake3 (when EncodingService cannot serve a call)
+	and CSPRNG. KeystreamInto and KeystreamFloatsInto unroll zero-message BLAKE3 XOF
+	(M0..M15 == 0) to emit 64-byte blocks or 8 exact 53-bit uniform floats directly
+	from registers.
+--]=]
+
+local Caches = require("../../Caches")
 
 local BLOCK_SIZE = 64
 local CV_SIZE = 32
