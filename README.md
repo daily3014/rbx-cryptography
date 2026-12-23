@@ -27,19 +27,25 @@ local Hex = Utilities.Conversions.ToHex(Digest)
 
 -- Encrypt and decrypt with ChaCha20-Poly1305
 local Key, Nonce = CSPRNG.RandomBytes(32), CSPRNG.RandomBytes(12)
-local Ciphertext, Tag = Encryption.ChaCha20Poly1305.Encrypt(Message, Key, Nonce)
-local Plaintext = Encryption.ChaCha20Poly1305.Decrypt(Ciphertext, Key, Nonce, Tag)
+local Cipher = Encryption.ChaCha20Poly1305.New(Key)
+local Ciphertext, Tag = Cipher.Encrypt(Message, Nonce)
+local Plaintext = Cipher.Decrypt(Ciphertext, Nonce, Tag)
+Cipher.Clear()
 
 -- Sign and verify with Ed25519
 local SecretKey = CSPRNG.RandomBytes(32)
 local PublicKey = Verification.Ed25519.PublicKey(SecretKey)
-local Signature = Verification.Ed25519.Sign(Message, SecretKey, PublicKey)
-local IsValid = Verification.Ed25519.Verify(Message, PublicKey, Signature)
+local Signer = Verification.Ed25519.NewSigner(SecretKey, PublicKey)
+local Verifier = assert(Verification.Ed25519.NewVerifier(PublicKey))
+local Signature = Signer.Sign(Message)
+local IsValid = Verifier.Verify(Message, Signature)
+Signer.Clear()
+Verifier.Clear()
 ```
 
 ## Installation
 
-- **Wally:** `cryptography = "daily3014/cryptography@6.0.0"` under `[dependencies]`
+- **Wally:** `cryptography = "daily3014/cryptography@6.1.0"` under `[dependencies]`
 - **Pesde:** `pesde add daily3014/cryptography`
 - **Manual:** download the latest release from GitHub and place it in your Roblox Studio project
 
