@@ -74,9 +74,9 @@ Testing.Describe("Untrusted input gives false or nil, misuse errors", function()
 
 	Testing.Describe("MLDSA.Sign", function()
 		local SCHEMES = {
-			{ Name = "ML-DSA-44", Scheme = MlDSA.MLDSA44, EtaBits = 3 },
-			{ Name = "ML-DSA-65", Scheme = MlDSA.MLDSA65, EtaBits = 4 },
-			{ Name = "ML-DSA-87", Scheme = MlDSA.MLDSA87, EtaBits = 3 },
+			{ Name = "ML-DSA-44", Scheme = MlDSA.MLDSA44, K = 4, L = 4, Eta = 2, EtaBits = 3 },
+			{ Name = "ML-DSA-65", Scheme = MlDSA.MLDSA65, K = 6, L = 5, Eta = 4, EtaBits = 4 },
+			{ Name = "ML-DSA-87", Scheme = MlDSA.MLDSA87, K = 8, L = 7, Eta = 2, EtaBits = 3 },
 		}
 		local S1_OFFSET = 128
 		local Context = buffer.create(0)
@@ -85,7 +85,7 @@ Testing.Describe("Untrusted input gives false or nil, misuse errors", function()
 		for _, Case in SCHEMES do
 			local Scheme = Case.Scheme
 			local PublicKey, SecretKey = Scheme.KeyGen(Filled(32, 9))
-			local S2Offset = S1_OFFSET + Scheme.L * Case.EtaBits * 32
+			local S2Offset = S1_OFFSET + Case.L * Case.EtaBits * 32
 
 			local function WithOutOfRangeByte(Offset: number): buffer
 				local Corrupted = buffer.create(Scheme.SecretKeySize)
@@ -103,12 +103,12 @@ Testing.Describe("Untrusted input gives false or nil, misuse errors", function()
 			end)
 
 			Testing.Test(`{Case.Name} the last s2 coefficient one past eta gives nil`, function()
-				local LastByte = S2Offset + Scheme.K * Case.EtaBits * 32 - 1
+				local LastByte = S2Offset + Case.K * Case.EtaBits * 32 - 1
 				local FieldShift = 8 - Case.EtaBits
 				local Corrupted = buffer.create(Scheme.SecretKeySize)
 				buffer.copy(Corrupted, 0, SecretKey)
 				local Kept = bit32.band(buffer.readu8(Corrupted, LastByte), bit32.lshift(1, FieldShift) - 1)
-				buffer.writeu8(Corrupted, LastByte, bit32.bor(Kept, bit32.lshift(2 * Scheme.Eta + 1, FieldShift)))
+				buffer.writeu8(Corrupted, LastByte, bit32.bor(Kept, bit32.lshift(2 * Case.Eta + 1, FieldShift)))
 
 				Testing.Expect(Scheme.NewSigner(Corrupted)).ToBeNil()
 			end)

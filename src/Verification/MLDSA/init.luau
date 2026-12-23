@@ -336,17 +336,6 @@ local function MakeScheme(K: number, L: number, D: number, Eta: number, Gamma1: 
 		end,
 	})
 
-	Scheme.D = D
-	Scheme.Tau = Tau
-	Scheme.Gamma1 = Gamma1
-	Scheme.Gamma2 = Gamma2
-	Scheme.K = K
-	Scheme.L = L
-	Scheme.Eta = Eta
-	Scheme.Beta = Beta
-	Scheme.Omega = Omega
-	Scheme.Lambda = Lambda
-
 	Scheme.SeedSize = KEYGEN_SEED_BYTE_LEN
 	Scheme.RandomSize = RND_BYTE_LEN
 	Scheme.PublicKeySize = PubKeyByteLen
