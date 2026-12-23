@@ -479,6 +479,12 @@ do
 	Run("HMAC", "rbx-cryptography SHA-256", KB_50, nil, function()
 		Sha256Hmac.Compute(Data)
 	end)
+	Run("HMAC", "rbx-cryptography BLAKE3 (keyed) 64B", nil, nil, function()
+		Blake3Keyed.Digest(Message)
+	end)
+	Run("HMAC", "rbx-cryptography SHA-256 64B", nil, nil, function()
+		Sha256Hmac.Compute(Message)
+	end)
 	if HashLib then
 		local HmacFn, Sha256Fn = HashLib.hmac, HashLib.sha256
 		Run("HMAC", "HashLib SHA-256", KB_50, function()
@@ -514,6 +520,12 @@ do
 	end)
 	Run("KMAC", "rbx-cryptography KMAC-256", KB_50, nil, function()
 		Kmac256.ComputeInto(Data, Output32)
+	end)
+	Run("KMAC", "rbx-cryptography KMAC-128 64B", nil, nil, function()
+		Kmac128.ComputeInto(Message, Output32)
+	end)
+	Run("KMAC", "rbx-cryptography KMAC-256 64B", nil, nil, function()
+		Kmac256.ComputeInto(Message, Output32)
 	end)
 end
 
@@ -673,6 +685,25 @@ do
 	end, function()
 		Aes256.Encrypt(Data, Nonce)
 	end)
+
+	local AesTx = Encryption.AES.New(Bytes(32, 41))
+	local Msg4K = Bytes(4096, 42)
+	local Ct64, Tag64 = Aes256.Encrypt(Message, Nonce)
+	local Ct4K, Tag4K = Aes256.Encrypt(Msg4K, Nonce)
+	Run("AES-GCM", "rbx-cryptography AES-256-GCM TX/RX 64B", nil, function()
+		local Plain = Aes256.Decrypt(Ct64, Nonce, Tag64)
+		return Plain ~= nil and BuffersEqual(Plain, Message)
+	end, function()
+		AesTx.Encrypt(Message, Nonce)
+		Aes256.Decrypt(Ct64, Nonce, Tag64)
+	end)
+	Run("AES-GCM", "rbx-cryptography AES-256-GCM TX/RX 4KB", nil, function()
+		local Plain = Aes256.Decrypt(Ct4K, Nonce, Tag4K)
+		return Plain ~= nil and BuffersEqual(Plain, Msg4K)
+	end, function()
+		AesTx.Encrypt(Msg4K, Nonce)
+		Aes256.Decrypt(Ct4K, Nonce, Tag4K)
+	end)
 	if RobloxGamerPro then
 		-- RobloxGamerPro's AES mutates its input buffer in place, so give it a dedicated copy.
 		local AesData = Bytes(KB_50, 7)
@@ -799,6 +830,61 @@ do
 	end, function()
 		Verifier.Verify(Message, Signature)
 	end)
+
+	local PeerVerifiers = table.create(12)
+	local PeerSignatures = table.create(12)
+	for Index = 1, 12 do
+		local PeerSk = Bytes(32, 30 + Index)
+		local PeerPk = PublicKeyFn(PeerSk)
+		local PeerSigner = Verification.Ed25519.NewSigner(PeerSk, PeerPk)
+		local PeerSig = PeerSigner.Sign(Message)
+		local PeerVerifier = assert(Verification.Ed25519.NewVerifier(PeerPk))
+		PeerVerifier.Verify(Message, PeerSig)
+		PeerVerifier.Verify(Message, PeerSig)
+		PeerVerifiers[Index] = PeerVerifier
+		PeerSignatures[Index] = PeerSig
+	end
+	Run("Ed25519", "rbx-cryptography 12-peer verify", nil, function()
+		for Index = 1, 12 do
+			if not PeerVerifiers[Index].Verify(Message, PeerSignatures[Index]) then
+				return false
+			end
+		end
+		return true
+	end, function()
+		for Index = 1, 12 do
+			PeerVerifiers[Index].Verify(Message, PeerSignatures[Index])
+		end
+	end)
+
+	local BatchVerifiers = table.create(64)
+	local BatchMessages = table.create(64, Message)
+	local BatchSignatures = table.create(64)
+	for Index = 1, 64 do
+		local PeerSk = Bytes(32, 100 + Index)
+		local PeerPk = PublicKeyFn(PeerSk)
+		local PeerSigner = Verification.Ed25519.NewSigner(PeerSk, PeerPk)
+		BatchSignatures[Index] = PeerSigner.Sign(Message)
+		BatchVerifiers[Index] = assert(Verification.Ed25519.NewVerifier(PeerPk))
+	end
+	local VerifyBatch = Verification.Ed25519.VerifyBatch
+	Run("Ed25519", "rbx-cryptography 64-peer VerifyBatch", nil, function()
+		return VerifyBatch(BatchVerifiers, BatchMessages, BatchSignatures) == true
+	end, function()
+		VerifyBatch(BatchVerifiers, BatchMessages, BatchSignatures)
+	end)
+
+	local BatchBadSigs = table.clone(BatchSignatures)
+	local Tampered = buffer.create(64)
+	buffer.copy(Tampered, 0, BatchSignatures[48], 0, 64)
+	buffer.writeu8(Tampered, 32, bit32.bxor(buffer.readu8(Tampered, 32), 1))
+	BatchBadSigs[48] = Tampered
+	Run("Ed25519", "rbx-cryptography 64-peer VerifyBatch (1 bad)", nil, function()
+		local Ok, Res = VerifyBatch(BatchVerifiers, BatchMessages, BatchBadSigs)
+		return Ok == false and Res[48] == false and Res[1] == true
+	end, function()
+		VerifyBatch(BatchVerifiers, BatchMessages, BatchBadSigs)
+	end)
 end
 
 -- X25519 exchange
@@ -808,6 +894,20 @@ do
 
 	Run("X25519 exchange", "rbx-cryptography", nil, nil, function()
 		Peer.Exchange(Key)
+	end)
+
+	local Peers = table.create(8)
+	for Index = 1, 8 do
+		local Pk = Verification.X25519.PublicKey(Bytes(32, 50 + Index))
+		local Handle = assert(Verification.X25519.NewPeer(Pk))
+		Handle.Exchange(Key)
+		Handle.Exchange(Key)
+		Peers[Index] = Handle
+	end
+	Run("X25519 exchange", "rbx-cryptography 8-peer exchange", nil, nil, function()
+		for Index = 1, 8 do
+			Peers[Index].Exchange(Key)
+		end
 	end)
 end
 
@@ -834,6 +934,33 @@ for _, Set in { { "512", Verification.MLKEM512 }, { "768", Verification.MLKEM768
 	end)
 end
 
+-- ML-KEM-768 multi-key (8 keys)
+do
+	local Kem = Verification.MLKEM768
+	local Decaps = table.create(8)
+	local Ciphertexts = table.create(8)
+	for Index = 1, 8 do
+		local Seed = Bytes(32, 70 + Index)
+		local Pk, Sk = Kem.KeyGen(Seed, Seed)
+		local Encap = assert(Kem.NewEncapsulationKey(Pk))
+		Ciphertexts[Index] = Encap.EncapsulateWithSeed(Seed)
+		Encap.Clear()
+		Decaps[Index] = Kem.NewDecapsulationKey(Sk)
+	end
+	Run("ML-KEM decapsulate", "rbx-cryptography ML-KEM-768 8-key decap", nil, function()
+		for Index = 1, 8 do
+			if Decaps[Index].Decapsulate(Ciphertexts[Index]) == nil then
+				return false
+			end
+		end
+		return true
+	end, function()
+		for Index = 1, 8 do
+			Decaps[Index].Decapsulate(Ciphertexts[Index])
+		end
+	end)
+end
+
 -- ML-DSA (44, 65, 87, 64 B 1-attempt message)
 for _, Set in { { "44", Verification.MLDSA44 }, { "65", Verification.MLDSA65 }, { "87", Verification.MLDSA87 } } do
 	local Dsa: any = Set[2]
@@ -856,6 +983,33 @@ for _, Set in { { "44", Verification.MLDSA44 }, { "65", Verification.MLDSA65 }, 
 		return Verifier.Verify(OneAttempt, DsaSignature) == true
 	end, function()
 		Verifier.Verify(OneAttempt, DsaSignature)
+	end)
+end
+
+-- ML-DSA-44 multi-key (8 keys)
+do
+	local Dsa = Verification.MLDSA44
+	local Verifiers = table.create(8)
+	local Signatures = table.create(8)
+	for Index = 1, 8 do
+		local Seed = Bytes(32, 90 + Index)
+		local Pk, Sk = Dsa.KeyGen(Seed)
+		local Signer = assert(Dsa.NewSigner(Sk))
+		Signatures[Index] = assert(Signer.SignDeterministic(OneAttempt))
+		Signer.Clear()
+		Verifiers[Index] = assert(Dsa.NewVerifier(Pk))
+	end
+	Run("ML-DSA verify", "rbx-cryptography ML-DSA-44 8-key verify", nil, function()
+		for Index = 1, 8 do
+			if not Verifiers[Index].Verify(OneAttempt, Signatures[Index]) then
+				return false
+			end
+		end
+		return true
+	end, function()
+		for Index = 1, 8 do
+			Verifiers[Index].Verify(OneAttempt, Signatures[Index])
+		end
 	end)
 end
 
