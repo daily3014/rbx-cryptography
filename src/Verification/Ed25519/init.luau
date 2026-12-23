@@ -45,8 +45,9 @@ local ED25519_SIGNATURE_SIZE = 64
 local POINT_SIZE = 384
 local SCALAR_LIMB_SIZE = 96
 local BATCH_MSM_MIN = 16
-local MAX_BATCH_CHUNK = 256
-local MAX_BISECT_FAILURES = 3
+local MAX_BATCH_CHUNK = 128
+local MAX_BOTH_BAD_SPLITS = 1
+local ERROR_STACK_SLOTS = 12
 
 export type Signer = {
 	read Sign: (Message: buffer) -> buffer,
@@ -74,6 +75,7 @@ type BatchScratch = {
 	Points: buffer,
 	Scalars: buffer,
 	GroupSums: buffer,
+	ErrorStack: buffer,
 }
 
 type BatchChunk = {
@@ -425,12 +427,13 @@ local function AcquireBatchScratch(): BatchScratch
 		Points = buffer.create(2 * MAX_BATCH_CHUNK * POINT_SIZE),
 		Scalars = buffer.create(2 * MAX_BATCH_CHUNK * 32),
 		GroupSums = buffer.create(MAX_BATCH_CHUNK * SCALAR_LIMB_SIZE),
+		ErrorStack = buffer.create(ERROR_STACK_SLOTS * POINT_SIZE),
 	}
 	BATCH_SCRATCH = Created
 	return Created
 end
 
-local function CheckBatchRange(Chunk: BatchChunk, StartSlot: number, EndSlot: number): boolean
+local function CheckBatchRange(Chunk: BatchChunk, StartSlot: number, EndSlot: number, ErrorSlot: number): boolean
 	local Scratch = Chunk.Scratch
 	local Points = Scratch.Points
 	local Scalars = Scratch.Scalars
@@ -492,7 +495,23 @@ local function CheckBatchRange(Chunk: BatchChunk, StartSlot: number, EndSlot: nu
 	end
 
 	FieldQuadratic.EncodeInto(SCALAR_SUM_B, SCALAR_BYTES)
-	return Edwards25519.BatchVerifyCheck(SCALAR_BYTES, Points, Scalars, SignatureCount, PublicKeyCount)
+	return Edwards25519.BatchVerifyCheck(
+		SCALAR_BYTES,
+		Points,
+		Scalars,
+		SignatureCount,
+		PublicKeyCount,
+		Scratch.ErrorStack,
+		ErrorSlot * POINT_SIZE
+	)
+end
+
+local function MarkBatchRangeValid(Chunk: BatchChunk, StartSlot: number, EndSlot: number): ()
+	local OriginalIndices = Chunk.OriginalIndices
+	local Results = Chunk.Results
+	for Slot = StartSlot, EndSlot do
+		Results[OriginalIndices[Slot]] = true
+	end
 end
 
 local function VerifyBatchRangeIndividually(Chunk: BatchChunk, StartSlot: number, EndSlot: number): boolean
@@ -513,30 +532,56 @@ local function VerifyBatchRangeIndividually(Chunk: BatchChunk, StartSlot: number
 	return AllValid
 end
 
-local function ResolveBatchRange(Chunk: BatchChunk, StartSlot: number, EndSlot: number): boolean
+local function BisectKnownBadRange(
+	Chunk: BatchChunk,
+	StartSlot: number,
+	EndSlot: number,
+	ParentErrorSlot: number,
+	Depth: number
+): boolean
 	local Length = EndSlot - StartSlot + 1
-	if Length <= BATCH_MSM_MIN or Chunk.FailedSplits >= MAX_BISECT_FAILURES then
-		return VerifyBatchRangeIndividually(Chunk, StartSlot, EndSlot)
-	end
-
-	if CheckBatchRange(Chunk, StartSlot, EndSlot) then
-		local OriginalIndices = Chunk.OriginalIndices
-		local Results = Chunk.Results
-		for Slot = StartSlot, EndSlot do
-			Results[OriginalIndices[Slot]] = true
-		end
-		return true
-	end
-
-	Chunk.FailedSplits += 1
-	if Chunk.FailedSplits >= MAX_BISECT_FAILURES then
+	if Length <= BATCH_MSM_MIN or Chunk.FailedSplits >= MAX_BOTH_BAD_SPLITS then
 		return VerifyBatchRangeIndividually(Chunk, StartSlot, EndSlot)
 	end
 
 	local Middle = StartSlot + math.floor((Length - 1) / 2)
-	local LeftValid = ResolveBatchRange(Chunk, StartSlot, Middle)
-	local RightValid = ResolveBatchRange(Chunk, Middle + 1, EndSlot)
-	return LeftValid and RightValid
+	local LeftErrorSlot = Depth * 2 + 1
+	local LeftValid = CheckBatchRange(Chunk, StartSlot, Middle, LeftErrorSlot)
+	if LeftValid then
+		MarkBatchRangeValid(Chunk, StartSlot, Middle)
+		return BisectKnownBadRange(Chunk, Middle + 1, EndSlot, ParentErrorSlot, Depth + 1)
+	end
+
+	local RightErrorSlot = Depth * 2 + 2
+	local RightValid = Edwards25519.SubtractBatchError(
+		Chunk.Scratch.ErrorStack,
+		ParentErrorSlot * POINT_SIZE,
+		LeftErrorSlot * POINT_SIZE,
+		RightErrorSlot * POINT_SIZE
+	)
+	if RightValid then
+		MarkBatchRangeValid(Chunk, Middle + 1, EndSlot)
+		return BisectKnownBadRange(Chunk, StartSlot, Middle, LeftErrorSlot, Depth + 1)
+	end
+
+	Chunk.FailedSplits += 1
+	local LeftResult = BisectKnownBadRange(Chunk, StartSlot, Middle, LeftErrorSlot, Depth + 1)
+	local RightResult = BisectKnownBadRange(Chunk, Middle + 1, EndSlot, RightErrorSlot, Depth + 1)
+	return LeftResult and RightResult
+end
+
+local function ResolveBatchRange(Chunk: BatchChunk, StartSlot: number, EndSlot: number): boolean
+	local Length = EndSlot - StartSlot + 1
+	if Length <= BATCH_MSM_MIN then
+		return VerifyBatchRangeIndividually(Chunk, StartSlot, EndSlot)
+	end
+
+	if CheckBatchRange(Chunk, StartSlot, EndSlot, 0) then
+		MarkBatchRangeValid(Chunk, StartSlot, EndSlot)
+		return true
+	end
+
+	return BisectKnownBadRange(Chunk, StartSlot, EndSlot, 0, 0)
 end
 
 local function CollectBatchChunk(
@@ -713,6 +758,7 @@ local function ClearCaches(): ()
 		buffer.fill(Scratch.Points, 0, 0)
 		buffer.fill(Scratch.Scalars, 0, 0)
 		buffer.fill(Scratch.GroupSums, 0, 0)
+		buffer.fill(Scratch.ErrorStack, 0, 0)
 		BATCH_SCRATCH = nil
 	end
 

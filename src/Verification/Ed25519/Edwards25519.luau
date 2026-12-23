@@ -1175,7 +1175,7 @@ local function BatchVerifyCore(
 
 	DoubleAcc(false)
 	DoubleAcc(false)
-	DoubleAcc(false)
+	DoubleAcc(true)
 	return FieldPrime.Eqz(ACC_X)
 end
 
@@ -1188,12 +1188,14 @@ function Edwards25519.BatchVerifyCheck(
 	Points: buffer,
 	Scalars32: buffer,
 	ShortScalarCount: number,
-	FullScalarCount: number
+	FullScalarCount: number,
+	OutErrorPoint: buffer?,
+	OutErrorOffset: number?
 ): boolean
 	local TotalPoints = ShortScalarCount + FullScalarCount
 	local Scratch = AcquireMsmScratch(TotalPoints)
 	FillSigned5Digits(Scalars32, TotalPoints, ShortScalarCount, Scratch.Digits)
-	return BatchVerifyCore(
+	local Valid = BatchVerifyCore(
 		ScalarB32,
 		Points,
 		TotalPoints,
@@ -1207,6 +1209,28 @@ function Edwards25519.BatchVerifyCheck(
 		Scratch.Niels,
 		Scratch.Digits
 	)
+	if not Valid and OutErrorPoint then
+		StoreAcc(OutErrorPoint, OutErrorOffset or 0, true)
+	end
+	return Valid
+end
+
+@native
+function Edwards25519.SubtractBatchError(
+	ErrorStack: buffer,
+	ParentOffset: number,
+	LeftOffset: number,
+	OutRightOffset: number
+): boolean
+	local Step = NAF_STEP
+	NielsFromPoint(ErrorStack, LeftOffset, Step, 0)
+	LoadAcc(ErrorStack, ParentOffset)
+	AddAcc(Step, 96, 0, 288, 192, -1, true)
+	if FieldPrime.Eqz(ACC_X) then
+		return true
+	end
+	StoreAcc(ErrorStack, OutRightOffset, true)
+	return false
 end
 
 function Edwards25519.MulComb6x4MontgomeryInto(ScalarDiv8: buffer, CombTable: buffer, Out32: buffer): ()

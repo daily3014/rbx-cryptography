@@ -171,7 +171,7 @@ Testing.Describe("Ed25519 Tadashi Tests", function()
 	end)
 
 	Testing.Test("VerifyBatch verifies same-key and multi-key batches and isolates bad signatures via bisection", function()
-		local Count = 24
+		local Count = 40
 		local Verifiers = {}
 		local Messages = {}
 		local Signatures = {}
@@ -190,25 +190,35 @@ Testing.Describe("Ed25519 Tadashi Tests", function()
 			Signatures[Index] = Sig
 		end
 
-		-- Multi-key all-valid (fresh verifiers, Count > BATCH_MSM_MIN exercises Pippenger MSM path)
 		local AllOk, Results = EDDSA.VerifyBatch(Verifiers, Messages, Signatures)
 		Testing.Expect(AllOk).ToBe(true)
 		for Index = 1, Count do
 			Testing.Expect(Results[Index]).ToBe(true)
 		end
 
-		-- Inject 1 tampered valid-R/wrong-S signature + 1 malformed length: isolates exact failures
-		local BadSigs = table.clone(Signatures)
-		local Tampered = buffer.create(64)
-		buffer.copy(Tampered, 0, Signatures[7], 0, 64)
-		buffer.writeu8(Tampered, 32, bit32.bxor(buffer.readu8(Tampered, 32), 1))
-		BadSigs[7] = Tampered
-		BadSigs[19] = buffer.create(10)
+		local LeftBadSigs = table.clone(Signatures)
+		local LeftTampered = buffer.create(64)
+		buffer.copy(LeftTampered, 0, Signatures[7], 0, 64)
+		buffer.writeu8(LeftTampered, 32, bit32.bxor(buffer.readu8(LeftTampered, 32), 1))
+		LeftBadSigs[7] = LeftTampered
+		LeftBadSigs[35] = buffer.create(10)
 
-		local MixOk, MixRes = EDDSA.VerifyBatch(Verifiers, Messages, BadSigs)
-		Testing.Expect(MixOk).ToBe(false)
+		local LeftMixOk, LeftMixRes = EDDSA.VerifyBatch(Verifiers, Messages, LeftBadSigs)
+		Testing.Expect(LeftMixOk).ToBe(false)
 		for Index = 1, Count do
-			Testing.Expect(MixRes[Index]).ToBe(Index ~= 7 and Index ~= 19)
+			Testing.Expect(LeftMixRes[Index]).ToBe(Index ~= 7 and Index ~= 35)
+		end
+
+		local RightBadSigs = table.clone(Signatures)
+		local RightTampered = buffer.create(64)
+		buffer.copy(RightTampered, 0, Signatures[33], 0, 64)
+		buffer.writeu8(RightTampered, 32, bit32.bxor(buffer.readu8(RightTampered, 32), 1))
+		RightBadSigs[33] = RightTampered
+
+		local RightMixOk, RightMixRes = EDDSA.VerifyBatch(Verifiers, Messages, RightBadSigs)
+		Testing.Expect(RightMixOk).ToBe(false)
+		for Index = 1, Count do
+			Testing.Expect(RightMixRes[Index]).ToBe(Index ~= 33)
 		end
 
 		-- Heavily poisoned batch (many tampered-S + S=0 valid-R forgeries across fresh verifiers)
