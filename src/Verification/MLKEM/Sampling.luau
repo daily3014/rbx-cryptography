@@ -14,9 +14,9 @@
 --!strict
 --!optimize 2
 
-local SHA3Core = require("../../Hashing/SHA3Core")
-local Permute = SHA3Core.Permute
-local Extract = SHA3Core.Extract
+local Keccak = require("../../Hashing/SHA3/Keccak")
+local Permute = Keccak.Permute
+local Extract = Keccak.Extract
 
 local STATE: buffer = buffer.create(200)
 local SEED_BUF: buffer = buffer.create(32)

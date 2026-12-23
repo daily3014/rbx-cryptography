@@ -1,20 +1,13 @@
---[=[
-	Cryptography library: SHA256
-
-	Sizes:
-		Digest: 32 bytes
-
-	Return type: buffer
-
-	Example usage:
-		local Message = buffer.fromstring("Hello World")
-		local HashBuffer = SHA256.Digest(Message)
---]=]
-
 --!strict
 --!optimize 2
 
-local Caches = require("../../Caches")
+--[=[
+	Cryptography library: SHA-256/SHA-224 compression kernel
+
+	Private internal engine shared by SHA256, SHA224, and HMAC.
+--]=]
+
+local Caches = require("../../../Caches")
 
 local CARRY = 2 ^ -32
 

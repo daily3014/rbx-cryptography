@@ -12,7 +12,7 @@
 local Ntt = require("./NTT")
 local Sampling = require("./Sampling")
 local Packing = require("./Packing")
-local SHA3 = require("../../Hashing/SHA3Core")
+local SHA3 = require("../../Hashing/SHA3/Keccak")
 
 local NttVec = Ntt.NttVec
 local InttVec = Ntt.InttVec

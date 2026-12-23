@@ -1,28 +1,15 @@
---[=[
-	Cryptography library: Keccak/SHA-3
-
-	Sizes:
-		SHA3-224 Digest: 28 bytes
-		SHA3-256 Digest: 32 bytes
-		SHA3-384 Digest: 48 bytes
-		SHA3-512 Digest: 64 bytes
-		SHAKE128 Digest: variable
-		SHAKE256 Digest: variable
-
-	Return type: buffer
-	Example usage:
-		local Message = buffer.fromstring("Hello World")
-
-		local HashBuffer1 = SHA3.SHA3_256.Digest(Message)
-		local HashBuffer2 = SHA3.SHAKE128.Digest(Message, 32)
---]=]
-
 --!strict
 --!optimize 2
 
-local Caches = require("../Caches")
+--[=[
+	Cryptography library: Keccak-f[1600] sponge permutation and SHA-3/SHAKE core
 
-local SHA3Core = {}
+	Private internal kernel shared by SHA3, KMAC, ML-DSA, and ML-KEM.
+--]=]
+
+local Caches = require("../../Caches")
+
+local KeccakLib = {}
 
 local WORK: buffer = buffer.create(624)
 -- stylua: ignore start
@@ -286,31 +273,31 @@ local function FinishShake256Into(State: buffer, TailBuf: buffer, Pos: number, T
 end
 -- stylua: ignore end
 
-SHA3Core.ZeroState = ZeroState
-SHA3Core.CopyState = CopyState
-SHA3Core.Keccak = Keccak
-SHA3Core.Permute = Permute
-SHA3Core.Extract = Extract
-SHA3Core.ProcessSpongeInto = ProcessSpongeInto
+KeccakLib.ZeroState = ZeroState
+KeccakLib.CopyState = CopyState
+KeccakLib.Keccak = Keccak
+KeccakLib.Permute = Permute
+KeccakLib.Extract = Extract
+KeccakLib.ProcessSpongeInto = ProcessSpongeInto
 
 @native
-function SHA3Core.SHA3_256_Into(Message: buffer, Offset: number, Length: number, Output: buffer, OutputOffset: number): ()
+function KeccakLib.SHA3_256_Into(Message: buffer, Offset: number, Length: number, Output: buffer, OutputOffset: number): ()
 	ProcessSpongeInto(Message, Offset, Length, 136, Output, OutputOffset, 32, 0x06)
 end
 
 @native
-function SHA3Core.SHA3_512_Into(Message: buffer, Offset: number, Length: number, Output: buffer, OutputOffset: number): ()
+function KeccakLib.SHA3_512_Into(Message: buffer, Offset: number, Length: number, Output: buffer, OutputOffset: number): ()
 	ProcessSpongeInto(Message, Offset, Length, 72, Output, OutputOffset, 64, 0x06)
 end
 
 -- stylua: ignore
 @native
-function SHA3Core.SHAKE256_Into(Message: buffer, Offset: number, Length: number, Output: buffer, OutputOffset: number, OutputBytes: number): ()
+function KeccakLib.SHAKE256_Into(Message: buffer, Offset: number, Length: number, Output: buffer, OutputOffset: number, OutputBytes: number): ()
 	ProcessSpongeInto(Message, Offset, Length, 136, Output, OutputOffset, OutputBytes, 0x1F)
 end
 
 -- stylua: ignore
-function SHA3Core.SHAKE256_TwoPart_Into(Part1: buffer, Offset1: number, Length1: number, Part2: buffer, Offset2: number, Length2: number, Output: buffer, OutputOffset: number, OutputBytes: number): ()
+function KeccakLib.SHAKE256_TwoPart_Into(Part1: buffer, Offset1: number, Length1: number, Part2: buffer, Offset2: number, Length2: number, Output: buffer, OutputOffset: number, OutputBytes: number): ()
 	local Bridge = BRIDGE
 	if Length2 == 0 or Length1 == 0 or Length1 + Length2 < 136 then
 		local Src: buffer
@@ -430,7 +417,7 @@ local function MakeState(RateBytes: number)
 	}
 end
 
-SHA3Core.MakeState = MakeState
-SHA3Core.ClearCaches = ClearCaches
+KeccakLib.MakeState = MakeState
+KeccakLib.ClearCaches = ClearCaches
 
-return table.freeze(SHA3Core)
+return table.freeze(KeccakLib)

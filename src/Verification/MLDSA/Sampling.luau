@@ -13,11 +13,11 @@
 --!strict
 --!optimize 2
 
-local SHA3Core = require("../../Hashing/SHA3Core")
+local Keccak = require("../../Hashing/SHA3/Keccak")
 local BitPack = require("./BitPack")
-local ZeroState = SHA3Core.ZeroState
-local Permute = SHA3Core.Permute
-local Extract = SHA3Core.Extract
+local ZeroState = Keccak.ZeroState
+local Permute = Keccak.Permute
+local Extract = Keccak.Extract
 
 local N = 256
 local Q = 8380417

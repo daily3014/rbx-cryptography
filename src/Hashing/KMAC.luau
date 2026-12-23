@@ -15,25 +15,26 @@
 	Example usage:
 		local Key = CSPRNG.RandomBytes(32)
 		local Message = buffer.fromstring("Hello World")
-		local Output = buffer.create(32)
 
-		-- KMAC128 with 32-byte output
-		local Tag = KMAC.KMAC128(Message, Key, Output)
+		local Mac128 = KMAC.NewKMAC128(Key)
+		local Tag = Mac128.Compute(Message, 32)
+		Mac128.Clear()
 
-		-- KMAC256 with custom string
-		local Tag2 = KMAC.KMAC256(Message, Key, Output, buffer.fromstring("super-code"))
+		local Mac256 = KMAC.NewKMAC256(Key, buffer.fromstring("super-code"))
+		local Tag2 = Mac256.Compute(Message, 32)
+		Mac256.Clear()
 --]=]
 
 --!strict
 --!optimize 2
 
 local Caches = require("../Caches")
-local SHA3Core = require("./SHA3Core")
-local ZeroState = SHA3Core.ZeroState
-local CopyState = SHA3Core.CopyState
-local Keccak = SHA3Core.Keccak
-local Permute = SHA3Core.Permute
-local Extract = SHA3Core.Extract
+local KeccakLib = require("./SHA3/Keccak")
+local ZeroState = KeccakLib.ZeroState
+local CopyState = KeccakLib.CopyState
+local Keccak = KeccakLib.Keccak
+local Permute = KeccakLib.Permute
+local Extract = KeccakLib.Extract
 
 local KMAC = {}
 

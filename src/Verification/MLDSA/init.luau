@@ -22,7 +22,7 @@
 
 local Lazy = require("../Lazy")
 local Caches = require("../Caches")
-local SHA3 = require("../Hashing/SHA3Core")
+local SHA3 = require("../Hashing/SHA3/Keccak")
 local NTT = require("@self/NTT")
 local PolyVec = require("@self/PolyVec")
 local BitPack = require("@self/BitPack")

@@ -1,19 +1,13 @@
---[=[
-	Cryptography library: SHA512
-
-	Sizes:
-		Digest: 64 bytes
-
-	Return type: buffer
-	Example usage:
-		local Message = buffer.fromstring("Hello World")
-		local HashBuffer = SHA512.Digest(Message)
---]=]
-
 --!strict
 --!optimize 2
 
-local Caches = require("../../Caches")
+--[=[
+	Cryptography library: SHA-512/SHA-384 compression kernel
+
+	Private internal engine shared by SHA512, SHA384, HMAC, and Ed25519.
+--]=]
+
+local Caches = require("../../../Caches")
 
 local CARRY = 2 ^ -32
 

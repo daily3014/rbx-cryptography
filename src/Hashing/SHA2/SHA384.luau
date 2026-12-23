@@ -15,7 +15,7 @@
 --]=]
 
 local Lazy = require("../../Lazy")
-local Core = require("./SHA512Core")
+local Core = require("./Internal/SHA512")
 
 local Digest = Core.Digest
 local IV_384 = Core.IV_384

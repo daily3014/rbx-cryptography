@@ -25,7 +25,7 @@ local Caches = require("../Caches")
 local Pke = require("@self/PKE")
 local Packing = require("@self/Packing")
 local Sampling = require("@self/Sampling")
-local SHA3 = require("../Hashing/SHA3Core")
+local SHA3 = require("../Hashing/SHA3/Keccak")
 
 export type EncapsulationKey = {
 	read Encapsulate: () -> (buffer, buffer),

@@ -18,10 +18,10 @@
 --]=]
 
 local Lazy = require("../Lazy")
-local Core = require("./SHA3Core")
+local Keccak = require("@self/Keccak")
 
-local ProcessSpongeInto = Core.ProcessSpongeInto
-local MakeState = Core.MakeState
+local ProcessSpongeInto = Keccak.ProcessSpongeInto
+local MakeState = Keccak.MakeState
 
 @native
 local function SHA3_224(Message: buffer): buffer

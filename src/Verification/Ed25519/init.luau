@@ -31,9 +31,9 @@
 --]=]
 
 local FieldQuadratic = require("@self/FieldQuadratic")
-local SHA512Core = require("../Hashing/SHA2/SHA512Core")
-local SHA512Digest = SHA512Core.Digest
-local SHA512_IV = SHA512Core.IV_512
+local SHA512Internal = require("../Hashing/SHA2/Internal/SHA512")
+local SHA512Digest = SHA512Internal.Digest
+local SHA512_IV = SHA512Internal.IV_512
 local Edwards25519 = require("@self/Edwards25519")
 local ScalarSplit = require("@self/ScalarSplit")
 local Caches = require("../Caches")

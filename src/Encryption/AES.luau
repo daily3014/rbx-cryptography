@@ -28,13 +28,13 @@
 	Example usage:
 		local Key = CSPRNG.RandomBytes(32)
 		local IV = CSPRNG.RandomBytes(12)
-
-		local Message = "This is a secret message"
-		local Plaintext = buffer.fromstring(Message)
-
+		local Plaintext = buffer.fromstring("This is a secret message")
 		local AAD = buffer.fromstring("user:john,timestamp:456745683")
-		local Ciphertext, Tag = AES.Encrypt(Plaintext, Key, IV, AAD)
-		local Decrypted = AES.Decrypt(Ciphertext, Key, IV, Tag, AAD)
+
+		local Cipher = AES.New(Key)
+		local Ciphertext, Tag = Cipher.Encrypt(Plaintext, IV, AAD)
+		local Decrypted = Cipher.Decrypt(Ciphertext, IV, Tag, AAD)
+		Cipher.Clear()
 --]=]
 
 --!strict
