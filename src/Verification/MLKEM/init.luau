@@ -232,10 +232,9 @@ local function MakeScheme(K: number, Eta1: number, Eta2: number, Du: number, Dv:
 
 		local Hash = buffer.create(32)
 		SHA3.SHA3_256_Into(PublicKey, 0, PublicKeyLength, Hash, 0)
-		local MatrixA = Sampling.GenerateMatrix(K, PublicKey, K * 384)
-		local Cleared = false
+		local MatrixA: buffer? = Sampling.GenerateMatrix(K, PublicKey, K * 384)
 
-		local function EncapsulateSeed(Seed: buffer): (buffer, buffer)
+		local function EncapsulateSeed(Seed: buffer, Matrix: buffer): (buffer, buffer)
 			local GInput = G_INPUT
 			local GOutput = G_OUTPUT
 			buffer.copy(GInput, 0, Seed, 0, 32)
@@ -243,7 +242,7 @@ local function MakeScheme(K: number, Eta1: number, Eta2: number, Du: number, Dv:
 			SHA3.SHA3_512_Into(GInput, 0, 64, GOutput, 0)
 
 			local Ciphertext = buffer.create(CiphertextLength)
-			Pke.Encrypt(K, Eta1, Eta2, Du, Dv, VectorT, MatrixA, Seed, GOutput, 32, Ciphertext)
+			Pke.Encrypt(K, Eta1, Eta2, Du, Dv, VectorT, Matrix, Seed, GOutput, 32, Ciphertext)
 
 			local SharedSecret = buffer.create(SHARED_SECRET_SIZE)
 			buffer.copy(SharedSecret, 0, GOutput, 0, SHARED_SECRET_SIZE)
@@ -252,14 +251,16 @@ local function MakeScheme(K: number, Eta1: number, Eta2: number, Du: number, Dv:
 
 		return table.freeze({
 			Encapsulate = function(): (buffer, buffer)
-				if Cleared then
+				local Matrix = MatrixA
+				if not Matrix then
 					error("ML-KEM encapsulation key has been cleared", 2)
 				end
-				return EncapsulateSeed(Dependencies.CSPRNG.RandomBytes(SEED_SIZE))
+				return EncapsulateSeed(Dependencies.CSPRNG.RandomBytes(SEED_SIZE), Matrix)
 			end,
 
 			EncapsulateWithSeed = function(Seed: buffer): (buffer, buffer)
-				if Cleared then
+				local Matrix = MatrixA
+				if not Matrix then
 					error("ML-KEM encapsulation key has been cleared", 2)
 				end
 				if typeof(Seed) ~= "buffer" then
@@ -268,14 +269,16 @@ local function MakeScheme(K: number, Eta1: number, Eta2: number, Du: number, Dv:
 				if buffer.len(Seed) ~= SEED_SIZE then
 					error(`Seed must be exactly {SEED_SIZE} bytes long, got {buffer.len(Seed)} bytes`, 2)
 				end
-				return EncapsulateSeed(Seed)
+				return EncapsulateSeed(Seed, Matrix)
 			end,
 
 			Clear = function(): ()
+				if not MatrixA then
+					return
+				end
 				buffer.fill(VectorT, 0, 0)
 				buffer.fill(Hash, 0, 0)
-				buffer.fill(MatrixA, 0, 0)
-				Cleared = true
+				MatrixA = nil
 			end,
 		})
 	end
@@ -304,12 +307,12 @@ local function MakeScheme(K: number, Eta1: number, Eta2: number, Du: number, Dv:
 		local PublicValid = Packing.Decode12(SecretKey, PkeSecretKeyLength, K * 256, VectorT)
 		local RejectZ = buffer.create(32)
 		buffer.copy(RejectZ, 0, SecretKey, ZOffset, 32)
-		local MatrixA = Sampling.GenerateMatrix(K, SecretKey, PkeSecretKeyLength + K * 384)
-		local Cleared = false
+		local MatrixA: buffer? = Sampling.GenerateMatrix(K, SecretKey, PkeSecretKeyLength + K * 384)
 
 		return table.freeze({
 			Decapsulate = function(Ciphertext: buffer): buffer?
-				if Cleared then
+				local Matrix = MatrixA
+				if not Matrix then
 					error("ML-KEM decapsulation key has been cleared", 2)
 				end
 				if typeof(Ciphertext) ~= "buffer" or buffer.len(Ciphertext) ~= CiphertextLength then
@@ -339,7 +342,7 @@ local function MakeScheme(K: number, Eta1: number, Eta2: number, Du: number, Dv:
 							CiphertextPrime = buffer.create(CiphertextLength)
 							DECAP_CIPHERTEXT = CiphertextPrime
 						end
-						Pke.Encrypt(K, Eta1, Eta2, Du, Dv, VectorT, MatrixA, MPrime, GOutput, 32, CiphertextPrime)
+						Pke.Encrypt(K, Eta1, Eta2, Du, Dv, VectorT, Matrix, MPrime, GOutput, 32, CiphertextPrime)
 						CiphertextDiff = CtDiff32(Ciphertext, 0, CiphertextPrime, 0, CiphertextLength)
 					end
 				end
@@ -350,12 +353,14 @@ local function MakeScheme(K: number, Eta1: number, Eta2: number, Du: number, Dv:
 			end,
 
 			Clear = function(): ()
+				if not MatrixA then
+					return
+				end
 				buffer.fill(VectorS, 0, 0)
 				buffer.fill(VectorT, 0, 0)
 				buffer.fill(ComputedHash, 0, 0)
 				buffer.fill(RejectZ, 0, 0)
-				buffer.fill(MatrixA, 0, 0)
-				Cleared = true
+				MatrixA = nil
 			end,
 		})
 	end

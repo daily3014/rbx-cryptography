@@ -35,6 +35,34 @@ local COMP_MASK: buffer = buffer.create(17 * 4)
 buffer.writeu32(COMP_MASK, 1 * 4, 0xFFFFFFFF); buffer.writeu32(COMP_MASK, 2 * 4, 0xFFFFFFFF); buffer.writeu32(COMP_MASK, 8 * 4, 0xFFFFFFFF); buffer.writeu32(COMP_MASK, 12 * 4, 0xFFFFFFFF)
 -- stylua: ignore end
 
+type CachedMatrix = {
+	Rho: buffer,
+	Dimensions: number,
+	Value: buffer,
+}
+
+local MAX_CACHED_MATRICES = 8
+local CACHED_MATRICES: { CachedMatrix } = {}
+
+local function PromoteSlot<T>(Cache: { T }, Index: number, Slot: T): ()
+	for Position = Index, 2, -1 do
+		Cache[Position] = Cache[Position - 1]
+	end
+	Cache[1] = Slot
+end
+
+@native
+local function SeedMatches(Cached: buffer, Rho: buffer, RhoOffset: number): boolean
+	if buffer.readu32(Cached, 0) ~= buffer.readu32(Rho, RhoOffset) then
+		return false
+	end
+	-- stylua: ignore
+	local D0 = bit32.bor(bit32.bxor(buffer.readu32(Cached, 4), buffer.readu32(Rho, RhoOffset + 4)), bit32.bxor(buffer.readu32(Cached, 8), buffer.readu32(Rho, RhoOffset + 8)), bit32.bxor(buffer.readu32(Cached, 12), buffer.readu32(Rho, RhoOffset + 12)))
+	-- stylua: ignore
+	local D1 = bit32.bor(bit32.bxor(buffer.readu32(Cached, 16), buffer.readu32(Rho, RhoOffset + 16)), bit32.bxor(buffer.readu32(Cached, 20), buffer.readu32(Rho, RhoOffset + 20)), bit32.bxor(buffer.readu32(Cached, 24), buffer.readu32(Rho, RhoOffset + 24)), bit32.bxor(buffer.readu32(Cached, 28), buffer.readu32(Rho, RhoOffset + 28)))
+	return bit32.bor(D0, D1) == 0
+end
+
 -- stylua: ignore start
 @native
 local function InterleaveSeed(Src: buffer, SrcOffset: number, Lanes: number, Dst: buffer, DstHalfOffset: number): ()
@@ -131,11 +159,43 @@ local function ExpandACore(Rho: buffer, RhoOffset: number, K: number, L: number,
 end
 -- stylua: ignore end
 
-function Sampling.ExpandA(Rho: buffer, RhoOffset: number, K: number, L: number, Output: buffer?): buffer
-	local Needed = K * L * (POLY_SIZE * 2)
-	local Target = if Output and buffer.len(Output) >= Needed then Output else buffer.create(Needed)
-	ExpandACore(Rho, RhoOffset, K, L, Target)
-	return Target
+function Sampling.ExpandA(Rho: buffer, RhoOffset: number, K: number, L: number): buffer
+	local Dimensions = K * 16 + L
+	local Cache = CACHED_MATRICES
+	local Count = #Cache
+	local First = Cache[1]
+	if First and First.Dimensions == Dimensions and SeedMatches(First.Rho, Rho, RhoOffset) then
+		return First.Value
+	end
+	for Index = 2, Count do
+		local Slot = Cache[Index]
+		if Slot.Dimensions == Dimensions and SeedMatches(Slot.Rho, Rho, RhoOffset) then
+			PromoteSlot(Cache, Index, Slot)
+			return Slot.Value
+		end
+	end
+
+	local Matrix = buffer.create(K * L * (POLY_SIZE * 2))
+	ExpandACore(Rho, RhoOffset, K, L, Matrix)
+
+	local Slot: CachedMatrix
+	local TargetIndex: number
+	if Count >= MAX_CACHED_MATRICES then
+		Slot = Cache[Count]
+		TargetIndex = Count
+		Slot.Dimensions = Dimensions
+		Slot.Value = Matrix
+	else
+		Slot = { Rho = buffer.create(32), Dimensions = Dimensions, Value = Matrix }
+		TargetIndex = Count + 1
+	end
+	local CacheRho = Slot.Rho
+	buffer.writef64(CacheRho, 0, buffer.readf64(Rho, RhoOffset))
+	buffer.writef64(CacheRho, 8, buffer.readf64(Rho, RhoOffset + 8))
+	buffer.writef64(CacheRho, 16, buffer.readf64(Rho, RhoOffset + 16))
+	buffer.writef64(CacheRho, 24, buffer.readf64(Rho, RhoOffset + 24))
+	PromoteSlot(Cache, TargetIndex, Slot)
+	return Matrix
 end
 
 -- SampleS2FromState and SampleS4FromState write up to 15 extra u32s (60 bytes)
@@ -280,6 +340,10 @@ function Sampling.ClearCaches(): ()
 	-- stylua: ignore start
 	buffer.fill(STATE, 0, 0); buffer.fill(SEED, 0, 0); buffer.fill(MASK_SEED, 0, 0); buffer.fill(EXPAND_A_CHUNK, 0, 0); buffer.fill(EXPAND_MASK_SQUEEZE, 0, 0); buffer.fill(SAMPLE_BALL_SQUEEZE, 0, 0)
 	-- stylua: ignore end
+	for _, Slot in CACHED_MATRICES do
+		buffer.fill(Slot.Rho, 0, 0)
+	end
+	table.clear(CACHED_MATRICES)
 end
 
 return table.freeze(Sampling)

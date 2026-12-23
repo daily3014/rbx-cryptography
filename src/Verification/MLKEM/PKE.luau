@@ -29,7 +29,6 @@ local WORK_E1: buffer = buffer.create(VECTOR_SIZE)
 local WORK_U: buffer = buffer.create(VECTOR_SIZE)
 local WORK_E2: buffer = buffer.create(POLY_SIZE)
 local WORK_V: buffer = buffer.create(POLY_SIZE)
-local KEYGEN_A: buffer? = nil
 
 @native
 local function Copy32(Dest: buffer, DestOffset: number, Src: buffer, SrcOffset: number): ()
@@ -50,8 +49,7 @@ function Pke.KeyGen(K: number, Eta1: number, Seed: buffer, PublicKey: buffer, Se
 	local RhoSigma = KEYGEN_RHO_SIGMA
 	SHA3.SHA3_512_Into(GInput, 0, 33, RhoSigma, 0)
 
-	local A = Sampling.GenerateMatrix(K, RhoSigma, 0, KEYGEN_A)
-	KEYGEN_A = A
+	local A = Sampling.GenerateMatrix(K, RhoSigma, 0)
 	Sampling.GenerateKeyGenVectors(K, Eta1, RhoSigma, 32, S, T)
 
 	NttVec(S, K)
@@ -106,9 +104,6 @@ function Pke.ClearCaches(): ()
 	buffer.fill(WORK_U, 0, 0)
 	buffer.fill(WORK_E2, 0, 0)
 	buffer.fill(WORK_V, 0, 0)
-	if KEYGEN_A then
-		buffer.fill(KEYGEN_A, 0, 0)
-	end
 	Ntt.ClearCaches()
 end
 

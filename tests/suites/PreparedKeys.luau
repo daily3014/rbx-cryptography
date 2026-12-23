@@ -281,6 +281,66 @@ Testing.Describe("Prepared Keys & Whole-Library Contracts", function()
 		Kmac.Clear()
 	end)
 
+	Testing.Test("ML-KEM and ML-DSA >8 handles stay independent across sibling Clear and ClearCaches", function()
+		local Kem = Cryptography.Verification.MLKEM768
+		local KemEncaps = {}
+		local KemDecaps = {}
+		local KemCts = {}
+		local KemSs = {}
+		for Index = 1, 12 do
+			local Pk, Sk = Kem.KeyGen(Filled(32, Index), Filled(32, 100 + Index))
+			local Enc = assert(Kem.NewEncapsulationKey(Pk))
+			local Dec = Kem.NewDecapsulationKey(Sk)
+			local Ct, Ss = Enc.EncapsulateWithSeed(Filled(32, 200 + Index))
+			if Index <= 4 then
+				Enc.Clear()
+			end
+			KemEncaps[Index] = Enc
+			KemDecaps[Index] = Dec
+			KemCts[Index] = Ct
+			KemSs[Index] = Ss
+		end
+		Cryptography.ClearCaches()
+		for Index = 1, 12 do
+			Testing.Expect(BuffersEqual(assert(KemDecaps[Index].Decapsulate(KemCts[Index])), KemSs[Index])).ToBe(true)
+			if Index >= 5 then
+				local Ct2, Ss2 = KemEncaps[Index].EncapsulateWithSeed(Filled(32, 220 + Index))
+				Testing.Expect(BuffersEqual(assert(KemDecaps[Index].Decapsulate(Ct2)), Ss2)).ToBe(true)
+				KemEncaps[Index].Clear()
+			end
+			KemDecaps[Index].Clear()
+		end
+
+		local Dsa = Cryptography.Verification.MLDSA65
+		local Msg = Filled(64, 2)
+		local DsaSigners = {}
+		local DsaVerifiers = {}
+		local DsaSigs = {}
+		for Index = 1, 12 do
+			local Pk, Sk = Dsa.KeyGen(Filled(32, 50 + Index))
+			local Signer = assert(Dsa.NewSigner(Sk))
+			local Verifier = assert(Dsa.NewVerifier(Pk))
+			local Sig = assert(Signer.SignDeterministic(Msg))
+			if Index <= 4 then
+				Signer.Clear()
+			end
+			DsaSigners[Index] = Signer
+			DsaVerifiers[Index] = Verifier
+			DsaSigs[Index] = Sig
+		end
+		Cryptography.ClearCaches()
+		for Index = 1, 12 do
+			Testing.Expect(DsaVerifiers[Index].Verify(Msg, DsaSigs[Index])).ToBe(true)
+			if Index >= 5 then
+				local Msg2 = Filled(64, 70 + Index)
+				local Sig2 = assert(DsaSigners[Index].SignDeterministic(Msg2))
+				Testing.Expect(DsaVerifiers[Index].Verify(Msg2, Sig2)).ToBe(true)
+				DsaSigners[Index].Clear()
+			end
+			DsaVerifiers[Index].Clear()
+		end
+	end)
+
 	Testing.Test("Preload warms AES, Ed25519, and Base64 LUTs cleanly", function()
 		Cryptography.Preload("Encryption/AES", "Verification/Ed25519", "Utilities/Base64")
 		Cryptography.Preload("Encryption/AES")

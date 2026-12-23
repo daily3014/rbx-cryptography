@@ -76,7 +76,6 @@ local EMPTY_CONTEXT: buffer = buffer.create(0)
 local ZERO_RND: buffer = buffer.create(RND_BYTE_LEN)
 
 local SCRATCH: Scratch? = nil
-local KEYGEN_A: buffer? = nil
 
 local function BitWidth(Value: number): number
 	return 32 - bit32.countlz(Value)
@@ -162,8 +161,7 @@ local function Keygen(Seed: buffer, PubKey: buffer, SecKey: buffer, K: number, L
 	buffer.writeu8(SEED_HASH_INPUT, 33, L)
 	SHA3.SHAKE256_Into(SEED_HASH_INPUT, 0, 34, SEED_HASH, 0, 128)
 
-	local A = Sampling.ExpandA(SEED_HASH, 0, K, L, KEYGEN_A)
-	KEYGEN_A = A
+	local A = Sampling.ExpandA(SEED_HASH, 0, K, L)
 	local Work = ScratchFor(K, L, W1Bw, CTildaSize)
 	local S1 = Work.Y
 	local S1Hat = Work.YHat
@@ -306,10 +304,6 @@ local function ClearCaches(): ()
 		ZeroScratch(Work)
 		SCRATCH = nil
 	end
-	if KEYGEN_A then
-		buffer.fill(KEYGEN_A, 0, 0)
-		KEYGEN_A = nil
-	end
 
 	NTT.ClearCaches()
 	Sampling.ClearCaches()
@@ -405,12 +399,12 @@ local function MakeScheme(K: number, L: number, D: number, Eta: number, Gamma1: 
 		BitPack.DecodeCentered(SecretKey, T0Offset, K * N, bit32.lshift(1, D - 1), D, T0, 0)
 		PolyVec.ForwardNTT(T0, K)
 
-		local MatrixA = Sampling.ExpandA(SecretKey, 0, K, L)
-		local Cleared = false
+		local MatrixA: buffer? = Sampling.ExpandA(SecretKey, 0, K, L)
 
 		return table.freeze({
 			Sign = function(Message: buffer, Context: buffer?, Output: buffer?): buffer?
-				if Cleared then
+				local Matrix = MatrixA
+				if not Matrix then
 					error("ML-DSA signer has been cleared", 2)
 				end
 				if typeof(Message) ~= "buffer" then
@@ -435,14 +429,15 @@ local function MakeScheme(K: number, L: number, D: number, Eta: number, Gamma1: 
 				local Target = Output or buffer.create(SigByteLen)
 				HashMessageInto(Tr, 0, Ctx, Message, MU_OUT, 0)
 				-- stylua: ignore
-				if SignMuPrepared(MU_OUT, Rnd, KSeed, S12, T0, MatrixA, Target, K, L, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw) then
+				if SignMuPrepared(MU_OUT, Rnd, KSeed, S12, T0, Matrix, Target, K, L, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw) then
 					return Target
 				end
 				return nil
 			end,
 
 			SignDeterministic = function(Message: buffer, Context: buffer?, Output: buffer?): buffer?
-				if Cleared then
+				local Matrix = MatrixA
+				if not Matrix then
 					error("ML-DSA signer has been cleared", 2)
 				end
 				if typeof(Message) ~= "buffer" then
@@ -466,14 +461,15 @@ local function MakeScheme(K: number, L: number, D: number, Eta: number, Gamma1: 
 				local Target = Output or buffer.create(SigByteLen)
 				HashMessageInto(Tr, 0, Ctx, Message, MU_OUT, 0)
 				-- stylua: ignore
-				if SignMuPrepared(MU_OUT, ZERO_RND, KSeed, S12, T0, MatrixA, Target, K, L, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw) then
+				if SignMuPrepared(MU_OUT, ZERO_RND, KSeed, S12, T0, Matrix, Target, K, L, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw) then
 					return Target
 				end
 				return nil
 			end,
 
 			SignWithRandom = function(Message: buffer, Random: buffer, Context: buffer?, Output: buffer?): buffer?
-				if Cleared then
+				local Matrix = MatrixA
+				if not Matrix then
 					error("ML-DSA signer has been cleared", 2)
 				end
 				if typeof(Message) ~= "buffer" then
@@ -500,14 +496,15 @@ local function MakeScheme(K: number, L: number, D: number, Eta: number, Gamma1: 
 				local Target = Output or buffer.create(SigByteLen)
 				HashMessageInto(Tr, 0, Ctx, Message, MU_OUT, 0)
 				-- stylua: ignore
-				if SignMuPrepared(MU_OUT, Random, KSeed, S12, T0, MatrixA, Target, K, L, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw) then
+				if SignMuPrepared(MU_OUT, Random, KSeed, S12, T0, Matrix, Target, K, L, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw) then
 					return Target
 				end
 				return nil
 			end,
 
 			SignPreFormatted = function(MPrime: buffer, Random: buffer, Output: buffer?): buffer?
-				if Cleared then
+				local Matrix = MatrixA
+				if not Matrix then
 					error("ML-DSA signer has been cleared", 2)
 				end
 				if typeof(MPrime) ~= "buffer" then
@@ -526,14 +523,15 @@ local function MakeScheme(K: number, L: number, D: number, Eta: number, Gamma1: 
 				local Target = Output or buffer.create(SigByteLen)
 				SHA3.SHAKE256_TwoPart_Into(Tr, 0, 64, MPrime, 0, buffer.len(MPrime), MU_OUT, 0, 64)
 				-- stylua: ignore
-				if SignMuPrepared(MU_OUT, Random, KSeed, S12, T0, MatrixA, Target, K, L, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw) then
+				if SignMuPrepared(MU_OUT, Random, KSeed, S12, T0, Matrix, Target, K, L, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw) then
 					return Target
 				end
 				return nil
 			end,
 
 			SignPreHashed = function(Mu: buffer, Random: buffer, Output: buffer?): buffer?
-				if Cleared then
+				local Matrix = MatrixA
+				if not Matrix then
 					error("ML-DSA signer has been cleared", 2)
 				end
 				if typeof(Mu) ~= "buffer" or buffer.len(Mu) ~= MU_BYTE_LEN then
@@ -551,19 +549,21 @@ local function MakeScheme(K: number, L: number, D: number, Eta: number, Gamma1: 
 
 				local Target = Output or buffer.create(SigByteLen)
 				-- stylua: ignore
-				if SignMuPrepared(Mu, Random, KSeed, S12, T0, MatrixA, Target, K, L, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw) then
+				if SignMuPrepared(Mu, Random, KSeed, S12, T0, Matrix, Target, K, L, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw) then
 					return Target
 				end
 				return nil
 			end,
 
 			Clear = function(): ()
+				if not MatrixA then
+					return
+				end
 				buffer.fill(KSeed, 0, 0)
 				buffer.fill(Tr, 0, 0)
 				buffer.fill(S12, 0, 0)
 				buffer.fill(T0, 0, 0)
-				buffer.fill(MatrixA, 0, 0)
-				Cleared = true
+				MatrixA = nil
 			end,
 		})
 	end
@@ -578,26 +578,28 @@ local function MakeScheme(K: number, L: number, D: number, Eta: number, Gamma1: 
 		PolyVec.ForwardNTT(T1, K)
 		local Tr = buffer.create(64)
 		SHA3.SHAKE256_Into(PublicKey, 0, PubKeyByteLen, Tr, 0, 64)
-		local MatrixA = Sampling.ExpandA(PublicKey, 0, K, L)
-		local Cleared = false
+		local MatrixA: buffer? = Sampling.ExpandA(PublicKey, 0, K, L)
 
 		return table.freeze({
 			Verify = function(Message: buffer, Signature: buffer, Context: buffer?): boolean
-				if Cleared then
+				local Matrix = MatrixA
+				if not Matrix then
 					error("ML-DSA verifier has been cleared", 2)
 				end
 				if Context ~= nil and typeof(Context) ~= "buffer" then
 					error(`Context must be a buffer or nil, got {typeof(Context)}`, 2)
 				end
 				-- stylua: ignore
-				return VerifyPrepared(Message, Context or EMPTY_CONTEXT, Signature, T1, Tr, MatrixA, K, L, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw, SigByteLen)
+				return VerifyPrepared(Message, Context or EMPTY_CONTEXT, Signature, T1, Tr, Matrix, K, L, Gamma1, Gamma2, Tau, Beta, Omega, W1Bw, CTildaSize, Gamma1Bw, SigByteLen)
 			end,
 
 			Clear = function(): ()
+				if not MatrixA then
+					return
+				end
 				buffer.fill(T1, 0, 0)
 				buffer.fill(Tr, 0, 0)
-				buffer.fill(MatrixA, 0, 0)
-				Cleared = true
+				MatrixA = nil
 			end,
 		})
 	end
