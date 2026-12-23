@@ -62,6 +62,12 @@ local JOINT_DIGITS_B0: buffer = buffer.create(136)
 local JOINT_DIGITS_B1: buffer = buffer.create(136)
 local COMB_DIGITS: buffer = buffer.create(44)
 
+local MSM_BUCKETS: buffer = buffer.create(8 * POINT_SIZE)
+local MSM_BUCKET_SET: buffer = buffer.create(8)
+local MSM_RUNNING: buffer = buffer.create(POINT_SIZE)
+local MSM_OUTER: buffer = buffer.create(POINT_SIZE)
+local MSM_STEP: buffer = buffer.create(POINT_SIZE)
+
 local AFFINE_BASEPOINT_TABLE: buffer? = nil
 local VERIFY_BASE_TABLE: buffer? = nil
 
@@ -905,13 +911,207 @@ function Edwards25519.MontgomeryToSubgroupPoint(MontgomeryU: buffer, OutPoint: b
 	return true
 end
 
+@native
+local function MulGAccCoreWithT(Scalar32: buffer, CombTable: buffer): ()
+	-- stylua: ignore start
+	local W0 = buffer.readu32(Scalar32, 0); local W1 = buffer.readu32(Scalar32, 4); local W2 = buffer.readu32(Scalar32, 8); local W3 = buffer.readu32(Scalar32, 12); local W4 = buffer.readu32(Scalar32, 16); local W5 = buffer.readu32(Scalar32, 20); local W6 = buffer.readu32(Scalar32, 24); local W7 = buffer.readu32(Scalar32, 28)
+	local K = (1 - bit32.band(W0, 1)) * (1 - 2 * bit32.rshift(W7, 31)); local S = W0 + K * 0x5CF5D3ED; local Cry = math.floor(S * INV_2_32); W0 = S - Cry * TWO_POW_32; S = W1 + K * 0x5812631A + Cry; Cry = math.floor(S * INV_2_32); W1 = S - Cry * TWO_POW_32; S = W2 + K * 0xA2F79CD6 + Cry; Cry = math.floor(S * INV_2_32); W2 = S - Cry * TWO_POW_32; S = W3 + K * 0x14DEF9DE + Cry; Cry = math.floor(S * INV_2_32); W3 = S - Cry * TWO_POW_32; S = W4 + Cry; Cry = math.floor(S * INV_2_32); W4 = S - Cry * TWO_POW_32; S = W5 + Cry; Cry = math.floor(S * INV_2_32); W5 = S - Cry * TWO_POW_32
+	S = W6 + Cry; Cry = math.floor(S * INV_2_32); W6 = S - Cry * TWO_POW_32; W7 = W7 + K * 0x10000000 + Cry
+	local M0 = bit32.bor(bit32.rshift(W0, 1), bit32.lshift(W1, 31)); local M1 = bit32.bor(bit32.rshift(W1, 1), bit32.lshift(W2, 31)); local M2 = bit32.bor(bit32.rshift(W2, 1), bit32.lshift(W3, 31)); local M3 = bit32.bor(bit32.rshift(W3, 1), bit32.lshift(W4, 31)); local M4 = bit32.bor(bit32.rshift(W4, 1), bit32.lshift(W5, 31)); local M5 = bit32.bor(bit32.rshift(W5, 1), bit32.lshift(W6, 31)); local M6 = bit32.bor(bit32.rshift(W6, 1), bit32.lshift(W7, 31)); local M7 = bit32.bor(bit32.rshift(W7, 1), 0x80000000)
+	do
+		local SignBit = bit32.band(bit32.rshift(M7, 3), 1); local Lo = bit32.bor(bit32.band(bit32.rshift(M0, 3), 1), bit32.lshift(bit32.band(bit32.rshift(M1, 3), 1), 1), bit32.lshift(bit32.band(bit32.rshift(M2, 3), 1), 2), bit32.lshift(bit32.band(bit32.rshift(M3, 3), 1), 3)); local Hi = bit32.bor(bit32.lshift(bit32.band(bit32.rshift(M4, 3), 1), 4), bit32.lshift(bit32.band(bit32.rshift(M5, 3), 1), 5), bit32.lshift(bit32.band(bit32.rshift(M6, 3), 1), 6)); local Idx = bit32.bxor(bit32.bor(Lo, Hi), bit32.band(bit32.bor(SignBit - 1), 127)); local Off = Idx * AFFINE_NIELS_SIZE; local Swap = (1 - SignBit) * 96
+		LoadAccFromAffineNiels(CombTable, Off + Swap, Off + 96 - Swap)
+		for Comb = 1, 7 do
+			local Pos = 3 + Comb * 4; SignBit = bit32.band(bit32.rshift(M7, Pos), 1); Lo = bit32.bor(bit32.band(bit32.rshift(M0, Pos), 1), bit32.lshift(bit32.band(bit32.rshift(M1, Pos), 1), 1), bit32.lshift(bit32.band(bit32.rshift(M2, Pos), 1), 2), bit32.lshift(bit32.band(bit32.rshift(M3, Pos), 1), 3)); Hi = bit32.bor(bit32.lshift(bit32.band(bit32.rshift(M4, Pos), 1), 4), bit32.lshift(bit32.band(bit32.rshift(M5, Pos), 1), 5), bit32.lshift(bit32.band(bit32.rshift(M6, Pos), 1), 6)); Idx = bit32.bxor(bit32.bor(Lo, Hi), bit32.band(bit32.bor(SignBit - 1), 127)); Off = (Comb * COMB_TABLE_SIZE + Idx) * AFFINE_NIELS_SIZE; Swap = (1 - SignBit) * 96
+			AddAccAffine(CombTable, Off + Swap, Off + 96 - Swap, Off + 192, 2 * SignBit - 1, Comb < 7)
+		end
+	end
+	for Round = 2, 0, -1 do
+		DoubleAcc(true)
+		for Comb = 0, 7 do
+			local Pos = Round + Comb * 4; local SignBit = bit32.band(bit32.rshift(M7, Pos), 1); local Lo = bit32.bor(bit32.band(bit32.rshift(M0, Pos), 1), bit32.lshift(bit32.band(bit32.rshift(M1, Pos), 1), 1), bit32.lshift(bit32.band(bit32.rshift(M2, Pos), 1), 2), bit32.lshift(bit32.band(bit32.rshift(M3, Pos), 1), 3)); local Hi = bit32.bor(bit32.lshift(bit32.band(bit32.rshift(M4, Pos), 1), 4), bit32.lshift(bit32.band(bit32.rshift(M5, Pos), 1), 5), bit32.lshift(bit32.band(bit32.rshift(M6, Pos), 1), 6)); local Idx = bit32.bxor(bit32.bor(Lo, Hi), bit32.band(bit32.bor(SignBit - 1), 127)); local Off = (Comb * COMB_TABLE_SIZE + Idx) * AFFINE_NIELS_SIZE; local Swap = (1 - SignBit) * 96
+			AddAccAffine(CombTable, Off + Swap, Off + 96 - Swap, Off + 192, 2 * SignBit - 1, Round == 0 or Comb < 7)
+		end
+	end
+	-- stylua: ignore end
+end
+
+@native
+local function LoadNegatedAcc(Point: buffer, PointOff: number): ()
+	local X, Y, Z, T = ACC_X, ACC_Y, ACC_Z, ACC_T
+	for Off = 0, 88, 8 do
+		buffer.writef64(X, Off, -buffer.readf64(Point, PointOff + Off))
+		buffer.writef64(Y, Off, buffer.readf64(Point, PointOff + 96 + Off))
+		buffer.writef64(Z, Off, buffer.readf64(Point, PointOff + 192 + Off))
+		buffer.writef64(T, Off, -buffer.readf64(Point, PointOff + 288 + Off))
+	end
+end
+
+@native
+local function FillSigned4Digits(Scalars32: buffer, TotalPoints: number, NumR: number, OutDigits: buffer): ()
+	for Index = 0, TotalPoints - 1 do
+		local SOff = Index * 32
+		local DOff = Index * 65
+		local ByteCount = if Index < NumR then 16 else 32
+		local Carry = 0
+		for ByteIdx = 0, ByteCount - 1 do
+			local Byte = buffer.readu8(Scalars32, SOff + ByteIdx)
+			local Lo = bit32.band(Byte, 15) + Carry
+			if Lo >= 8 then
+				Lo -= 16
+				Carry = 1
+			else
+				Carry = 0
+			end
+			buffer.writei8(OutDigits, DOff + ByteIdx * 2, Lo)
+
+			local Hi = bit32.rshift(Byte, 4) + Carry
+			if Hi >= 8 then
+				Hi -= 16
+				Carry = 1
+			else
+				Carry = 0
+			end
+			buffer.writei8(OutDigits, DOff + ByteIdx * 2 + 1, Hi)
+		end
+		buffer.writei8(OutDigits, DOff + ByteCount * 2, Carry)
+	end
+end
+
+@native
+local function BatchVerifyCore(
+	ScalarB32: buffer,
+	Points: buffer,
+	NielsBuf: buffer,
+	Digits: buffer,
+	TotalPoints: number,
+	NumR: number,
+	CombG: buffer
+): boolean
+	for Index = 0, TotalPoints - 1 do
+		NielsFromPoint(Points, Index * POINT_SIZE, NielsBuf, Index * POINT_SIZE)
+	end
+
+	local Buckets = MSM_BUCKETS
+	local BucketSet = MSM_BUCKET_SET
+	local Running = MSM_RUNNING
+	local Outer = MSM_OUTER
+	local Step = MSM_STEP
+	local HasOuter = false
+	local MaxWindow = if TotalPoints > NumR then 64 else 32
+
+	for Window = MaxWindow, 0, -1 do
+		if HasOuter then
+			LoadAcc(Outer, 0)
+			DoubleAcc(false)
+			DoubleAcc(false)
+			DoubleAcc(false)
+			DoubleAcc(true)
+			StoreAcc(Outer, 0, true)
+		end
+
+		buffer.writef64(BucketSet, 0, 0)
+		local Limit = if Window > 32 then TotalPoints - 1 else TotalPoints - 1
+		local StartIdx = if Window > 32 then NumR else 0
+		for Index = StartIdx, Limit do
+			local Digit = buffer.readi8(Digits, Index * 65 + Window)
+			if Digit == 0 then
+				continue
+			end
+			local Sign = if Digit < 0 then -1 else 1
+			local BucketIdx = (if Digit < 0 then -Digit else Digit) - 1
+			local BucketOff = BucketIdx * POINT_SIZE
+			if buffer.readu8(BucketSet, BucketIdx) == 0 then
+				if Sign > 0 then
+					LoadAcc(Points, Index * POINT_SIZE)
+				else
+					LoadNegatedAcc(Points, Index * POINT_SIZE)
+				end
+				StoreAcc(Buckets, BucketOff, true)
+				buffer.writeu8(BucketSet, BucketIdx, 1)
+			else
+				LoadAcc(Buckets, BucketOff)
+				local NOff = Index * POINT_SIZE
+				if Sign > 0 then
+					AddAcc(NielsBuf, NOff, NOff + 96, NOff + 288, NOff + 192, 1, true)
+				else
+					AddAcc(NielsBuf, NOff + 96, NOff, NOff + 288, NOff + 192, -1, true)
+				end
+				StoreAcc(Buckets, BucketOff, true)
+			end
+		end
+
+		local HasRunning = false
+		for BucketIdx = 7, 0, -1 do
+			if buffer.readu8(BucketSet, BucketIdx) ~= 0 then
+				local BucketOff = BucketIdx * POINT_SIZE
+				if not HasRunning then
+					LoadAcc(Buckets, BucketOff)
+					StoreAcc(Running, 0, true)
+					NielsFromAcc(Step, 0)
+					HasRunning = true
+				else
+					NielsFromPoint(Buckets, BucketOff, Step, 0)
+					LoadAcc(Running, 0)
+					AddAcc(Step, 0, 96, 288, 192, 1, true)
+					StoreAcc(Running, 0, true)
+					NielsFromAcc(Step, 0)
+				end
+			end
+
+			if HasRunning then
+				if not HasOuter then
+					LoadAcc(Running, 0)
+					StoreAcc(Outer, 0, true)
+					HasOuter = true
+				else
+					LoadAcc(Outer, 0)
+					AddAcc(Step, 0, 96, 288, 192, 1, true)
+					StoreAcc(Outer, 0, true)
+				end
+			end
+		end
+	end
+
+	if HasOuter then
+		NielsFromPoint(Outer, 0, Step, 0)
+		MulGAccCoreWithT(ScalarB32, CombG)
+		AddAcc(Step, 96, 0, 288, 192, -1, false)
+	else
+		MulGAccCore(ScalarB32, CombG)
+	end
+
+	DoubleAcc(false)
+	DoubleAcc(false)
+	DoubleAcc(false)
+	return FieldPrime.Eqz(ACC_X)
+end
+
+function Edwards25519.WarmBaseTable(): ()
+	GetBaseTable()
+end
+
+function Edwards25519.BatchVerifyCheck(
+	ScalarB32: buffer,
+	Points: buffer,
+	Scalars32: buffer,
+	NumR: number,
+	NumA: number
+): boolean
+	local TotalPoints = NumR + NumA
+	local NielsBuf = buffer.create(TotalPoints * POINT_SIZE)
+	local Digits = buffer.create(TotalPoints * 65)
+	FillSigned4Digits(Scalars32, TotalPoints, NumR, Digits)
+	return BatchVerifyCore(ScalarB32, Points, NielsBuf, Digits, TotalPoints, NumR, GetBaseTable())
+end
+
 function Edwards25519.MulComb6x4MontgomeryInto(ScalarDiv8: buffer, CombTable: buffer, Out32: buffer): ()
 	MulComb6x4MontgomeryCore(ScalarDiv8, CombTable, Out32)
 end
 
 -- stylua: ignore start
 function Edwards25519.ClearCaches(): ()
-	buffer.fill(ACC_X, 0, 0); buffer.fill(ACC_Y, 0, 0); buffer.fill(ACC_Z, 0, 0); buffer.fill(ACC_T, 0, 0); buffer.fill(TMP_A, 0, 0); buffer.fill(TMP_B, 0, 0); buffer.fill(TMP_C, 0, 0); buffer.fill(TMP_D, 0, 0); buffer.fill(TMP_E, 0, 0); buffer.fill(TMP_F, 0, 0); buffer.fill(TMP_G, 0, 0); buffer.fill(NAF_STEP, 0, 0); buffer.fill(JOINT_DIGITS_P, 0, 0); buffer.fill(JOINT_DIGITS_Q, 0, 0); buffer.fill(JOINT_DIGITS_B0, 0, 0); buffer.fill(JOINT_DIGITS_B1, 0, 0); buffer.fill(COMB_DIGITS, 0, 0); FieldPrime.ClearCaches()
+	buffer.fill(ACC_X, 0, 0); buffer.fill(ACC_Y, 0, 0); buffer.fill(ACC_Z, 0, 0); buffer.fill(ACC_T, 0, 0); buffer.fill(TMP_A, 0, 0); buffer.fill(TMP_B, 0, 0); buffer.fill(TMP_C, 0, 0); buffer.fill(TMP_D, 0, 0); buffer.fill(TMP_E, 0, 0); buffer.fill(TMP_F, 0, 0); buffer.fill(TMP_G, 0, 0); buffer.fill(NAF_STEP, 0, 0); buffer.fill(JOINT_DIGITS_P, 0, 0); buffer.fill(JOINT_DIGITS_Q, 0, 0); buffer.fill(JOINT_DIGITS_B0, 0, 0); buffer.fill(JOINT_DIGITS_B1, 0, 0); buffer.fill(COMB_DIGITS, 0, 0); buffer.fill(MSM_BUCKETS, 0, 0); buffer.fill(MSM_BUCKET_SET, 0, 0); buffer.fill(MSM_RUNNING, 0, 0); buffer.fill(MSM_OUTER, 0, 0); buffer.fill(MSM_STEP, 0, 0); FieldPrime.ClearCaches()
 end
 -- stylua: ignore end
 

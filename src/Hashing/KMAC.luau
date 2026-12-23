@@ -28,12 +28,12 @@
 --!optimize 2
 
 local Caches = require("../Caches")
-local SHA3 = require("./SHA3")
-local ZeroState = SHA3.ZeroState_Internal
-local CopyState = SHA3.CopyState_Internal
-local Keccak = SHA3.Keccak_Internal
-local Permute = SHA3.Permute_Internal
-local Extract = SHA3.Extract_Internal
+local SHA3Core = require("./SHA3Core")
+local ZeroState = SHA3Core.ZeroState
+local CopyState = SHA3Core.CopyState
+local Keccak = SHA3Core.Keccak
+local Permute = SHA3Core.Permute
+local Extract = SHA3Core.Extract
 
 local KMAC = {}
 
@@ -155,16 +155,21 @@ end
 local EMPTY_CUSTOM_STATE_128: buffer = BuildEmptyCustomState(168)
 local EMPTY_CUSTOM_STATE_256: buffer = BuildEmptyCustomState(136)
 
+local MAX_OUTPUT = 2 ^ 30
+
+export type KeyedMac = {
+	read Compute: (Message: buffer, OutputLength: number) -> buffer,
+	read ComputeInto: (Message: buffer, Output: buffer) -> buffer,
+	read Clear: () -> (),
+}
+
 -- stylua: ignore
 @native
-local function KMACCore(Data: buffer, Key: buffer, Output: buffer, CustomBuffer: buffer?, RateBytes: number, EmptyCustomState: buffer): ()
-	local State = STATE
+local function PrepareInitState(Key: buffer, CustomBuffer: buffer?, RateBytes: number, EmptyCustomState: buffer, InitState: buffer): ()
 	local PadBlock = PAD_BLOCK
-	local OutputBytes: number = buffer.len(Output)
-
 	local CustomLength = if CustomBuffer then buffer.len(CustomBuffer) else 0
 	if CustomLength == 0 then
-		CopyState(State, EmptyCustomState)
+		CopyState(InitState, EmptyCustomState)
 	else
 		local CustomEncoding, CustomEncodingSize = LeftEncode(CustomLength * 8)
 		local PrefixSize = 8 + CustomEncodingSize + CustomLength
@@ -177,12 +182,12 @@ local function KMACCore(Data: buffer, Key: buffer, Output: buffer, CustomBuffer:
 		buffer.copy(Prefix, 8, CustomEncoding, 0, CustomEncodingSize)
 		buffer.copy(Prefix, 8 + CustomEncodingSize, CustomBuffer :: buffer, 0, CustomLength)
 		if PrefixSize <= RateBytes then
-			ZeroState(State)
-			AbsorbPartial(State, Prefix, PrefixSize)
-			Permute(State)
+			ZeroState(InitState)
+			AbsorbPartial(InitState, Prefix, PrefixSize)
+			Permute(InitState)
 		else
 			buffer.fill(Prefix, PrefixSize, 0, PrefixPadded - PrefixSize)
-			Keccak(State, Prefix, 0, PrefixPadded, RateBytes, true)
+			Keccak(InitState, Prefix, 0, PrefixPadded, RateBytes, true)
 		end
 	end
 
@@ -196,12 +201,19 @@ local function KMACCore(Data: buffer, Key: buffer, Output: buffer, CustomBuffer:
 	buffer.copy(KeyBlock, 2, KeyEncoding, 0, KeyEncodingSize)
 	buffer.copy(KeyBlock, 2 + KeyEncodingSize, Key, 0, KeyLength)
 	if KeySize <= RateBytes then
-		AbsorbPartial(State, KeyBlock, KeySize)
-		Permute(State)
+		AbsorbPartial(InitState, KeyBlock, KeySize)
+		Permute(InitState)
 	else
 		buffer.fill(KeyBlock, KeySize, 0, KeyPadded - KeySize)
-		Keccak(State, KeyBlock, 0, KeyPadded, RateBytes)
+		Keccak(InitState, KeyBlock, 0, KeyPadded, RateBytes)
 	end
+end
+
+@native
+local function KMACFromPrepared(InitState: buffer, Data: buffer, Output: buffer, RateBytes: number): ()
+	local State = STATE
+	CopyState(State, InitState)
+	local OutputBytes: number = buffer.len(Output)
 
 	local DataSize: number = buffer.len(Data)
 	local FullBytes = DataSize - DataSize % RateBytes
@@ -262,42 +274,69 @@ local function KMACCore(Data: buffer, Key: buffer, Output: buffer, CustomBuffer:
 	end
 end
 
-@native
-function KMAC.KMAC128(Message: buffer, Key: buffer, Output: buffer, Customization: buffer?): buffer
-	if typeof(Message) ~= "buffer" then
-		error(`Message must be a buffer, got {typeof(Message)}`, 2)
-	end
-	if typeof(Key) ~= "buffer" then
-		error(`Key must be a buffer, got {typeof(Key)}`, 2)
-	end
-	if typeof(Output) ~= "buffer" then
-		error(`Output must be a buffer, got {typeof(Output)}`, 2)
-	end
-	if Customization ~= nil and typeof(Customization) ~= "buffer" then
-		error(`Customization must be a buffer or nil, got {typeof(Customization)}`, 2)
-	end
+local function MakeHandle(Key: buffer, Customization: buffer?, RateBytes: number, EmptyCustomState: buffer): KeyedMac
+	local InitState = buffer.create(200)
+	PrepareInitState(Key, Customization, RateBytes, EmptyCustomState, InitState)
+	local Cleared = false
 
-	KMACCore(Message, Key, Output, Customization, 168, EMPTY_CUSTOM_STATE_128)
-	return Output
+	return table.freeze({
+		Compute = @native function(Message: buffer, OutputLength: number): buffer
+			if Cleared then
+				error("KMAC handle has been cleared", 2)
+			end
+			if typeof(Message) ~= "buffer" then
+				error(`Message must be a buffer, got {typeof(Message)}`, 2)
+			end
+			-- stylua: ignore
+			if type(OutputLength) ~= "number" or OutputLength < 0 or OutputLength > MAX_OUTPUT or OutputLength ~= math.floor(OutputLength) then
+				error(`OutputLength must be an integer in 0..{MAX_OUTPUT}, got {OutputLength}`, 2)
+			end
+
+			local Output = buffer.create(OutputLength)
+			KMACFromPrepared(InitState, Message, Output, RateBytes)
+			return Output
+		end,
+
+		ComputeInto = @native function(Message: buffer, Output: buffer): buffer
+			if Cleared then
+				error("KMAC handle has been cleared", 2)
+			end
+			if typeof(Message) ~= "buffer" then
+				error(`Message must be a buffer, got {typeof(Message)}`, 2)
+			end
+			if typeof(Output) ~= "buffer" then
+				error(`Output must be a buffer, got {typeof(Output)}`, 2)
+			end
+
+			KMACFromPrepared(InitState, Message, Output, RateBytes)
+			return Output
+		end,
+
+		Clear = function(): ()
+			buffer.fill(InitState, 0, 0)
+			Cleared = true
+		end,
+	})
 end
 
-@native
-function KMAC.KMAC256(Message: buffer, Key: buffer, Output: buffer, Customization: buffer?): buffer
-	if typeof(Message) ~= "buffer" then
-		error(`Message must be a buffer, got {typeof(Message)}`, 2)
-	end
+function KMAC.NewKMAC128(Key: buffer, Customization: buffer?): KeyedMac
 	if typeof(Key) ~= "buffer" then
 		error(`Key must be a buffer, got {typeof(Key)}`, 2)
-	end
-	if typeof(Output) ~= "buffer" then
-		error(`Output must be a buffer, got {typeof(Output)}`, 2)
 	end
 	if Customization ~= nil and typeof(Customization) ~= "buffer" then
 		error(`Customization must be a buffer or nil, got {typeof(Customization)}`, 2)
 	end
+	return MakeHandle(Key, Customization, 168, EMPTY_CUSTOM_STATE_128)
+end
 
-	KMACCore(Message, Key, Output, Customization, 136, EMPTY_CUSTOM_STATE_256)
-	return Output
+function KMAC.NewKMAC256(Key: buffer, Customization: buffer?): KeyedMac
+	if typeof(Key) ~= "buffer" then
+		error(`Key must be a buffer, got {typeof(Key)}`, 2)
+	end
+	if Customization ~= nil and typeof(Customization) ~= "buffer" then
+		error(`Customization must be a buffer or nil, got {typeof(Customization)}`, 2)
+	end
+	return MakeHandle(Key, Customization, 136, EMPTY_CUSTOM_STATE_256)
 end
 
 local function ClearCaches(): ()

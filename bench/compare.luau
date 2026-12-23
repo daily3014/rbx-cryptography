@@ -467,17 +467,17 @@ end
 
 -- HMAC & Keyed BLAKE3 (50 KB)
 do
-	local Blake3Keyed = Hashing.Blake3.DigestKeyed
-	local Sha256Hmac = Hashing.SHA2.SHA256.HMAC
-	local ExpectedSha256 = Sha256Hmac(Data, Key)
+	local Blake3Keyed = Hashing.Blake3.NewKeyed(Key)
+	local Sha256Hmac = Hashing.SHA2.SHA256.NewHMAC(Key)
+	local ExpectedSha256 = Sha256Hmac.Compute(Data)
 	local ExpectedRaw = buffer.tostring(ExpectedSha256)
 	local ExpectedHex = ToHex(ExpectedSha256)
 
 	Run("HMAC", "rbx-cryptography BLAKE3 (keyed)", KB_50, nil, function()
-		Blake3Keyed(Data, Key)
+		Blake3Keyed.Digest(Data)
 	end)
 	Run("HMAC", "rbx-cryptography SHA-256", KB_50, nil, function()
-		Sha256Hmac(Data, Key)
+		Sha256Hmac.Compute(Data)
 	end)
 	if HashLib then
 		local HmacFn, Sha256Fn = HashLib.hmac, HashLib.sha256
@@ -507,24 +507,25 @@ end
 
 -- KMAC (50 KB)
 do
-	local Kmac128, Kmac256 = Hashing.KMAC.KMAC128, Hashing.KMAC.KMAC256
+	local Kmac128 = Hashing.KMAC.NewKMAC128(Key)
+	local Kmac256 = Hashing.KMAC.NewKMAC256(Key)
 	Run("KMAC", "rbx-cryptography KMAC-128", KB_50, nil, function()
-		Kmac128(Data, Key, Output32)
+		Kmac128.ComputeInto(Data, Output32)
 	end)
 	Run("KMAC", "rbx-cryptography KMAC-256", KB_50, nil, function()
-		Kmac256(Data, Key, Output32)
+		Kmac256.ComputeInto(Data, Output32)
 	end)
 end
 
 -- Key derivation (32 B input -> 32 B key)
 do
-	local Blake3Deriver = Hashing.Blake3.DeriveKey(Context)
+	local Blake3Deriver = Hashing.Blake3.NewDeriver(Context)
 	local Hkdf256 = Hashing.SHA2.SHA256.HKDF
 	local Hkdf512 = Hashing.SHA2.SHA512.HKDF
 	local ExpectedHkdf256 = Hkdf256(Key, 32, Info, Salt)
 
-	Run("Key derivation", "rbx-cryptography BLAKE3 DeriveKey", nil, nil, function()
-		Blake3Deriver(Key, 32)
+	Run("Key derivation", "rbx-cryptography BLAKE3 NewDeriver", nil, nil, function()
+		Blake3Deriver.Derive(Key, 32)
 	end)
 	Run("Key derivation", "rbx-cryptography HKDF-SHA256", nil, nil, function()
 		Hkdf256(Key, 32, Info, Salt)
@@ -601,16 +602,15 @@ end
 
 -- ChaCha20-Poly1305 (50 KB)
 do
-	local Encrypt = Encryption.ChaCha20Poly1305.Encrypt
-	local Decrypt = Encryption.ChaCha20Poly1305.Decrypt
-	local ExpectedCt, ExpectedTag = Encrypt(Data, Key, Nonce)
+	local Cipher = Encryption.ChaCha20Poly1305.New(Key)
+	local ExpectedCt, ExpectedTag = Cipher.Encrypt(Data, Nonce)
 	local ExpectedSealed = buffer.tostring(ExpectedCt) .. buffer.tostring(ExpectedTag)
 
 	Run("ChaCha20-Poly1305", "rbx-cryptography", KB_50, function()
-		local Plain = Decrypt(ExpectedCt, Key, Nonce, ExpectedTag)
+		local Plain = Cipher.Decrypt(ExpectedCt, Nonce, ExpectedTag)
 		return Plain ~= nil and BuffersEqual(Plain, Data)
 	end, function()
-		Encrypt(Data, Key, Nonce)
+		Cipher.Encrypt(Data, Nonce)
 	end)
 	if Service.Aead then
 		local Seal = Service.Aead.Seal
@@ -625,16 +625,15 @@ end
 
 -- XChaCha20-Poly1305 (50 KB)
 do
-	local Encrypt = Encryption.XChaCha20Poly1305.Encrypt
-	local Decrypt = Encryption.XChaCha20Poly1305.Decrypt
-	local ExpectedCt, ExpectedTag = Encrypt(Data, Key, Nonce24)
+	local Cipher = Encryption.XChaCha20Poly1305.New(Key)
+	local ExpectedCt, ExpectedTag = Cipher.Encrypt(Data, Nonce24)
 	local ExpectedSealed = buffer.tostring(ExpectedCt) .. buffer.tostring(ExpectedTag)
 
 	Run("XChaCha20-Poly1305", "rbx-cryptography", KB_50, function()
-		local Plain = Decrypt(ExpectedCt, Key, Nonce24, ExpectedTag)
+		local Plain = Cipher.Decrypt(ExpectedCt, Nonce24, ExpectedTag)
 		return Plain ~= nil and BuffersEqual(Plain, Data)
 	end, function()
-		Encrypt(Data, Key, Nonce24)
+		Cipher.Encrypt(Data, Nonce24)
 	end)
 	if Service.Aead then
 		local XSeal = Service.Aead.XSeal
@@ -649,28 +648,30 @@ end
 
 -- AES-GCM (50 KB)
 do
-	local Encrypt, Decrypt = Encryption.AES.Encrypt, Encryption.AES.Decrypt
+	local Aes128 = Encryption.AES.New(Key16)
+	local Aes192 = Encryption.AES.New(Key24)
+	local Aes256 = Encryption.AES.New(Key)
 
 	Run("AES-GCM", "rbx-cryptography AES-128-GCM", KB_50, function()
-		local Ct, Tag = Encrypt(Data, Key16, Nonce)
-		local Plain = Decrypt(Ct, Key16, Nonce, Tag)
+		local Ct, Tag = Aes128.Encrypt(Data, Nonce)
+		local Plain = Aes128.Decrypt(Ct, Nonce, Tag)
 		return Plain ~= nil and BuffersEqual(Plain, Data)
 	end, function()
-		Encrypt(Data, Key16, Nonce)
+		Aes128.Encrypt(Data, Nonce)
 	end)
 	Run("AES-GCM", "rbx-cryptography AES-192-GCM", KB_50, function()
-		local Ct, Tag = Encrypt(Data, Key24, Nonce)
-		local Plain = Decrypt(Ct, Key24, Nonce, Tag)
+		local Ct, Tag = Aes192.Encrypt(Data, Nonce)
+		local Plain = Aes192.Decrypt(Ct, Nonce, Tag)
 		return Plain ~= nil and BuffersEqual(Plain, Data)
 	end, function()
-		Encrypt(Data, Key24, Nonce)
+		Aes192.Encrypt(Data, Nonce)
 	end)
 	Run("AES-GCM", "rbx-cryptography AES-256-GCM", KB_50, function()
-		local Ct, Tag = Encrypt(Data, Key, Nonce)
-		local Plain = Decrypt(Ct, Key, Nonce, Tag)
+		local Ct, Tag = Aes256.Encrypt(Data, Nonce)
+		local Plain = Aes256.Decrypt(Ct, Nonce, Tag)
 		return Plain ~= nil and BuffersEqual(Plain, Data)
 	end, function()
-		Encrypt(Data, Key, Nonce)
+		Aes256.Encrypt(Data, Nonce)
 	end)
 	if RobloxGamerPro then
 		-- RobloxGamerPro's AES mutates its input buffer in place, so give it a dedicated copy.
@@ -782,31 +783,31 @@ end
 -- Ed25519 (64 B)
 do
 	local PublicKeyFn = Verification.Ed25519.PublicKey
-	local SignFn = Verification.Ed25519.Sign
-	local VerifyFn = Verification.Ed25519.Verify
 	local PublicKey = PublicKeyFn(Key)
-	local Signature = SignFn(Message, Key, PublicKey)
+	local Signer = Verification.Ed25519.NewSigner(Key, PublicKey)
+	local Verifier = assert(Verification.Ed25519.NewVerifier(PublicKey))
+	local Signature = Signer.Sign(Message)
 
 	Run("Ed25519", "rbx-cryptography public key", nil, nil, function()
 		PublicKeyFn(Key)
 	end)
 	Run("Ed25519", "rbx-cryptography sign", nil, nil, function()
-		SignFn(Message, Key, PublicKey)
+		Signer.Sign(Message)
 	end)
 	Run("Ed25519", "rbx-cryptography verify", nil, function()
-		return VerifyFn(Message, PublicKey, Signature) == true
+		return Verifier.Verify(Message, Signature) == true
 	end, function()
-		VerifyFn(Message, PublicKey, Signature)
+		Verifier.Verify(Message, Signature)
 	end)
 end
 
 -- X25519 exchange
 do
-	local Exchange = Verification.X25519.Exchange
 	local PeerKey = Verification.X25519.PublicKey(Bytes(32, 19))
+	local Peer = assert(Verification.X25519.NewPeer(PeerKey))
 
 	Run("X25519 exchange", "rbx-cryptography", nil, nil, function()
-		Exchange(Key, PeerKey)
+		Peer.Exchange(Key)
 	end)
 end
 
@@ -814,22 +815,22 @@ end
 for _, Set in { { "512", Verification.MLKEM512 }, { "768", Verification.MLKEM768 }, { "1024", Verification.MLKEM1024 } } do
 	local Kem: any = Set[2]
 	local KeyGen = Kem.KeyGen
-	local Encapsulate = Kem.Encapsulate_Internal
-	local Decapsulate = Kem.Decapsulate
 	local Library = `rbx-cryptography ML-KEM-{Set[1]}`
 	local KemPublic, KemSecret = KeyGen(Key, Key)
-	local KemCiphertext, KemShared = Encapsulate(Key, KemPublic)
+	local Encap = assert(Kem.NewEncapsulationKey(KemPublic))
+	local Decap = Kem.NewDecapsulationKey(KemSecret)
+	local KemCiphertext, KemShared = Encap.EncapsulateWithSeed(Key)
 
 	Run("ML-KEM key generation", Library, nil, nil, function()
 		KeyGen(Key, Key)
 	end)
 	Run("ML-KEM encapsulate", Library, nil, nil, function()
-		Encapsulate(Key, KemPublic)
+		Encap.EncapsulateWithSeed(Key)
 	end)
 	Run("ML-KEM decapsulate", Library, nil, function()
-		return BuffersEqual(Decapsulate(KemCiphertext, KemSecret), KemShared)
+		return BuffersEqual(Decap.Decapsulate(KemCiphertext), KemShared)
 	end, function()
-		Decapsulate(KemCiphertext, KemSecret)
+		Decap.Decapsulate(KemCiphertext)
 	end)
 end
 
@@ -837,24 +838,24 @@ end
 for _, Set in { { "44", Verification.MLDSA44 }, { "65", Verification.MLDSA65 }, { "87", Verification.MLDSA87 } } do
 	local Dsa: any = Set[2]
 	local KeyGen = Dsa.KeyGen
-	local Sign = Dsa.SignDeterministic
-	local Verify = Dsa.Verify
 	local Library = `rbx-cryptography ML-DSA-{Set[1]}`
 	local DsaPublic, DsaSecret = KeyGen(Key)
-	local DsaSignature = Sign(OneAttempt, DsaSecret)
+	local Signer = assert(Dsa.NewSigner(DsaSecret))
+	local Verifier = assert(Dsa.NewVerifier(DsaPublic))
+	local DsaSignature = Signer.SignDeterministic(OneAttempt)
 
 	Run("ML-DSA key generation", Library, nil, nil, function()
 		KeyGen(Key, DsaPublic, DsaSecret)
 	end)
 	Run("ML-DSA sign", Library, nil, function()
-		return Sign(OneAttempt, DsaSecret, nil, DsaSignature) ~= nil
+		return Signer.SignDeterministic(OneAttempt, nil, DsaSignature) ~= nil
 	end, function()
-		Sign(OneAttempt, DsaSecret, nil, DsaSignature)
+		Signer.SignDeterministic(OneAttempt, nil, DsaSignature)
 	end)
 	Run("ML-DSA verify", Library, nil, function()
-		return Verify(OneAttempt, DsaPublic, DsaSignature) == true
+		return Verifier.Verify(OneAttempt, DsaSignature) == true
 	end, function()
-		Verify(OneAttempt, DsaPublic, DsaSignature)
+		Verifier.Verify(OneAttempt, DsaSignature)
 	end)
 end
 

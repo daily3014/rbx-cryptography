@@ -1,64 +1,58 @@
---[=[
-	ML-KEM Main Module (Key Encapsulation Mechanism)
-
-	The complete ML-KEM post quantum key encapsulation.
-	Key generation, encapsulation, and decapsulation operations with
-	CCA security using the Fujisaki Okamoto transform.
-
-	Example usage:
-		local D = CSPRNG.RandomBytes(32)
-		local Z = CSPRNG.RandomBytes(32)
-		local PublicKey, SecretKey = MLKEM1024.KeyGen(D, Z)
-
-		local Ciphertext, SharedSecret = MLKEM1024.Encapsulate(PublicKey)
-
-		local RecoveredSecret = MLKEM1024.Decapsulate(Ciphertext, SecretKey)
---]=]
-
 --!strict
 --!optimize 2
+
+--[=[
+	ML-KEM (FIPS 203) Key Encapsulation Mechanism
+
+	Post-quantum CCA-secure KEM (MLKEM512, MLKEM768, MLKEM1024).
+
+	Trust boundary:
+		NewEncapsulationKey treats PublicKey as untrusted network input (returns
+		nil on wrong type, wrong length, or non-canonical Decode12).
+		NewDecapsulationKey validates local SecretKey and throws on misuse or
+		corrupted H(ek) hash.
+
+	Example usage:
+		local Pk, Sk = MLKEM768.GenerateKeys()
+		local Encap = MLKEM768.NewEncapsulationKey(Pk)
+		local Decap = MLKEM768.NewDecapsulationKey(Sk)
+		local Ct, SharedA = Encap.Encapsulate()
+		local SharedB = Decap.Decapsulate(Ct)
+--]=]
 
 local Lazy = require("../Lazy")
 local Caches = require("../Caches")
 local Pke = require("@self/PKE")
 local Packing = require("@self/Packing")
 local Sampling = require("@self/Sampling")
-local SHA3 = require("../Hashing/SHA3")
+local SHA3 = require("../Hashing/SHA3Core")
 
-type PublicKeyCache = {
-	Hashed: buffer,
-	T: buffer,
-	IsFilled: boolean,
-	IsValid: boolean,
+export type EncapsulationKey = {
+	read Encapsulate: () -> (buffer, buffer),
+	read EncapsulateWithSeed: (Seed: buffer) -> (buffer, buffer),
+	read Clear: () -> (),
 }
 
-type SecretKeyCache = {
-	Encoded: buffer,
-	S: buffer,
-	IsFilled: boolean,
-	IsValid: boolean,
+export type DecapsulationKey = {
+	read Decapsulate: (Ciphertext: buffer) -> buffer?,
+	read Clear: () -> (),
 }
 
 local POLY_SIZE = 2048
+local SEED_SIZE = 32
+local SHARED_SECRET_SIZE = 32
 
 local G_INPUT: buffer = buffer.create(64)
 local G_OUTPUT: buffer = buffer.create(64)
 local DECAP_MESSAGE: buffer = buffer.create(32)
 local DECAP_REJECTION: buffer = buffer.create(32)
+local VALIDATE_HASH: buffer = buffer.create(32)
 
 local DECAP_CIPHERTEXT: buffer? = nil
 local VALIDATE_VECTOR: buffer? = nil
+local KEYGEN_T: buffer? = nil
+local KEYGEN_S: buffer? = nil
 
-local MAX_CACHED_KEYS = 8
-local PUBLIC_KEYS: { [number]: { PublicKeyCache } } = {}
-local SECRET_KEYS: { [number]: { SecretKeyCache } } = {}
-
-local function PromoteSlot<T>(Cache: { T }, Index: number, Slot: T): ()
-	for Position = Index, 2, -1 do
-		Cache[Position] = Cache[Position - 1]
-	end
-	Cache[1] = Slot
-end
 -- stylua: ignore
 @native
 local function CtDiff32(Source: buffer, SourceOffset: number, Checked: buffer, CheckedOffset: number, Length: number): number
@@ -87,153 +81,16 @@ local function CtSelect32(Diff: number, Out: buffer, TrueBuf: buffer, FalseBuf: 
 	local _ = buffer.readu32(TrueBuf, 28)
 	local _ = buffer.readu32(Out, 0)
 	local _ = buffer.readu32(Out, 28)
-	do
-		local F = buffer.readu32(FalseBuf, 0)
-		buffer.writeu32(Out, 0, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 0), F), Mask)))
-	end
-	do
-		local F = buffer.readu32(FalseBuf, 4)
-		buffer.writeu32(Out, 4, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 4), F), Mask)))
-	end
-	do
-		local F = buffer.readu32(FalseBuf, 8)
-		buffer.writeu32(Out, 8, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 8), F), Mask)))
-	end
-	do
-		local F = buffer.readu32(FalseBuf, 12)
-		buffer.writeu32(Out, 12, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 12), F), Mask)))
-	end
-	do
-		local F = buffer.readu32(FalseBuf, 16)
-		buffer.writeu32(Out, 16, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 16), F), Mask)))
-	end
-	do
-		local F = buffer.readu32(FalseBuf, 20)
-		buffer.writeu32(Out, 20, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 20), F), Mask)))
-	end
-	do
-		local F = buffer.readu32(FalseBuf, 24)
-		buffer.writeu32(Out, 24, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 24), F), Mask)))
-	end
-	do
-		local F = buffer.readu32(FalseBuf, 28)
-		buffer.writeu32(Out, 28, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 28), F), Mask)))
-	end
-end
-
-local function PublicKeyList(K: number): { PublicKeyCache }
-	local List = PUBLIC_KEYS[K]
-	if not List then
-		List = {}
-		PUBLIC_KEYS[K] = List
-	end
-	return List
-end
-
-local function SecretKeyList(K: number): { SecretKeyCache }
-	local List = SECRET_KEYS[K]
-	if not List then
-		List = {}
-		SECRET_KEYS[K] = List
-	end
-	return List
-end
-
-local function PublicKeySlot(K: number, PublicKeyLength: number): PublicKeyCache
-	local List = PublicKeyList(K)
-	local Count = #List
-	local Slot: PublicKeyCache
-	local TargetIndex: number
-	if Count >= MAX_CACHED_KEYS then
-		Slot = List[Count]
-		TargetIndex = Count
-	else
-		Slot = {
-			Hashed = buffer.create(PublicKeyLength + 32),
-			T = buffer.create(K * POLY_SIZE),
-			IsFilled = false,
-			IsValid = false,
-		}
-		TargetIndex = Count + 1
-	end
-
-	Slot.IsFilled = false
-	PromoteSlot(List, TargetIndex, Slot)
-	return Slot
-end
-
-local function SecretKeySlot(K: number): SecretKeyCache
-	local List = SecretKeyList(K)
-	local Count = #List
-	local Slot: SecretKeyCache
-	local TargetIndex: number
-	if Count >= MAX_CACHED_KEYS then
-		Slot = List[Count]
-		TargetIndex = Count
-	else
-		Slot = {
-			Encoded = buffer.create(K * 384),
-			S = buffer.create(K * POLY_SIZE),
-			IsFilled = false,
-			IsValid = false,
-		}
-		TargetIndex = Count + 1
-	end
-
-	Slot.IsFilled = false
-	PromoteSlot(List, TargetIndex, Slot)
-	return Slot
-end
-
-local function KnownPublicKey(K: number, Source: buffer, SourceOffset: number, PublicKeyLength: number): PublicKeyCache
-	local List = PublicKeyList(K)
-	local TailOff = PublicKeyLength - 4
-	local TailWord = buffer.readu32(Source, SourceOffset + TailOff)
-	local First = List[1]
-	-- stylua: ignore
-	if First and First.IsFilled and TailWord == buffer.readu32(First.Hashed, TailOff) and CtDiff32(Source, SourceOffset, First.Hashed, 0, PublicKeyLength) == 0 then
-		return First
-	end
-	for Index = 2, #List do
-		local Slot = List[Index]
-		-- stylua: ignore
-		if Slot.IsFilled and TailWord == buffer.readu32(Slot.Hashed, TailOff) and CtDiff32(Source, SourceOffset, Slot.Hashed, 0, PublicKeyLength) == 0 then
-			PromoteSlot(List, Index, Slot)
-			return Slot
-		end
-	end
-
-	local Slot = PublicKeySlot(K, PublicKeyLength)
-	local Hashed = Slot.Hashed
-	buffer.copy(Hashed, 0, Source, SourceOffset, PublicKeyLength)
-	SHA3.SHA3_256_Into(Source, SourceOffset, PublicKeyLength, Hashed, PublicKeyLength)
-	Slot.IsValid = Packing.Decode12(Source, SourceOffset, K * 256, Slot.T)
-	Slot.IsFilled = true
-
-	return Slot
-end
-
-local function KnownSecretKey(K: number, SecretKey: buffer): SecretKeyCache
-	local EncodedLength = K * 384
-	local List = SecretKeyList(K)
-	local First = List[1]
-	if First and First.IsFilled and CtDiff32(SecretKey, 0, First.Encoded, 0, EncodedLength) == 0 then
-		return First
-	end
-	for Index = 2, #List do
-		local Slot = List[Index]
-		if Slot.IsFilled and CtDiff32(SecretKey, 0, Slot.Encoded, 0, EncodedLength) == 0 then
-			PromoteSlot(List, Index, Slot)
-			return Slot
-		end
-	end
-
-	local Slot = SecretKeySlot(K)
-	buffer.copy(Slot.Encoded, 0, SecretKey, 0, EncodedLength)
-	Slot.IsValid = Packing.Decode12(SecretKey, 0, K * 256, Slot.S)
-	Slot.IsFilled = true
-
-	return Slot
+	-- stylua: ignore start
+	do local F = buffer.readu32(FalseBuf, 0); buffer.writeu32(Out, 0, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 0), F), Mask))) end
+	do local F = buffer.readu32(FalseBuf, 4); buffer.writeu32(Out, 4, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 4), F), Mask))) end
+	do local F = buffer.readu32(FalseBuf, 8); buffer.writeu32(Out, 8, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 8), F), Mask))) end
+	do local F = buffer.readu32(FalseBuf, 12); buffer.writeu32(Out, 12, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 12), F), Mask))) end
+	do local F = buffer.readu32(FalseBuf, 16); buffer.writeu32(Out, 16, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 16), F), Mask))) end
+	do local F = buffer.readu32(FalseBuf, 20); buffer.writeu32(Out, 20, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 20), F), Mask))) end
+	do local F = buffer.readu32(FalseBuf, 24); buffer.writeu32(Out, 24, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 24), F), Mask))) end
+	do local F = buffer.readu32(FalseBuf, 28); buffer.writeu32(Out, 28, bit32.bxor(F, bit32.band(bit32.bxor(buffer.readu32(TrueBuf, 28), F), Mask))) end
+	-- stylua: ignore end
 end
 
 local function KeyGen(K: number, Eta1: number, D: buffer, Z: buffer): (buffer, buffer)
@@ -241,138 +98,26 @@ local function KeyGen(K: number, Eta1: number, D: buffer, Z: buffer): (buffer, b
 	local PublicKeyLength = PkeSecretKeyLength + 32
 	local PublicKey = buffer.create(PublicKeyLength)
 	local SecretKey = buffer.create(PkeSecretKeyLength + PublicKeyLength + 64)
-	local Public = PublicKeySlot(K, PublicKeyLength)
-	local Secret = SecretKeySlot(K)
-	Pke.KeyGen(K, Eta1, D, PublicKey, SecretKey, Public.T, Secret.S)
 
-	local Hashed = Public.Hashed
-	buffer.copy(Hashed, 0, PublicKey, 0, PublicKeyLength)
-	SHA3.SHA3_256_Into(PublicKey, 0, PublicKeyLength, Hashed, PublicKeyLength)
+	local T = KEYGEN_T
+	if not T then
+		T = buffer.create(4 * POLY_SIZE)
+		KEYGEN_T = T
+	end
+	local S = KEYGEN_S
+	if not S then
+		S = buffer.create(4 * POLY_SIZE)
+		KEYGEN_S = S
+	end
+
+	Pke.KeyGen(K, Eta1, D, PublicKey, SecretKey, T :: buffer, S :: buffer)
 
 	local HashOffset = PkeSecretKeyLength + PublicKeyLength
-	buffer.copy(SecretKey, PkeSecretKeyLength, Hashed, 0, PublicKeyLength + 32)
+	buffer.copy(SecretKey, PkeSecretKeyLength, PublicKey, 0, PublicKeyLength)
+	SHA3.SHA3_256_Into(PublicKey, 0, PublicKeyLength, SecretKey, HashOffset)
 	buffer.copy(SecretKey, HashOffset + 32, Z, 0, 32)
-	buffer.copy(Secret.Encoded, 0, SecretKey, 0, PkeSecretKeyLength)
-
-	Public.IsValid = true
-	Public.IsFilled = true
-	Secret.IsValid = true
-	Secret.IsFilled = true
 
 	return PublicKey, SecretKey
-end
-
--- stylua: ignore
-local function Encapsulate(Message: buffer, K: number, Eta1: number, Eta2: number, Du: number, Dv: number, PublicKey: buffer): (buffer?, buffer?)
-	local PublicKeyLength = K * 384 + 32
-	if typeof(PublicKey) ~= "buffer" or buffer.len(PublicKey) ~= PublicKeyLength then
-		return nil, nil
-	end
-
-	local Known = KnownPublicKey(K, PublicKey, 0, PublicKeyLength)
-	if not Known.IsValid then
-		return nil, nil
-	end
-
-	local GInput = G_INPUT
-	local GOutput = G_OUTPUT
-	buffer.copy(GInput, 0, Message, 0, 32)
-	buffer.copy(GInput, 32, Known.Hashed, PublicKeyLength, 32)
-	SHA3.SHA3_512_Into(GInput, 0, 64, GOutput, 0)
-
-	local Ciphertext = buffer.create(32 * (K * Du + Dv))
-	Pke.Encrypt(K, Eta1, Eta2, Du, Dv, Known.T, PublicKey, K * 384, Message, GOutput, 32, Ciphertext)
-
-	local SharedSecret = buffer.create(32)
-	buffer.copy(SharedSecret, 0, GOutput, 0, 32)
-
-	return Ciphertext, SharedSecret
-end
-
--- stylua: ignore
-local function Decapsulate(Ciphertext: buffer, K: number, Eta1: number, Eta2: number, Du: number, Dv: number, SecretKey: buffer): (buffer?, boolean)
-	local PublicKeyOffset = K * 384
-	local PublicKeyLength = PublicKeyOffset + 32
-	local HashOffset = PublicKeyOffset + PublicKeyLength
-	local ZOffset = HashOffset + 32
-
-	local Known = KnownPublicKey(K, SecretKey, PublicKeyOffset, PublicKeyLength)
-	if CtDiff32(SecretKey, HashOffset, Known.Hashed, PublicKeyLength, 32) ~= 0 then
-		return nil, true
-	end
-
-	local CiphertextLength = 32 * (K * Du + Dv)
-	if typeof(Ciphertext) ~= "buffer" or buffer.len(Ciphertext) ~= CiphertextLength then
-		return nil, false
-	end
-
-	local RejectionSecret = DECAP_REJECTION
-	SHA3.SHAKE256_TwoPart_Into(SecretKey, ZOffset, 32, Ciphertext, 0, CiphertextLength, RejectionSecret, 0, 32)
-
-	local GOutput = G_OUTPUT
-	local CiphertextDiff = 1
-
-	local MPrime = DECAP_MESSAGE
-	local Secret = KnownSecretKey(K, SecretKey)
-	if Secret.IsValid then
-		Pke.Decrypt(K, Du, Dv, Secret.S, Ciphertext, MPrime)
-
-		local GInput = G_INPUT
-		buffer.copy(GInput, 0, MPrime, 0, 32)
-		buffer.copy(GInput, 32, SecretKey, HashOffset, 32)
-		SHA3.SHA3_512_Into(GInput, 0, 64, GOutput, 0)
-
-		if Known.IsValid then
-			local CiphertextPrime: buffer
-			if DECAP_CIPHERTEXT and buffer.len(DECAP_CIPHERTEXT) >= CiphertextLength then
-				CiphertextPrime = DECAP_CIPHERTEXT
-			else
-				CiphertextPrime = buffer.create(CiphertextLength)
-				DECAP_CIPHERTEXT = CiphertextPrime
-			end
-			-- stylua: ignore
-			Pke.Encrypt(K, Eta1, Eta2, Du, Dv, Known.T, SecretKey, PublicKeyOffset + K * 384, MPrime, GOutput, 32, CiphertextPrime)
-			CiphertextDiff = CtDiff32(Ciphertext, 0, CiphertextPrime, 0, CiphertextLength)
-		end
-	end
-
-	local SharedSecret = buffer.create(32)
-	CtSelect32(CiphertextDiff, SharedSecret, GOutput, RejectionSecret)
-
-	return SharedSecret, false
-end
-
-local function ClearCaches(): ()
-	for _, List in SECRET_KEYS do
-		for _, Slot in List do
-			buffer.fill(Slot.Encoded, 0, 0)
-			buffer.fill(Slot.S, 0, 0)
-			Slot.IsFilled = false
-		end
-		table.clear(List)
-	end
-
-	for _, List in PUBLIC_KEYS do
-		for _, Slot in List do
-			Slot.IsFilled = false
-		end
-		table.clear(List)
-	end
-
-	buffer.fill(G_INPUT, 0, 0)
-	buffer.fill(G_OUTPUT, 0, 0)
-	buffer.fill(DECAP_MESSAGE, 0, 0)
-	buffer.fill(DECAP_REJECTION, 0, 0)
-	if DECAP_CIPHERTEXT then
-		buffer.fill(DECAP_CIPHERTEXT, 0, 0)
-	end
-	if VALIDATE_VECTOR then
-		buffer.fill(VALIDATE_VECTOR, 0, 0)
-	end
-
-	Pke.ClearCaches()
-	Sampling.ClearCaches()
-	SHA3.ClearCaches()
 end
 
 local function ValidateDecapsulationKey(K: number, SecretKey: buffer): boolean
@@ -383,88 +128,237 @@ local function ValidateDecapsulationKey(K: number, SecretKey: buffer): boolean
 		return false
 	end
 
-	local ValidateVector: buffer
-	if VALIDATE_VECTOR then
-		ValidateVector = VALIDATE_VECTOR
-	else
+	local ValidateVector = VALIDATE_VECTOR
+	if not ValidateVector then
 		ValidateVector = buffer.create(4 * POLY_SIZE)
 		VALIDATE_VECTOR = ValidateVector
 	end
 
-	local Known = KnownPublicKey(K, SecretKey, PkeSecretKeyLength, PublicKeyLength)
-	if not (Known.IsValid and Packing.Decode12(SecretKey, 0, K * 256, ValidateVector)) then
+	if not Packing.Decode12(SecretKey, PkeSecretKeyLength, K * 256, ValidateVector :: buffer) then
+		return false
+	end
+	if not Packing.Decode12(SecretKey, 0, K * 256, ValidateVector :: buffer) then
 		return false
 	end
 
-	return CtDiff32(SecretKey, PkeSecretKeyLength + PublicKeyLength, Known.Hashed, PublicKeyLength, 32) == 0
+	SHA3.SHA3_256_Into(SecretKey, PkeSecretKeyLength, PublicKeyLength, VALIDATE_HASH, 0)
+	return CtDiff32(SecretKey, PkeSecretKeyLength + PublicKeyLength, VALIDATE_HASH, 0, 32) == 0
 end
 
-local Dependencies = Lazy.Attach({}, {
-	CSPRNG = function()
-		return require("../Utilities/CSPRNG")
-	end,
-})
+local function ClearCaches(): ()
+	buffer.fill(G_INPUT, 0, 0)
+	buffer.fill(G_OUTPUT, 0, 0)
+	buffer.fill(DECAP_MESSAGE, 0, 0)
+	buffer.fill(DECAP_REJECTION, 0, 0)
+	buffer.fill(VALIDATE_HASH, 0, 0)
+	if DECAP_CIPHERTEXT then
+		buffer.fill(DECAP_CIPHERTEXT, 0, 0)
+	end
+	if VALIDATE_VECTOR then
+		buffer.fill(VALIDATE_VECTOR, 0, 0)
+	end
+	if KEYGEN_T then
+		buffer.fill(KEYGEN_T, 0, 0)
+	end
+	if KEYGEN_S then
+		buffer.fill(KEYGEN_S, 0, 0)
+	end
+
+	Pke.ClearCaches()
+	Sampling.ClearCaches()
+end
 
 local function MakeScheme(K: number, Eta1: number, Eta2: number, Du: number, Dv: number)
-	local Scheme = {
-		KeyGen = function(D: buffer, Z: buffer): (buffer, buffer)
-			if typeof(D) ~= "buffer" then
-				error(`D must be a buffer, got {typeof(D)}`, 2)
-			end
-			if typeof(Z) ~= "buffer" then
-				error(`Z must be a buffer, got {typeof(Z)}`, 2)
-			end
-			if buffer.len(D) ~= 32 then
-				error(`D must be exactly 32 bytes long, got {buffer.len(D)} bytes`, 2)
-			end
-			if buffer.len(Z) ~= 32 then
-				error(`Z must be exactly 32 bytes long, got {buffer.len(Z)} bytes`, 2)
-			end
+	local PkeSecretKeyLength = K * 384
+	local PublicKeyLength = PkeSecretKeyLength + 32
+	local SecretKeyLength = PkeSecretKeyLength + PublicKeyLength + 64
+	local CiphertextLength = 32 * (K * Du + Dv)
 
-			return KeyGen(K, Eta1, D, Z)
+	local Scheme = {}
+
+	local Dependencies = Lazy.Private(Scheme, {
+		CSPRNG = function()
+			return require("../Utilities/CSPRNG")
 		end,
+	})
 
-		Encapsulate = function(PublicKey: buffer): (buffer?, buffer?)
-			return Encapsulate(Dependencies.CSPRNG.RandomBytes(32), K, Eta1, Eta2, Du, Dv, PublicKey)
-		end,
+	Scheme.SeedSize = SEED_SIZE
+	Scheme.PublicKeySize = PublicKeyLength
+	Scheme.SecretKeySize = SecretKeyLength
+	Scheme.CiphertextSize = CiphertextLength
+	Scheme.SharedSecretSize = SHARED_SECRET_SIZE
 
-		Encapsulate_Internal = function(Message: buffer, PublicKey: buffer): (buffer?, buffer?)
-			if typeof(Message) ~= "buffer" then
-				error(`Message must be a buffer, got {typeof(Message)}`, 2)
-			end
-			if buffer.len(Message) ~= 32 then
-				error(`Message must be exactly 32 bytes long, got {buffer.len(Message)} bytes`, 2)
-			end
+	Scheme.KeyGen = function(D: buffer, Z: buffer): (buffer, buffer)
+		if typeof(D) ~= "buffer" then
+			error(`D must be a buffer, got {typeof(D)}`, 2)
+		end
+		if typeof(Z) ~= "buffer" then
+			error(`Z must be a buffer, got {typeof(Z)}`, 2)
+		end
+		if buffer.len(D) ~= SEED_SIZE then
+			error(`D must be exactly {SEED_SIZE} bytes long, got {buffer.len(D)} bytes`, 2)
+		end
+		if buffer.len(Z) ~= SEED_SIZE then
+			error(`Z must be exactly {SEED_SIZE} bytes long, got {buffer.len(Z)} bytes`, 2)
+		end
+		return KeyGen(K, Eta1, D, Z)
+	end
 
-			return Encapsulate(Message, K, Eta1, Eta2, Du, Dv, PublicKey)
-		end,
+	Scheme.GenerateKeys = function(): (buffer, buffer)
+		local Csprng = Dependencies.CSPRNG
+		return KeyGen(K, Eta1, Csprng.RandomBytes(SEED_SIZE), Csprng.RandomBytes(SEED_SIZE))
+	end
 
-		Decapsulate = function(Ciphertext: buffer, SecretKey: buffer): buffer?
-			if typeof(SecretKey) ~= "buffer" then
-				error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
-			end
-			if buffer.len(SecretKey) ~= K * 768 + 96 then
-				error(`SecretKey must be exactly {K * 768 + 96} bytes long, got {buffer.len(SecretKey)} bytes`, 2)
-			end
+	Scheme.ValidateDecapsulationKey = function(SecretKey: buffer): boolean
+		return ValidateDecapsulationKey(K, SecretKey)
+	end
 
-			local SharedSecret, InvalidHash = Decapsulate(Ciphertext, K, Eta1, Eta2, Du, Dv, SecretKey)
-			if InvalidHash then
-				error("Invalid secret key, the hash it stores does not match its public key", 2)
-			end
-			return SharedSecret
-		end,
+	Scheme.NewEncapsulationKey = function(PublicKey: buffer): EncapsulationKey?
+		if typeof(PublicKey) ~= "buffer" or buffer.len(PublicKey) ~= PublicKeyLength then
+			return nil
+		end
 
-		GenerateKeys = function(): (buffer, buffer)
-			local Csprng = Dependencies.CSPRNG
-			return KeyGen(K, Eta1, Csprng.RandomBytes(32), Csprng.RandomBytes(32))
-		end,
+		local ScratchVector = VALIDATE_VECTOR
+		if not ScratchVector then
+			ScratchVector = buffer.create(4 * POLY_SIZE)
+			VALIDATE_VECTOR = ScratchVector
+		end
+		if not Packing.Decode12(PublicKey, 0, K * 256, ScratchVector :: buffer) then
+			return nil
+		end
 
-		ValidateDecapsulationKey = function(SecretKey: buffer): boolean
-			return ValidateDecapsulationKey(K, SecretKey)
-		end,
+		local VectorT = buffer.create(K * POLY_SIZE)
+		buffer.copy(VectorT, 0, ScratchVector :: buffer, 0, K * POLY_SIZE)
 
-		ClearCaches = ClearCaches,
-	}
+		local Hash = buffer.create(32)
+		SHA3.SHA3_256_Into(PublicKey, 0, PublicKeyLength, Hash, 0)
+		local MatrixA = Sampling.GenerateMatrix(K, PublicKey, K * 384)
+		local Cleared = false
+
+		local function EncapsulateSeed(Seed: buffer): (buffer, buffer)
+			local GInput = G_INPUT
+			local GOutput = G_OUTPUT
+			buffer.copy(GInput, 0, Seed, 0, 32)
+			buffer.copy(GInput, 32, Hash, 0, 32)
+			SHA3.SHA3_512_Into(GInput, 0, 64, GOutput, 0)
+
+			local Ciphertext = buffer.create(CiphertextLength)
+			Pke.Encrypt(K, Eta1, Eta2, Du, Dv, VectorT, MatrixA, Seed, GOutput, 32, Ciphertext)
+
+			local SharedSecret = buffer.create(SHARED_SECRET_SIZE)
+			buffer.copy(SharedSecret, 0, GOutput, 0, SHARED_SECRET_SIZE)
+			return Ciphertext, SharedSecret
+		end
+
+		return table.freeze({
+			Encapsulate = function(): (buffer, buffer)
+				if Cleared then
+					error("ML-KEM encapsulation key has been cleared", 2)
+				end
+				return EncapsulateSeed(Dependencies.CSPRNG.RandomBytes(SEED_SIZE))
+			end,
+
+			EncapsulateWithSeed = function(Seed: buffer): (buffer, buffer)
+				if Cleared then
+					error("ML-KEM encapsulation key has been cleared", 2)
+				end
+				if typeof(Seed) ~= "buffer" then
+					error(`Seed must be a buffer, got {typeof(Seed)}`, 2)
+				end
+				if buffer.len(Seed) ~= SEED_SIZE then
+					error(`Seed must be exactly {SEED_SIZE} bytes long, got {buffer.len(Seed)} bytes`, 2)
+				end
+				return EncapsulateSeed(Seed)
+			end,
+
+			Clear = function(): ()
+				buffer.fill(VectorT, 0, 0)
+				buffer.fill(Hash, 0, 0)
+				buffer.fill(MatrixA, 0, 0)
+				Cleared = true
+			end,
+		})
+	end
+
+	Scheme.NewDecapsulationKey = function(SecretKey: buffer): DecapsulationKey
+		if typeof(SecretKey) ~= "buffer" then
+			error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
+		end
+		if buffer.len(SecretKey) ~= SecretKeyLength then
+			error(`SecretKey must be exactly {SecretKeyLength} bytes long, got {buffer.len(SecretKey)} bytes`, 2)
+		end
+
+		local HashOffset = PkeSecretKeyLength + PublicKeyLength
+		local ZOffset = HashOffset + 32
+
+		local ComputedHash = buffer.create(32)
+		SHA3.SHA3_256_Into(SecretKey, PkeSecretKeyLength, PublicKeyLength, ComputedHash, 0)
+		if CtDiff32(SecretKey, HashOffset, ComputedHash, 0, 32) ~= 0 then
+			buffer.fill(ComputedHash, 0, 0)
+			error("Invalid secret key, the hash it stores does not match its public key", 2)
+		end
+
+		local VectorS = buffer.create(K * POLY_SIZE)
+		local VectorT = buffer.create(K * POLY_SIZE)
+		local SecretValid = Packing.Decode12(SecretKey, 0, K * 256, VectorS)
+		local PublicValid = Packing.Decode12(SecretKey, PkeSecretKeyLength, K * 256, VectorT)
+		local RejectZ = buffer.create(32)
+		buffer.copy(RejectZ, 0, SecretKey, ZOffset, 32)
+		local MatrixA = Sampling.GenerateMatrix(K, SecretKey, PkeSecretKeyLength + K * 384)
+		local Cleared = false
+
+		return table.freeze({
+			Decapsulate = function(Ciphertext: buffer): buffer?
+				if Cleared then
+					error("ML-KEM decapsulation key has been cleared", 2)
+				end
+				if typeof(Ciphertext) ~= "buffer" or buffer.len(Ciphertext) ~= CiphertextLength then
+					return nil
+				end
+
+				local RejectionSecret = DECAP_REJECTION
+				SHA3.SHAKE256_TwoPart_Into(RejectZ, 0, 32, Ciphertext, 0, CiphertextLength, RejectionSecret, 0, 32)
+
+				local GOutput = G_OUTPUT
+				local CiphertextDiff = 1
+
+				if SecretValid then
+					local MPrime = DECAP_MESSAGE
+					Pke.Decrypt(K, Du, Dv, VectorS, Ciphertext, MPrime)
+
+					local GInput = G_INPUT
+					buffer.copy(GInput, 0, MPrime, 0, 32)
+					buffer.copy(GInput, 32, ComputedHash, 0, 32)
+					SHA3.SHA3_512_Into(GInput, 0, 64, GOutput, 0)
+
+					if PublicValid then
+						local CiphertextPrime: buffer
+						if DECAP_CIPHERTEXT and buffer.len(DECAP_CIPHERTEXT) >= CiphertextLength then
+							CiphertextPrime = DECAP_CIPHERTEXT
+						else
+							CiphertextPrime = buffer.create(CiphertextLength)
+							DECAP_CIPHERTEXT = CiphertextPrime
+						end
+						Pke.Encrypt(K, Eta1, Eta2, Du, Dv, VectorT, MatrixA, MPrime, GOutput, 32, CiphertextPrime)
+						CiphertextDiff = CtDiff32(Ciphertext, 0, CiphertextPrime, 0, CiphertextLength)
+					end
+				end
+
+				local SharedSecret = buffer.create(SHARED_SECRET_SIZE)
+				CtSelect32(CiphertextDiff, SharedSecret, GOutput, RejectionSecret)
+				return SharedSecret
+			end,
+
+			Clear = function(): ()
+				buffer.fill(VectorS, 0, 0)
+				buffer.fill(VectorT, 0, 0)
+				buffer.fill(ComputedHash, 0, 0)
+				buffer.fill(RejectZ, 0, 0)
+				buffer.fill(MatrixA, 0, 0)
+				Cleared = true
+			end,
+		})
+	end
 
 	return table.freeze(Scheme)
 end
@@ -477,7 +371,6 @@ local MlKem = table.freeze({
 	MLKEM512 = MLKEM512,
 	MLKEM768 = MLKEM768,
 	MLKEM1024 = MLKEM1024,
-	ClearCaches = ClearCaches,
 })
 
 Caches.Register(ClearCaches)

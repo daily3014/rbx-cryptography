@@ -5,7 +5,6 @@
 --!strict
 
 local Lazy = require("../Lazy")
-local Caches = require("../Caches")
 
 local Algorithms = Lazy.Group("SHA2", {
 	SHA224 = function()
@@ -19,12 +18,6 @@ local Algorithms = Lazy.Group("SHA2", {
 	end,
 	SHA512 = function()
 		return require("@self/SHA512")
-	end,
-	ClearCaches = function()
-		return function(): ()
-			Caches.Clear("SHA256")
-			Caches.Clear("SHA512")
-		end
 	end,
 })
 

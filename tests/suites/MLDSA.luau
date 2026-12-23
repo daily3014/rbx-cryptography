@@ -87,16 +87,25 @@ end
 
 local function Sign(Group: MlDsaGroup, Test: MlDsaTest, Params: any, Sig: buffer): buffer?
 	local Sk = SecretKeyFor(Group, Test, Params)
+	local Signer = Params.NewSigner(Sk)
+	if not Signer then
+		return nil
+	end
+	local Result: buffer?
 	if Test.msg then
 		local Msg = FromHex(Test.msg)
 		local Ctx: buffer? = if Test.ctx ~= nil then FromHex(Test.ctx) else nil
 		if Test.rnd then
-			return Params.Sign_Internal(Msg, FromHex(Test.rnd), Sk, Ctx, Sig)
+			Result = Signer.SignWithRandom(Msg, FromHex(Test.rnd), Ctx, Sig)
+		else
+			Result = Signer.SignDeterministic(Msg, Ctx, Sig)
 		end
-		return Params.SignDeterministic(Msg, Sk, Ctx, Sig)
+	else
+		local Rnd = FromHex(Test.rnd or DETERMINISTIC_RND)
+		Result = Signer.SignPreHashed(FromHex(Test.mu :: string), Rnd, Sig)
 	end
-	local Rnd = FromHex(Test.rnd or DETERMINISTIC_RND)
-	return Params.SignMu(FromHex(Test.mu :: string), Rnd, Sk, Sig)
+	Signer.Clear()
+	return Result
 end
 
 local function RunMlDsaTests(Data: MlDsaData, Params: any)
@@ -118,7 +127,7 @@ local function RunMlDsaTests(Data: MlDsaData, Params: any)
 						Testing.Expect(Sha3_256Hex(Pk)).ToBe(Test.pkSha3_256 :: string)
 						Testing.Expect(Sha3_256Hex(Sk)).ToBe(Test.skSha3_256 :: string)
 					elseif Group.type == "MlDsaSign" then
-						local Sig = buffer.create(Params.SigByteLen)
+						local Sig = buffer.create(Params.SignatureSize)
 						local SignOk, Result = pcall(Sign, Group, Test, Params, Sig)
 						if Test.result == "invalid" then
 							Testing.Expect(SignOk == false or Result == nil).ToBe(true)
@@ -131,7 +140,11 @@ local function RunMlDsaTests(Data: MlDsaData, Params: any)
 						local Ctx: buffer? = if Test.ctx ~= nil and #Test.ctx > 0 then FromHex(Test.ctx) else nil
 						local Msg = FromHex(Test.msg :: string)
 						local Sig = FromHex(Test.sig :: string)
-						local Verified = Params.Verify(Msg, Pk, Sig, Ctx)
+						local Verifier = Params.NewVerifier(Pk)
+						local Verified = Verifier ~= nil and Verifier.Verify(Msg, Sig, Ctx)
+						if Verifier then
+							Verifier.Clear()
+						end
 						Testing.Expect(Verified).ToBe(Test.result == "valid")
 					end
 				end)
@@ -152,26 +165,31 @@ Testing.Describe("ML-DSA Sign draws randomness and defaults Context and Output",
 			local Scheme = Variant.Params
 			local PublicKey, SecretKey = Scheme.GenerateKeys()
 			local Message = buffer.fromstring("post-quantum signature")
+			local Signer = assert(Scheme.NewSigner(SecretKey))
+			local Verifier = assert(Scheme.NewVerifier(PublicKey))
 
-			local First = Scheme.Sign(Message, SecretKey)
-			local Second = Scheme.Sign(Message, SecretKey)
+			local First = Signer.Sign(Message)
+			local Second = Signer.Sign(Message)
 			Testing.Expect(First).ToBeDefined()
 			Testing.Expect(Second).ToBeDefined()
 			Testing.Expect(ToHex(First :: buffer)).Never.ToBe(ToHex(Second :: buffer))
-			Testing.Expect(Scheme.Verify(Message, PublicKey, First :: buffer)).ToBe(true)
-			Testing.Expect(Scheme.Verify(Message, PublicKey, Second :: buffer)).ToBe(true)
+			Testing.Expect(Verifier.Verify(Message, First :: buffer)).ToBe(true)
+			Testing.Expect(Verifier.Verify(Message, Second :: buffer)).ToBe(true)
 
-			local Det1 = Scheme.SignDeterministic(Message, SecretKey)
-			local Det2 = Scheme.SignDeterministic(Message, SecretKey)
+			local Det1 = Signer.SignDeterministic(Message)
+			local Det2 = Signer.SignDeterministic(Message)
 			Testing.Expect(Det1).ToBeDefined()
 			Testing.Expect(ToHex(Det1 :: buffer)).ToBe(ToHex(Det2 :: buffer))
-			Testing.Expect(Scheme.Verify(Message, PublicKey, Det1 :: buffer)).ToBe(true)
+			Testing.Expect(Verifier.Verify(Message, Det1 :: buffer)).ToBe(true)
 
 			local Context = buffer.fromstring("trade-v1")
-			local WithCtx = Scheme.Sign(Message, SecretKey, Context)
+			local WithCtx = Signer.Sign(Message, Context)
 			Testing.Expect(WithCtx).ToBeDefined()
-			Testing.Expect(Scheme.Verify(Message, PublicKey, WithCtx :: buffer, Context)).ToBe(true)
-			Testing.Expect(Scheme.Verify(Message, PublicKey, WithCtx :: buffer)).ToBe(false)
+			Testing.Expect(Verifier.Verify(Message, WithCtx :: buffer, Context)).ToBe(true)
+			Testing.Expect(Verifier.Verify(Message, WithCtx :: buffer)).ToBe(false)
+
+			Signer.Clear()
+			Verifier.Clear()
 		end)
 	end
 end)

@@ -48,10 +48,15 @@ local function VectorDigest(Test: Blake3Test): string
 		else FromHex(Test.msg :: string)
 
 	if Test.context and #Test.context > 0 then
-		local Fn = Blake3.DeriveKey(FromHex(Test.context))
-		return ToHex(Fn(Msg, Test.outputLen))
+		local Deriver = Blake3.NewDeriver(FromHex(Test.context))
+		local Out = ToHex(Deriver.Derive(Msg, Test.outputLen))
+		Deriver.Clear()
+		return Out
 	elseif Test.key and #Test.key > 0 then
-		return ToHex(Blake3.DigestKeyed(Msg, FromHex(Test.key), Test.outputLen))
+		local Keyed = Blake3.NewKeyed(FromHex(Test.key))
+		local Out = ToHex(Keyed.Digest(Msg, Test.outputLen))
+		Keyed.Clear()
+		return Out
 	end
 	return ToHex(Blake3.Digest(Msg, Test.outputLen))
 end

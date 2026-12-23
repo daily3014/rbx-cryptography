@@ -1,58 +1,81 @@
---[=[
-	Cryptography library: Ed25519
-
-	Example usage:
-		local SecretKey = CSPRNG.RandomBytes(32)
-		local PublicKey = Ed25519.PublicKey(SecretKey)
-
-		local Message = buffer.fromstring("Hello World")
-		local Signature = Ed25519.Sign(Message, SecretKey, PublicKey)
-
-		local IsValid = Ed25519.Verify(Message, PublicKey, Signature)
---]=]
-
 --!strict
 --!optimize 2
 
+--[=[
+	Cryptography library: Ed25519 (RFC 8032 / ZIP-215)
+
+	Sizes:
+		SecretKeySize: 32 bytes
+		PublicKeySize: 32 bytes
+		SignatureSize: 64 bytes
+
+	Trust boundary:
+		NewSigner validates local SecretKey (and optional PublicKey) and throws
+		on misuse. NewVerifier treats PublicKey as untrusted network input and
+		returns nil on wrong type, wrong length, small-order, or invalid point.
+
+	Ownership & lazy upgrade:
+		Signer owns its expanded scalar, nonce prefix, and derived public key.
+		Verifier owns its decoded point and upgrades to Comb6x4Table lazily on
+		the 2nd Verify call (1st call uses 4-point wNAF for zero 1-shot overhead).
+		VerifyBatch accepts a single Verifier or array of Verifiers, combines
+		checks via Pippenger MSM with 128-bit CSPRNG weights, and bisects on
+		failure so one bad signature never rejects valid signatures in the batch.
+
+	Example usage:
+		local Pk = Ed25519.PublicKey(Sk)
+		local Signer = Ed25519.NewSigner(Sk, Pk)
+		local Sig = Signer.Sign(Message)
+		local Verifier = Ed25519.NewVerifier(Pk)
+		local Valid = Verifier ~= nil and Verifier.Verify(Message, Sig)
+--]=]
+
 local FieldQuadratic = require("@self/FieldQuadratic")
-local SHA512Module = require("../Hashing/SHA2/SHA512")
-local SHA512Digest = SHA512Module.Digest_Internal
-local SHA512_IV = SHA512Module.IV_512
+local SHA512Core = require("../Hashing/SHA2/SHA512Core")
+local SHA512Digest = SHA512Core.Digest
+local SHA512_IV = SHA512Core.IV_512
 local Edwards25519 = require("@self/Edwards25519")
 local ScalarSplit = require("@self/ScalarSplit")
 local Caches = require("../Caches")
+local Lazy = require("../Lazy")
 
 local ED25519_SECRET_KEY_SIZE = 32
 local ED25519_PUBLIC_KEY_SIZE = 32
 local ED25519_SIGNATURE_SIZE = 64
 local POINT_SIZE = 384
+local BATCH_MSM_MIN = 16
+local MAX_MSM_CHUNK = 256
+local MAX_BISECT_FAILURES = 3
 
-local SIGN_KEYS: buffer = buffer.create(65)
-local SIGN_SCALAR: buffer = buffer.create(96)
-local SIGN_PREFIX: buffer = buffer.create(32)
-
-type VerifyKey = {
-	PublicKey: buffer,
-	Point: buffer,
-	Table: buffer,
-	CombTable: buffer?,
+export type Signer = {
+	read Sign: (Message: buffer) -> buffer,
+	read PublicKey: () -> buffer,
+	read Clear: () -> (),
 }
 
-local MAX_VERIFY_KEYS = 8
-local VERIFY_KEYS: { VerifyKey } = {}
+export type Verifier = {
+	read Verify: (Message: buffer, Signature: buffer) -> boolean,
+	read Clear: () -> (),
+}
 
-local function PromoteSlot<T>(Cache: { T }, Index: number, Slot: T): ()
-	for Position = Index, 2, -1 do
-		Cache[Position] = Cache[Position - 1]
-	end
-	Cache[1] = Slot
-end
+type VerifierState = {
+	PublicKey: buffer,
+	Point: buffer,
+	WnafTable: buffer?,
+	CombTable: buffer?,
+	Warmed: boolean,
+	Cleared: boolean,
+}
 
 local SPLIT_HALVES: buffer = buffer.create(144)
 local SCALAR_BYTES: buffer = buffer.create(32)
 local CHALLENGE_BYTES: buffer = buffer.create(32)
 local SCALAR_A: buffer = buffer.create(96)
 local SCALAR_B: buffer = buffer.create(96)
+local SCALAR_Z: buffer = buffer.create(96)
+local SCALAR_SUM_B: buffer = buffer.create(96)
+local SCALAR_TMP: buffer = buffer.create(96)
+local Z_BYTES32: buffer = buffer.create(32)
 local POINT_A: buffer = buffer.create(POINT_SIZE)
 local VERIFY_B_SCALARS: buffer = buffer.create(40)
 local VERIFY_R_TABLE: buffer = buffer.create(4 * POINT_SIZE)
@@ -63,6 +86,16 @@ local HASH_OUT_SCRATCH: buffer = buffer.create(64)
 
 -- stylua: ignore
 local SMALL_ORDER: buffer = buffer.fromstring("\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x26\xE8\x95\x8F\xC2\xB2\x27\xB0\x45\xC3\xF4\x89\xF2\xEF\x98\xF0\xD5\xDF\xAC\x05\xD3\xC6\x33\x39\xB1\x38\x02\x88\x6D\x53\xFC\x05\xC7\x17\x6A\x70\x3D\x4D\xD8\x4F\xBA\x3C\x0B\x76\x0D\x10\x67\x0F\x2A\x20\x53\xFA\x2C\x39\xCC\xC6\x4E\xC7\xFD\x77\x92\xAC\x03\x7A\xEC\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x7F")
+
+local VerifierStates: { [Verifier]: VerifierState } = setmetatable({} :: { [Verifier]: VerifierState }, { __mode = "k" })
+
+local Ed25519 = {}
+
+local Dependencies = Lazy.Private(Ed25519, {
+	CSPRNG = function()
+		return require("../Utilities/CSPRNG")
+	end,
+})
 
 @native
 local function CopyBytes(Dst: buffer, DstOff: number, Src: buffer, SrcOff: number, Len: number): ()
@@ -117,8 +150,7 @@ end
 @native
 local function Differs(BytesA: buffer, OffsetA: number, BytesB: buffer, OffsetB: number): number
 	-- stylua: ignore
-	return bit32.bor(bit32.bor( bit32.bxor(buffer.readu32(BytesA, OffsetA), buffer.readu32(BytesB, OffsetB)), bit32.bxor(buffer.readu32(BytesA, OffsetA + 4), buffer.readu32(BytesB, OffsetB + 4)), bit32.bxor(buffer.readu32(BytesA, OffsetA + 8), buffer.readu32(BytesB, OffsetB + 8)), bit32.bxor(buffer.readu32(BytesA, OffsetA + 12), buffer.readu32(BytesB, OffsetB + 12))), bit32.bor( bit32.bxor(buffer.readu32(BytesA, OffsetA + 16), buffer.readu32(BytesB, OffsetB + 16)), bit32.bxor(buffer.readu32(BytesA, OffsetA + 20), buffer.readu32(BytesB, OffsetB + 20)), bit32.bxor(buffer.readu32(BytesA, OffsetA + 24), buffer.readu32(BytesB, OffsetB + 24)), bit32.bxor(buffer.readu32(BytesA, OffsetA + 28), buffer.readu32(BytesB, OffsetB + 28)))
-	)
+	return bit32.bor(bit32.bor( bit32.bxor(buffer.readu32(BytesA, OffsetA), buffer.readu32(BytesB, OffsetB)), bit32.bxor(buffer.readu32(BytesA, OffsetA + 4), buffer.readu32(BytesB, OffsetB + 4)), bit32.bxor(buffer.readu32(BytesA, OffsetA + 8), buffer.readu32(BytesB, OffsetB + 8)), bit32.bxor(buffer.readu32(BytesA, OffsetA + 12), buffer.readu32(BytesB, OffsetB + 12))), bit32.bor( bit32.bxor(buffer.readu32(BytesA, OffsetA + 16), buffer.readu32(BytesB, OffsetB + 16)), bit32.bxor(buffer.readu32(BytesA, OffsetA + 20), buffer.readu32(BytesB, OffsetB + 20)), bit32.bxor(buffer.readu32(BytesA, OffsetA + 24), buffer.readu32(BytesB, OffsetB + 24)), bit32.bxor(buffer.readu32(BytesA, OffsetA + 28), buffer.readu32(BytesB, OffsetB + 28))))
 end
 
 @native
@@ -134,8 +166,7 @@ local function IsSmallOrder(Encoded: buffer): boolean
 
 	for Offset = 0, 128, 32 do
 		-- stylua: ignore
-		local Difference = bit32.bor(bit32.bor( bit32.bxor(Word7, buffer.readu32(Table, Offset + 28)), bit32.bxor(Word0, buffer.readu32(Table, Offset)), bit32.bxor(Word1, buffer.readu32(Table, Offset + 4)), bit32.bxor(Word2, buffer.readu32(Table, Offset + 8))), bit32.bor( bit32.bxor(Word3, buffer.readu32(Table, Offset + 12)), bit32.bxor(Word4, buffer.readu32(Table, Offset + 16)), bit32.bxor(Word5, buffer.readu32(Table, Offset + 20)), bit32.bxor(Word6, buffer.readu32(Table, Offset + 24)))
-		)
+		local Difference = bit32.bor(bit32.bor( bit32.bxor(Word7, buffer.readu32(Table, Offset + 28)), bit32.bxor(Word0, buffer.readu32(Table, Offset)), bit32.bxor(Word1, buffer.readu32(Table, Offset + 4)), bit32.bxor(Word2, buffer.readu32(Table, Offset + 8))), bit32.bor( bit32.bxor(Word3, buffer.readu32(Table, Offset + 12)), bit32.bxor(Word4, buffer.readu32(Table, Offset + 16)), bit32.bxor(Word5, buffer.readu32(Table, Offset + 20)), bit32.bxor(Word6, buffer.readu32(Table, Offset + 24))))
 		if Difference == 0 then
 			return true
 		end
@@ -148,11 +179,9 @@ local function DerivePublicKey(SecretKey: buffer): buffer
 	if SecretKey == nil then
 		error("SecretKey cannot be nil", 2)
 	end
-
 	if typeof(SecretKey) ~= "buffer" then
 		error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
 	end
-
 	local SecretKeyLength: number = buffer.len(SecretKey)
 	if SecretKeyLength ~= ED25519_SECRET_KEY_SIZE then
 		error(`SecretKey must be exactly {ED25519_SECRET_KEY_SIZE} bytes long, got {SecretKeyLength} bytes`, 2)
@@ -162,215 +191,511 @@ local function DerivePublicKey(SecretKey: buffer): buffer
 	buffer.writeu8(Hash, 0, bit32.band(buffer.readu8(Hash, 0), 0xF8))
 	buffer.writeu8(Hash, 31, bit32.bor(bit32.band(buffer.readu8(Hash, 31), 0x7F), 0x40))
 
-	local Out = buffer.create(32)
+	local Out = buffer.create(ED25519_PUBLIC_KEY_SIZE)
 	Edwards25519.MulGBytesEncodeInto(Hash, Out)
 	return Out
 end
 
-local function Sign(Message: buffer, SecretKey: buffer, PublicKey: buffer): buffer
+local function NewSigner(SecretKey: buffer, PublicKey: buffer?): Signer
 	if SecretKey == nil then
 		error("SecretKey cannot be nil", 2)
 	end
-
 	if typeof(SecretKey) ~= "buffer" then
 		error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
 	end
-
 	local SecretKeyLength: number = buffer.len(SecretKey)
 	if SecretKeyLength ~= ED25519_SECRET_KEY_SIZE then
 		error(`SecretKey must be exactly {ED25519_SECRET_KEY_SIZE} bytes long, got {SecretKeyLength} bytes`, 2)
 	end
-
-	if PublicKey == nil then
-		error("PublicKey cannot be nil", 2)
+	if PublicKey ~= nil then
+		if typeof(PublicKey) ~= "buffer" then
+			error(`PublicKey must be a buffer, got {typeof(PublicKey)}`, 2)
+		end
+		if buffer.len(PublicKey) ~= ED25519_PUBLIC_KEY_SIZE then
+			error(`PublicKey must be exactly {ED25519_PUBLIC_KEY_SIZE} bytes long, got {buffer.len(PublicKey)} bytes`, 2)
+		end
 	end
 
-	if typeof(PublicKey) ~= "buffer" then
-		error(`PublicKey must be a buffer, got {typeof(PublicKey)}`, 2)
-	end
+	local Hash = SHA512Digest(SecretKey, SHA512_IV, 64, nil, HASH_OUT_SCRATCH)
+	buffer.copy(SCALAR_BYTES, 0, Hash, 0, 32)
+	buffer.writeu8(SCALAR_BYTES, 0, bit32.band(buffer.readu8(SCALAR_BYTES, 0), 0xF8))
+	buffer.writeu8(SCALAR_BYTES, 31, bit32.bor(bit32.band(buffer.readu8(SCALAR_BYTES, 31), 0x7F), 0x40))
 
-	local PublicKeyLength: number = buffer.len(PublicKey)
-	if PublicKeyLength ~= ED25519_PUBLIC_KEY_SIZE then
-		error(`PublicKey must be exactly {ED25519_PUBLIC_KEY_SIZE} bytes long, got {PublicKeyLength} bytes`, 2)
-	end
+	local ScalarX = buffer.create(96)
+	FieldQuadratic.Decode(SCALAR_BYTES, ScalarX)
+	local Prefix = buffer.create(32)
+	buffer.copy(Prefix, 0, Hash, 32, 32)
 
-	if Message == nil then
-		error("Message cannot be nil", 2)
-	end
-
-	if typeof(Message) ~= "buffer" then
-		error(`Message must be a buffer, got {typeof(Message)}`, 2)
-	end
-
-	local Keys = SIGN_KEYS
-	local ScalarX = SIGN_SCALAR
-	local Prefix = SIGN_PREFIX
-	if Differs(SecretKey, 0, Keys, 0) ~= 0 or buffer.readu8(Keys, 64) == 0 then
-		local Hash = SHA512Digest(SecretKey, SHA512_IV, 64, nil, HASH_OUT_SCRATCH)
-		buffer.copy(SCALAR_BYTES, 0, Hash, 0, 32)
-		buffer.writeu8(SCALAR_BYTES, 0, bit32.band(buffer.readu8(SCALAR_BYTES, 0), 0xF8))
-		buffer.writeu8(SCALAR_BYTES, 31, bit32.bor(bit32.band(buffer.readu8(SCALAR_BYTES, 31), 0x7F), 0x40))
-		FieldQuadratic.Decode(SCALAR_BYTES, ScalarX)
-		buffer.copy(Prefix, 0, Hash, 32, 32)
-
-		Edwards25519.MulGBytesEncodeInto(SCALAR_BYTES, SCALAR_BYTES)
-		buffer.copy(Keys, 32, SCALAR_BYTES, 0, 32)
-		buffer.copy(Keys, 0, SecretKey, 0, 32)
-		buffer.writeu8(Keys, 64, 1)
-	end
-
-	if Differs(PublicKey, 0, Keys, 32) ~= 0 then
+	local DerivedPublic = buffer.create(ED25519_PUBLIC_KEY_SIZE)
+	Edwards25519.MulGBytesEncodeInto(SCALAR_BYTES, DerivedPublic)
+	if PublicKey ~= nil and Differs(PublicKey, 0, DerivedPublic, 0) ~= 0 then
+		buffer.fill(ScalarX, 0, 0)
+		buffer.fill(Prefix, 0, 0)
+		buffer.fill(DerivedPublic, 0, 0)
 		error("PublicKey is not the public key of SecretKey", 2)
 	end
 
-	local MsgLen: number = buffer.len(Message)
-	local NonceHash = Hash2(Prefix, 0, 32, Message, MsgLen)
-	FieldQuadratic.DecodeWideIntoAndBytes(NonceHash, SCALAR_A, SCALAR_BYTES)
+	local Cleared = false
 
-	local Signature = buffer.create(ED25519_SIGNATURE_SIZE)
-	Edwards25519.MulGBytesEncodeInto(SCALAR_BYTES, Signature)
+	return table.freeze({
+		Sign = function(Message: buffer): buffer
+			if Cleared then
+				error("Ed25519 signer has been cleared", 2)
+			end
+			if Message == nil then
+				error("Message cannot be nil", 2)
+			end
+			if typeof(Message) ~= "buffer" then
+				error(`Message must be a buffer, got {typeof(Message)}`, 2)
+			end
 
-	local ChallengeHash = Hash3(Signature, 0, PublicKey, Message, MsgLen)
-	FieldQuadratic.DecodeWide(ChallengeHash, SCALAR_B)
-	FieldQuadratic.Mul(ScalarX, SCALAR_B, SCALAR_B)
-	FieldQuadratic.Add(SCALAR_A, SCALAR_B, SCALAR_A)
-	FieldQuadratic.EncodeIntoAt(SCALAR_A, Signature, 32)
+			local MsgLen: number = buffer.len(Message)
+			local NonceHash = Hash2(Prefix, 0, 32, Message, MsgLen)
+			FieldQuadratic.DecodeWideIntoAndBytes(NonceHash, SCALAR_A, SCALAR_BYTES)
 
-	return Signature
+			local Signature = buffer.create(ED25519_SIGNATURE_SIZE)
+			Edwards25519.MulGBytesEncodeInto(SCALAR_BYTES, Signature)
+
+			local ChallengeHash = Hash3(Signature, 0, DerivedPublic, Message, MsgLen)
+			FieldQuadratic.DecodeWide(ChallengeHash, SCALAR_B)
+			FieldQuadratic.Mul(ScalarX, SCALAR_B, SCALAR_B)
+			FieldQuadratic.Add(SCALAR_A, SCALAR_B, SCALAR_A)
+			FieldQuadratic.EncodeIntoAt(SCALAR_A, Signature, 32)
+			return Signature
+		end,
+
+		PublicKey = function(): buffer
+			if Cleared then
+				error("Ed25519 signer has been cleared", 2)
+			end
+			local Copy = buffer.create(ED25519_PUBLIC_KEY_SIZE)
+			buffer.copy(Copy, 0, DerivedPublic, 0, ED25519_PUBLIC_KEY_SIZE)
+			return Copy
+		end,
+
+		Clear = function(): ()
+			buffer.fill(ScalarX, 0, 0)
+			buffer.fill(Prefix, 0, 0)
+			buffer.fill(DerivedPublic, 0, 0)
+			Cleared = true
+		end,
+	})
 end
 
-local function Verify(Message: buffer, PublicKey: buffer, Signature: buffer): boolean
-	if typeof(Message) ~= "buffer" or typeof(PublicKey) ~= "buffer" or typeof(Signature) ~= "buffer" then
+local function VerifyOne(State: VerifierState, Message: buffer, Signature: buffer): boolean
+	if typeof(Message) ~= "buffer" or typeof(Signature) ~= "buffer" then
 		return false
 	end
-
-	if buffer.len(PublicKey) ~= ED25519_PUBLIC_KEY_SIZE or buffer.len(Signature) ~= ED25519_SIGNATURE_SIZE then
+	if buffer.len(Signature) ~= ED25519_SIGNATURE_SIZE then
 		return false
 	end
-
 	if bit32.btest(buffer.readu8(Signature, 63), 0xE0) then
 		return false
 	end
-
 	if not FieldQuadratic.IsValidScalarAt(Signature, 32) then
 		return false
 	end
-
 	if not Edwards25519.IsCanonicalY(Signature) then
 		return false
 	end
 
-	local Cache = VERIFY_KEYS
-	local Known: VerifyKey? = nil
-	local First = Cache[1]
-	if First and Differs(PublicKey, 0, First.PublicKey, 0) == 0 then
-		Known = First
-	else
-		local Tag = buffer.readu32(PublicKey, 0)
-		for Index = 2, #Cache do
-			local Slot = Cache[Index]
-			if buffer.readu32(Slot.PublicKey, 0) == Tag and Differs(PublicKey, 0, Slot.PublicKey, 0) == 0 then
-				PromoteSlot(Cache, Index, Slot)
-				Known = Slot
-				break
+	if State.Warmed then
+		local CombTable = State.CombTable
+		if not CombTable then
+			CombTable = Edwards25519.Comb6x4Table(State.Point)
+			State.CombTable = CombTable
+			if State.WnafTable then
+				buffer.fill(State.WnafTable, 0, 0)
+				State.WnafTable = nil
 			end
 		end
-	end
-
-	if Known then
-		local CombTable = Known.CombTable
-		if not CombTable then
-			CombTable = Edwards25519.Comb6x4Table(Known.Point)
-			Known.CombTable = CombTable
-		end
-
-		local ChallengeHash = Hash3(Signature, 0, PublicKey, Message, buffer.len(Message))
+		local ChallengeHash = Hash3(Signature, 0, State.PublicKey, Message, buffer.len(Message))
 		FieldQuadratic.DecodeWideToBytes(ChallengeHash, CHALLENGE_BYTES)
 		return Edwards25519.VerifyCheckWithComb(Signature, CHALLENGE_BYTES, CombTable :: buffer, Signature, POINT_A, 32)
-	else
-		if IsSmallOrder(PublicKey) then
-			return false
-		end
-
-		if not Edwards25519.DecodeInto(PublicKey, POINT_A) then
-			return false
-		end
-
-		local Slot: VerifyKey
-		local Count = #Cache
-		local TargetIndex: number
-		if Count >= MAX_VERIFY_KEYS then
-			Slot = Cache[Count]
-			Slot.CombTable = nil
-			TargetIndex = Count
-		else
-			Slot = {
-				PublicKey = buffer.create(32),
-				Point = buffer.create(POINT_SIZE),
-				Table = buffer.create(4 * POINT_SIZE),
-				CombTable = nil :: buffer?,
-			}
-			TargetIndex = Count + 1
-		end
-		buffer.copy(Slot.PublicKey, 0, PublicKey, 0, 32)
-		buffer.copy(Slot.Point, 0, POINT_A, 0, POINT_SIZE)
-		Edwards25519.WindowedNAFTable(POINT_A, 4, Slot.Table)
-		PromoteSlot(Cache, TargetIndex, Slot)
-		Known = Slot
 	end
 
 	if not Edwards25519.DecodeInto(Signature, POINT_A) then
 		return false
 	end
 
-	local ChallengeHash = Hash3(Signature, 0, PublicKey, Message, buffer.len(Message))
+	local WnafTable = State.WnafTable
+	if not WnafTable then
+		WnafTable = Edwards25519.WindowedNAFTable(State.Point, 4)
+		State.WnafTable = WnafTable
+	end
+
+	local ChallengeHash = Hash3(Signature, 0, State.PublicKey, Message, buffer.len(Message))
 	FieldQuadratic.DecodeWide(ChallengeHash, SCALAR_A)
 
 	local Halves = SPLIT_HALVES
 	local Negative = ScalarSplit.Split(SCALAR_A, Halves)
-
 	FieldQuadratic.MulHalfBytesAt(Halves, 48, Signature, 32, VERIFY_B_SCALARS)
-
-	local ActiveKnown = Known :: VerifyKey
 	Edwards25519.WindowedNAFTable(POINT_A, 4, VERIFY_R_TABLE)
 	-- stylua: ignore
-	return Edwards25519.VerifyCheckWithTables(VERIFY_R_TABLE, 4, 120, ActiveKnown.Table, 4, 96, Halves, Negative, VERIFY_B_SCALARS)
+	local Valid = Edwards25519.VerifyCheckWithTables(VERIFY_R_TABLE, 4, 120, WnafTable :: buffer, 4, 96, Halves, Negative, VERIFY_B_SCALARS)
+	if Valid then
+		State.Warmed = true
+	end
+	return Valid
+end
+
+local function NewVerifier(PublicKey: buffer): Verifier?
+	if typeof(PublicKey) ~= "buffer" or buffer.len(PublicKey) ~= ED25519_PUBLIC_KEY_SIZE then
+		return nil
+	end
+	if IsSmallOrder(PublicKey) then
+		return nil
+	end
+	if not Edwards25519.DecodeInto(PublicKey, POINT_A) then
+		return nil
+	end
+
+	local StoredKey = buffer.create(ED25519_PUBLIC_KEY_SIZE)
+	buffer.copy(StoredKey, 0, PublicKey, 0, ED25519_PUBLIC_KEY_SIZE)
+	local Point = buffer.create(POINT_SIZE)
+	buffer.copy(Point, 0, POINT_A, 0, POINT_SIZE)
+
+	local State: VerifierState = {
+		PublicKey = StoredKey,
+		Point = Point,
+		WnafTable = nil,
+		CombTable = nil,
+		Warmed = false,
+		Cleared = false,
+	}
+
+	local Handle: Verifier = table.freeze({
+		Verify = function(Message: buffer, Signature: buffer): boolean
+			if State.Cleared then
+				error("Ed25519 verifier has been cleared", 2)
+			end
+			return VerifyOne(State, Message, Signature)
+		end,
+
+		Clear = function(): ()
+			buffer.fill(State.PublicKey, 0, 0)
+			buffer.fill(State.Point, 0, 0)
+			if State.WnafTable then
+				buffer.fill(State.WnafTable, 0, 0)
+				State.WnafTable = nil
+			end
+			if State.CombTable then
+				buffer.fill(State.CombTable, 0, 0)
+				State.CombTable = nil
+			end
+			State.Cleared = true
+		end,
+	})
+
+	VerifierStates[Handle] = State
+	return Handle
+end
+
+local function CheckBatchSubrange(
+	CandIndices: { number },
+	StartPos: number,
+	EndPos: number,
+	States: { VerifierState },
+	SingleState: VerifierState?,
+	Signatures: { buffer },
+	DecodedR: buffer,
+	DecodedRSlot: { number },
+	Challenges: { buffer },
+	RandomWeights: buffer
+): boolean
+	local NumR = EndPos - StartPos + 1
+	local UniqueStates: { VerifierState } = {}
+	local StateToGroup: { [VerifierState]: number } = {}
+	local GroupSums: { buffer } = {}
+
+	for Pos = StartPos, EndPos do
+		local OrigIdx = CandIndices[Pos]
+		local St = SingleState or States[OrigIdx]
+		if not StateToGroup[St] then
+			local GroupIdx = #UniqueStates + 1
+			StateToGroup[St] = GroupIdx
+			UniqueStates[GroupIdx] = St
+			GroupSums[GroupIdx] = buffer.create(96)
+		end
+	end
+
+	local NumA = #UniqueStates
+	local TotalPoints = NumR + NumA
+	local PointsBuf = buffer.create(TotalPoints * POINT_SIZE)
+	local ScalarsBuf = buffer.create(TotalPoints * 32)
+
+	buffer.fill(SCALAR_SUM_B, 0, 0)
+	buffer.fill(Z_BYTES32, 0, 0)
+
+	for Offset = 0, NumR - 1 do
+		local Pos = StartPos + Offset
+		local OrigIdx = CandIndices[Pos]
+		local St = SingleState or States[OrigIdx]
+		local Sig = Signatures[OrigIdx]
+
+		local WOff = (Pos - 1) * 16
+		buffer.copy(Z_BYTES32, 0, RandomWeights, WOff, 16)
+		buffer.writeu8(Z_BYTES32, 0, bit32.bor(buffer.readu8(Z_BYTES32, 0), 1))
+		buffer.copy(ScalarsBuf, Offset * 32, Z_BYTES32, 0, 16)
+
+		local RSlot = DecodedRSlot[Pos]
+		buffer.copy(PointsBuf, Offset * POINT_SIZE, DecodedR, RSlot * POINT_SIZE, POINT_SIZE)
+
+		FieldQuadratic.Decode(Z_BYTES32, SCALAR_Z)
+
+		buffer.copy(SCALAR_BYTES, 0, Sig, 32, 32)
+		FieldQuadratic.Decode(SCALAR_BYTES, SCALAR_A)
+		FieldQuadratic.Mul(SCALAR_Z, SCALAR_A, SCALAR_TMP)
+		FieldQuadratic.Add(SCALAR_SUM_B, SCALAR_TMP, SCALAR_SUM_B)
+
+		FieldQuadratic.Mul(SCALAR_Z, Challenges[Pos], SCALAR_TMP)
+		local SumA = GroupSums[StateToGroup[St]]
+		FieldQuadratic.Add(SumA, SCALAR_TMP, SumA)
+	end
+
+	for GroupIdx = 1, NumA do
+		local PointSlot = NumR + GroupIdx - 1
+		buffer.copy(PointsBuf, PointSlot * POINT_SIZE, UniqueStates[GroupIdx].Point, 0, POINT_SIZE)
+		FieldQuadratic.EncodeIntoAt(GroupSums[GroupIdx], ScalarsBuf, PointSlot * 32)
+	end
+
+	FieldQuadratic.EncodeInto(SCALAR_SUM_B, SCALAR_BYTES)
+	return Edwards25519.BatchVerifyCheck(SCALAR_BYTES, PointsBuf, ScalarsBuf, NumR, NumA)
+end
+
+local function VerifyRangeIndividually(
+	CandIndices: { number },
+	StartPos: number,
+	EndPos: number,
+	States: { VerifierState },
+	SingleState: VerifierState?,
+	Messages: { buffer },
+	Signatures: { buffer },
+	Results: { boolean }
+): boolean
+	local SubAll = true
+	for Pos = StartPos, EndPos do
+		local OrigIdx = CandIndices[Pos]
+		local Ok = VerifyOne(SingleState or States[OrigIdx], Messages[OrigIdx], Signatures[OrigIdx])
+		Results[OrigIdx] = Ok
+		if not Ok then
+			SubAll = false
+		end
+	end
+	return SubAll
+end
+
+local function BisectBatch(
+	CandIndices: { number },
+	StartPos: number,
+	EndPos: number,
+	States: { VerifierState },
+	SingleState: VerifierState?,
+	Messages: { buffer },
+	Signatures: { buffer },
+	DecodedR: buffer,
+	DecodedRSlot: { number },
+	Challenges: { buffer },
+	RandomWeights: buffer,
+	Results: { boolean },
+	FailureBudget: { Count: number }
+): boolean
+	local Length = EndPos - StartPos + 1
+	if Length <= BATCH_MSM_MIN or FailureBudget.Count >= MAX_BISECT_FAILURES then
+		return VerifyRangeIndividually(CandIndices, StartPos, EndPos, States, SingleState, Messages, Signatures, Results)
+	end
+
+	if CheckBatchSubrange(CandIndices, StartPos, EndPos, States, SingleState, Signatures, DecodedR, DecodedRSlot, Challenges, RandomWeights) then
+		for Pos = StartPos, EndPos do
+			Results[CandIndices[Pos]] = true
+		end
+		return true
+	end
+
+	FailureBudget.Count += 1
+	if FailureBudget.Count >= MAX_BISECT_FAILURES then
+		return VerifyRangeIndividually(CandIndices, StartPos, EndPos, States, SingleState, Messages, Signatures, Results)
+	end
+
+	local Mid = StartPos + math.floor((Length - 1) / 2)
+	local LeftOk = BisectBatch(CandIndices, StartPos, Mid, States, SingleState, Messages, Signatures, DecodedR, DecodedRSlot, Challenges, RandomWeights, Results, FailureBudget)
+	local RightOk = BisectBatch(CandIndices, Mid + 1, EndPos, States, SingleState, Messages, Signatures, DecodedR, DecodedRSlot, Challenges, RandomWeights, Results, FailureBudget)
+	return LeftOk and RightOk
+end
+
+local function VerifyBatch(
+	Verifiers: Verifier | { Verifier },
+	Messages: { buffer },
+	Signatures: { buffer }
+): (boolean, { boolean })
+	if type(Messages) ~= "table" then
+		error(`Messages must be a table of buffers, got {typeof(Messages)}`, 2)
+	end
+	if type(Signatures) ~= "table" then
+		error(`Signatures must be a table of buffers, got {typeof(Signatures)}`, 2)
+	end
+	local Count = #Messages
+	if #Signatures ~= Count then
+		error(`Messages ({Count}) and Signatures ({#Signatures}) must have the same length`, 2)
+	end
+	if type(Verifiers) ~= "table" then
+		error(`Verifiers must be a Verifier or array of Verifiers, got {typeof(Verifiers)}`, 2)
+	end
+
+	local SingleState = VerifierStates[Verifiers :: Verifier]
+	local States: { VerifierState } = {}
+	local AllHaveComb = true
+
+	if SingleState then
+		if SingleState.Cleared then
+			error("Ed25519 verifier has been cleared", 2)
+		end
+		AllHaveComb = SingleState.CombTable ~= nil
+	else
+		local List = Verifiers :: { Verifier }
+		if #List ~= Count then
+			error(`Verifiers ({#List}) and Messages ({Count}) must have the same length`, 2)
+		end
+		for Index = 1, Count do
+			local State = VerifierStates[List[Index]]
+			if not State then
+				error(`Verifiers[{Index}] is not an Ed25519 verifier`, 2)
+			end
+			if State.Cleared then
+				error(`Verifiers[{Index}] has been cleared`, 2)
+			end
+			States[Index] = State
+			if State.CombTable == nil then
+				AllHaveComb = false
+			end
+		end
+	end
+
+	if Count == 0 then
+		return true, {}
+	end
+
+	local Results = table.create(Count, false)
+
+	-- A single verifier builds one Comb6x4Table after its first valid signature
+	-- (~30 us/sig, 2x+ faster than Pippenger MSM and immune to batch poisoning).
+	-- Small batches (<= 16) or batches whose verifiers all have comb tables are
+	-- also faster directly via VerifyOne (skipping R decompression).
+	if SingleState ~= nil or Count <= BATCH_MSM_MIN or AllHaveComb then
+		local AllValid = true
+		for Index = 1, Count do
+			local Ok = VerifyOne(SingleState or States[Index], Messages[Index], Signatures[Index])
+			Results[Index] = Ok
+			if not Ok then
+				AllValid = false
+			end
+		end
+		return AllValid, Results
+	end
+
+	-- Process in bounded chunks so peak scratch memory is O(MAX_MSM_CHUNK)
+	-- and a poisoned signature only affects its local chunk.
+	local AllValid = true
+	for ChunkStart = 1, Count, MAX_MSM_CHUNK do
+		local ChunkEnd = math.min(Count, ChunkStart + MAX_MSM_CHUNK - 1)
+		local ChunkLen = ChunkEnd - ChunkStart + 1
+
+		-- Pre-filter cheap structural/scalar/point checks so garbage never poisons the batch.
+		local CandIndices: { number } = {}
+		local DecodedRSlot: { number } = {}
+		local Challenges: { buffer } = {}
+		local DecodedR = buffer.create(ChunkLen * POINT_SIZE)
+		local CandCount = 0
+
+		for Index = ChunkStart, ChunkEnd do
+			local Msg = Messages[Index]
+			local Sig = Signatures[Index]
+			local PreOk = typeof(Msg) == "buffer"
+				and typeof(Sig) == "buffer"
+				and buffer.len(Sig) == ED25519_SIGNATURE_SIZE
+				and not bit32.btest(buffer.readu8(Sig, 63), 0xE0)
+				and FieldQuadratic.IsValidScalarAt(Sig, 32)
+				and Edwards25519.IsCanonicalY(Sig)
+				and Edwards25519.DecodeInto(Sig, POINT_A)
+			if PreOk then
+				buffer.copy(DecodedR, CandCount * POINT_SIZE, POINT_A, 0, POINT_SIZE)
+				CandCount += 1
+				CandIndices[CandCount] = Index
+				DecodedRSlot[CandCount] = CandCount - 1
+				local St = States[Index]
+				local ChallengeHash = Hash3(Sig, 0, St.PublicKey, Msg, buffer.len(Msg))
+				Challenges[CandCount] = FieldQuadratic.DecodeWide(ChallengeHash)
+			else
+				AllValid = false
+			end
+		end
+
+		if CandCount == 0 then
+			continue
+		end
+
+		if CandCount <= BATCH_MSM_MIN then
+			if not VerifyRangeIndividually(CandIndices, 1, CandCount, States, nil, Messages, Signatures, Results) then
+				AllValid = false
+			end
+			continue
+		end
+
+		local RandomWeights = Dependencies.CSPRNG.RandomBytes(CandCount * 16)
+		local FailureBudget = { Count = 0 }
+		local BatchOk = BisectBatch(
+			CandIndices,
+			1,
+			CandCount,
+			States,
+			nil,
+			Messages,
+			Signatures,
+			DecodedR,
+			DecodedRSlot,
+			Challenges,
+			RandomWeights,
+			Results,
+			FailureBudget
+		)
+		if not BatchOk then
+			AllValid = false
+		end
+	end
+
+	return AllValid, Results
 end
 
 local function ClearCaches(): ()
-	buffer.fill(SIGN_KEYS, 0, 0)
-	buffer.fill(SIGN_SCALAR, 0, 0)
-	buffer.fill(SIGN_PREFIX, 0, 0)
 	buffer.fill(SPLIT_HALVES, 0, 0)
 	buffer.fill(SCALAR_BYTES, 0, 0)
 	buffer.fill(CHALLENGE_BYTES, 0, 0)
 	buffer.fill(SCALAR_A, 0, 0)
 	buffer.fill(SCALAR_B, 0, 0)
+	buffer.fill(SCALAR_Z, 0, 0)
+	buffer.fill(SCALAR_SUM_B, 0, 0)
+	buffer.fill(SCALAR_TMP, 0, 0)
+	buffer.fill(Z_BYTES32, 0, 0)
 	buffer.fill(POINT_A, 0, 0)
 	buffer.fill(VERIFY_B_SCALARS, 0, 0)
 	buffer.fill(VERIFY_R_TABLE, 0, 0)
 	buffer.fill(HASH_IN_SCRATCH, 0, 0)
 	buffer.fill(HASH_OUT_SCRATCH, 0, 0)
-	for _, Slot in VERIFY_KEYS do
-		if Slot.CombTable then
-			buffer.fill(Slot.CombTable, 0, 0)
-		end
-	end
-	table.clear(VERIFY_KEYS)
 
 	Edwards25519.ClearCaches()
 	FieldQuadratic.ClearCaches()
 	ScalarSplit.ClearCaches()
-	SHA512Module.ClearCaches()
 end
 
-local Ed25519 = table.freeze({
-	PublicKey = DerivePublicKey,
-	Sign = Sign,
-	Verify = Verify,
-	ClearCaches = ClearCaches,
-})
+Ed25519.SecretKeySize = ED25519_SECRET_KEY_SIZE
+Ed25519.PublicKeySize = ED25519_PUBLIC_KEY_SIZE
+Ed25519.SignatureSize = ED25519_SIGNATURE_SIZE
+Ed25519.PublicKey = DerivePublicKey
+Ed25519.NewSigner = NewSigner
+Ed25519.NewVerifier = NewVerifier
+Ed25519.VerifyBatch = VerifyBatch
 
 Caches.Register(ClearCaches)
+Lazy.RegisterWarmup(Ed25519, Edwards25519.WarmBaseTable)
 
-return Ed25519
+return table.freeze(Ed25519)

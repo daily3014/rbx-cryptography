@@ -56,18 +56,26 @@ Testing.Describe("X25519 Tadashi Tests", function()
 
 				Testing.Test(TestName, function()
 					if Test.shared == ZERO_SHARED then
-						Testing.Expect(X25519.Exchange(FromHex(Test.sk), FromHex(Test.pk))).ToBeNil()
+						local Peer = X25519.NewPeer(FromHex(Test.pk))
+						Testing.Expect(Peer and Peer.Exchange(FromHex(Test.sk))).ToBeNil()
+						if Peer then
+							Peer.Clear()
+						end
 					elseif Test.iterations then
 						local K = FromHex(Test.sk)
 						local U = FromHex(Test.pk)
 						for _ = 1, Test.iterations do
-							local Out = X25519.Exchange(K, U)
+							local Peer = assert(X25519.NewPeer(U), "Expected valid peer")
+							local Out = Peer.Exchange(K)
+							Peer.Clear()
 							assert(Out, "X25519.Exchange gave nil inside the iterated vector")
 							K, U = Out, K
 						end
 						Testing.Expect(ToHex(K)).ToBe(Test.shared)
 					else
-						local Shared = X25519.Exchange(FromHex(Test.sk), FromHex(Test.pk))
+						local Peer = assert(X25519.NewPeer(FromHex(Test.pk)), "Expected valid peer")
+						local Shared = Peer.Exchange(FromHex(Test.sk))
+						Peer.Clear()
 						assert(Shared, "X25519.Exchange gave nil for a valid vector")
 						Testing.Expect(ToHex(Shared)).ToBe(Test.shared)
 					end
@@ -76,28 +84,32 @@ Testing.Describe("X25519 Tadashi Tests", function()
 		end)
 	end
 
-	Testing.Test("Cached peer 6x4 comb matches ladder on repeated keys, twist points, and small-order points", function()
+	Testing.Test("Prepared peer 6x4 comb matches ladder on repeated keys, twist points, and small-order points", function()
 		local Sk1 = FromHex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a")
 		local Sk2 = FromHex("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb")
-		local Peer = X25519.PublicKey(Sk2)
+		local Peer = assert(X25519.NewPeer(X25519.PublicKey(Sk2)))
 
-		local First = X25519.Exchange(Sk1, Peer)
-		local Second = X25519.Exchange(Sk1, Peer)
-		local Third = X25519.Exchange(Sk1, Peer)
+		local First = Peer.Exchange(Sk1)
+		local Second = Peer.Exchange(Sk1)
+		local Third = Peer.Exchange(Sk1)
 		assert(First and Second and Third, "Expected valid shared secrets")
 		Testing.Expect(ToHex(Second)).ToBe(ToHex(First))
 		Testing.Expect(ToHex(Third)).ToBe(ToHex(First))
+		Peer.Clear()
 
 		local Twist = buffer.create(32)
 		buffer.writeu8(Twist, 0, 2)
-		local Twist1 = X25519.Exchange(Sk1, Twist)
-		local Twist2 = X25519.Exchange(Sk1, Twist)
+		local TwistPeer = assert(X25519.NewPeer(Twist))
+		local Twist1 = TwistPeer.Exchange(Sk1)
+		local Twist2 = TwistPeer.Exchange(Sk1)
 		assert(Twist1 and Twist2, "Expected twist fallback shared secrets")
 		Testing.Expect(ToHex(Twist2)).ToBe(ToHex(Twist1))
+		TwistPeer.Clear()
 
-		local Zero = buffer.create(32)
-		Testing.Expect(X25519.Exchange(Sk1, Zero)).ToBeNil()
-		Testing.Expect(X25519.Exchange(Sk1, Zero)).ToBeNil()
+		local ZeroPeer = assert(X25519.NewPeer(buffer.create(32)))
+		Testing.Expect(ZeroPeer.Exchange(Sk1)).ToBeNil()
+		Testing.Expect(ZeroPeer.Exchange(Sk1)).ToBeNil()
+		ZeroPeer.Clear()
 	end)
 end)
 

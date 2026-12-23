@@ -78,19 +78,26 @@ local function RunAeadTests(Data: AeadData, Cipher: typeof(AEAD.ChaCha20Poly1305
 						local ExpectedTag = FromHex(Test.tag)
 
 						if ExpectedResult == "valid" then
-							local Ct, Tag = Cipher.Encrypt(Msg, Key, Iv, Aad)
+							local Handle = Cipher.New(Key)
+							local Ct, Tag = Handle.Encrypt(Msg, Iv, Aad)
 
 							Testing.Expect(BuffersEqual(Ct, ExpectedCt)).ToBe(true)
 							Testing.Expect(BuffersEqual(Tag, ExpectedTag)).ToBe(true)
 
-							local Plaintext = Cipher.Decrypt(Ct, Key, Iv, Tag, Aad)
+							local Plaintext = Handle.Decrypt(Ct, Iv, Tag, Aad)
 
 							Testing.Expect(Plaintext).ToBeDefined()
 							if Plaintext then
 								Testing.Expect(BuffersEqual(Plaintext, Msg)).ToBe(true)
 							end
+							Handle.Clear()
 						elseif ExpectedResult == "invalid" then
-							local Ok, Plaintext = pcall(Cipher.Decrypt, ExpectedCt, Key, Iv, ExpectedTag, Aad)
+							local Ok, Plaintext = pcall(function()
+								local Handle = Cipher.New(Key)
+								local Res = Handle.Decrypt(ExpectedCt, Iv, ExpectedTag, Aad)
+								Handle.Clear()
+								return Res
+							end)
 
 							Testing.Expect(Ok == false or Plaintext == nil).ToBe(true)
 						end

@@ -135,16 +135,16 @@ local function RunMlKemTests(Data: MlKemData, Scheme: MlKemScheme)
 						local Msg = FromHex(Test.msg :: string)
 
 						if Test.result == "invalid" then
-							local Ct, Shared = Scheme.Encapsulate_Internal(Msg, Ek)
-							Testing.Expect(Ct).ToBeNil()
-							Testing.Expect(Shared).ToBeNil()
+							local Encap = Scheme.NewEncapsulationKey(Ek)
+							Testing.Expect(Encap).ToBeNil()
 						else
-							local Ct, Shared = Scheme.Encapsulate_Internal(Msg, Ek)
-							Testing.Expect(Ct).ToBeDefined()
-							Testing.Expect(Shared).ToBeDefined()
-							if Ct and Shared then
+							local Encap = Scheme.NewEncapsulationKey(Ek)
+							Testing.Expect(Encap).ToBeDefined()
+							if Encap then
+								local Ct, Shared = Encap.EncapsulateWithSeed(Msg)
 								Testing.Expect(ToHex(Ct)).ToBe(Test.ct :: string)
 								Testing.Expect(ToHex(Shared)).ToBe(Test.shared :: string)
+								Encap.Clear()
 							end
 						end
 					elseif Group.type == "MlKemDecapsulate" then
@@ -164,7 +164,12 @@ local function RunMlKemTests(Data: MlKemData, Scheme: MlKemScheme)
 						local Shared: buffer? = nil
 						if Dk then
 							local Ct = FromHex(Test.ct :: string)
-							local Success, Result = pcall(Scheme.Decapsulate, Ct, Dk)
+							local Success, Result = pcall(function()
+								local Decap = Scheme.NewDecapsulationKey(Dk :: buffer)
+								local Out = Decap.Decapsulate(Ct)
+								Decap.Clear()
+								return Out
+							end)
 							if Success then
 								Shared = Result
 							end
@@ -200,13 +205,17 @@ Testing.Describe("ML-KEM Encapsulate draws its own randomness", function()
 	for Name, Scheme in SCHEMES do
 		Testing.Test(Name, function()
 			local PublicKey, SecretKey = Scheme.GenerateKeys()
-			local FirstCiphertext, FirstShared = Scheme.Encapsulate(PublicKey)
-			local SecondCiphertext, SecondShared = Scheme.Encapsulate(PublicKey)
+			local Encap = assert(Scheme.NewEncapsulationKey(PublicKey))
+			local Decap = Scheme.NewDecapsulationKey(SecretKey)
+			local FirstCiphertext, FirstShared = Encap.Encapsulate()
+			local SecondCiphertext, SecondShared = Encap.Encapsulate()
 
-			Testing.Expect(ToHex(FirstCiphertext :: buffer)).Never.ToBe(ToHex(SecondCiphertext :: buffer))
-			Testing.Expect(ToHex(FirstShared :: buffer)).Never.ToBe(ToHex(SecondShared :: buffer))
-			Testing.Expect(ToHex(Scheme.Decapsulate(FirstCiphertext :: buffer, SecretKey) :: buffer)).ToBe(ToHex(FirstShared :: buffer))
-			Testing.Expect(ToHex(Scheme.Decapsulate(SecondCiphertext :: buffer, SecretKey) :: buffer)).ToBe(ToHex(SecondShared :: buffer))
+			Testing.Expect(ToHex(FirstCiphertext)).Never.ToBe(ToHex(SecondCiphertext))
+			Testing.Expect(ToHex(FirstShared)).Never.ToBe(ToHex(SecondShared))
+			Testing.Expect(ToHex(Decap.Decapsulate(FirstCiphertext) :: buffer)).ToBe(ToHex(FirstShared))
+			Testing.Expect(ToHex(Decap.Decapsulate(SecondCiphertext) :: buffer)).ToBe(ToHex(SecondShared))
+			Encap.Clear()
+			Decap.Clear()
 		end)
 	end
 end)

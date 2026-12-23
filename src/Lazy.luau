@@ -50,11 +50,13 @@ type LazyTable = {
 type State = {
 	Tables: { [any]: LazyTable },
 	Owned: { [any]: { any } },
+	Warmups: { [any]: { () -> () } },
 }
 
 local State: State = {
 	Tables = setmetatable({} :: { [any]: LazyTable }, { __mode = "k" }),
 	Owned = setmetatable({} :: { [any]: { any } }, { __mode = "k" }),
+	Warmups = setmetatable({} :: { [any]: { () -> () } }, { __mode = "k" }),
 }
 
 local Lazy = {}
@@ -170,6 +172,15 @@ function Lazy.Private<L>(Owner: any, Given: L): Loaded<L>
 	return Fields :: any
 end
 
+function Lazy.RegisterWarmup(Owner: any, Warm: () -> ()): ()
+	local List = State.Warmups[Owner]
+	if List then
+		table.insert(List, Warm)
+	else
+		State.Warmups[Owner] = { Warm }
+	end
+end
+
 function Lazy.Has(Value: any, Key: string): boolean
 	local Info = State.Tables[Value]
 	if Info and Info.Loaders[Key] ~= nil then
@@ -198,6 +209,14 @@ local function LoadInto(Value: any, Seen: { [any]: boolean }): ()
 		end
 	end
 
+	local Warmups = State.Warmups[Value]
+	if Warmups then
+		State.Warmups[Value] = nil
+		for _, Warm in Warmups do
+			Warm()
+		end
+	end
+
 	for _, Child in next, Value do
 		LoadInto(Child, Seen)
 	end
@@ -207,4 +226,4 @@ function Lazy.LoadAll(Value: any): ()
 	LoadInto(Value, {})
 end
 
-return Lazy
+return table.freeze(Lazy)

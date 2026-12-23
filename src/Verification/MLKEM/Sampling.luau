@@ -14,9 +14,9 @@
 --!strict
 --!optimize 2
 
-local SHA3 = require("../../Hashing/SHA3")
-local Permute = SHA3.Permute_Internal
-local Extract = SHA3.Extract_Internal
+local SHA3Core = require("../../Hashing/SHA3Core")
+local Permute = SHA3Core.Permute
+local Extract = SHA3Core.Extract
 
 local STATE: buffer = buffer.create(200)
 local SEED_BUF: buffer = buffer.create(32)
@@ -26,22 +26,6 @@ local COMP_MASK: buffer = buffer.create(17 * 4)
 -- stylua: ignore start
 buffer.writeu32(COMP_MASK, 1 * 4, 0xFFFFFFFF); buffer.writeu32(COMP_MASK, 2 * 4, 0xFFFFFFFF); buffer.writeu32(COMP_MASK, 8 * 4, 0xFFFFFFFF); buffer.writeu32(COMP_MASK, 12 * 4, 0xFFFFFFFF)
 -- stylua: ignore end
-
-type CachedMatrix = {
-	Rho: buffer,
-	K: number,
-	Value: buffer,
-}
-
-local MAX_CACHED_MATRICES = 8
-local CACHED_MATRICES: { CachedMatrix } = {}
-
-local function PromoteSlot<T>(Cache: { T }, Index: number, Slot: T): ()
-	for Position = Index, 2, -1 do
-		Cache[Position] = Cache[Position - 1]
-	end
-	Cache[1] = Slot
-end
 
 -- stylua: ignore start
 @native
@@ -111,18 +95,6 @@ local function SampleNttFromState(State: buffer, Mat: buffer, PolyBase: number, 
 end
 -- stylua: ignore end
 
-@native
-local function SeedMatches(Cached: buffer, Rho: buffer, RhoOffset: number): boolean
-	if buffer.readu32(Cached, 0) ~= buffer.readu32(Rho, RhoOffset) then
-		return false
-	end
-	-- stylua: ignore
-	local D0 = bit32.bor(bit32.bxor(buffer.readu32(Cached, 4), buffer.readu32(Rho, RhoOffset + 4)), bit32.bxor(buffer.readu32(Cached, 8), buffer.readu32(Rho, RhoOffset + 8)), bit32.bxor(buffer.readu32(Cached, 12), buffer.readu32(Rho, RhoOffset + 12)))
-	-- stylua: ignore
-	local D1 = bit32.bor(bit32.bxor(buffer.readu32(Cached, 16), buffer.readu32(Rho, RhoOffset + 16)), bit32.bxor(buffer.readu32(Cached, 20), buffer.readu32(Rho, RhoOffset + 20)), bit32.bxor(buffer.readu32(Cached, 24), buffer.readu32(Rho, RhoOffset + 24)), bit32.bxor(buffer.readu32(Cached, 28), buffer.readu32(Rho, RhoOffset + 28)))
-	return bit32.bor(D0, D1) == 0
-end
-
 -- stylua: ignore start
 @native
 local function GenerateMatrixCore(K: number, Rho: buffer, RhoOffset: number, Matrix: buffer, Stride: number): ()
@@ -135,43 +107,12 @@ local function GenerateMatrixCore(K: number, Rho: buffer, RhoOffset: number, Mat
 	end
 end
 
-local function GenerateMatrix(K: number, Rho: buffer, RhoOffset: number): buffer
-	local Cache = CACHED_MATRICES
-	local Count = #Cache
-	local First = Cache[1]
-	if First and First.K == K and SeedMatches(First.Rho, Rho, RhoOffset) then
-		return First.Value
-	end
-	for Index = 2, Count do
-		local Slot = Cache[Index]
-		if Slot.K == K and SeedMatches(Slot.Rho, Rho, RhoOffset) then
-			PromoteSlot(Cache, Index, Slot)
-			return Slot.Value
-		end
-	end
+local function GenerateMatrix(K: number, Rho: buffer, RhoOffset: number, Output: buffer?): buffer
 	local Stride = K * K * 8
 	local Needed = 272 * Stride
-	local Slot: CachedMatrix
-	local TargetIndex: number
-	if Count >= MAX_CACHED_MATRICES then
-		Slot = Cache[Count]
-		TargetIndex = Count
-		if buffer.len(Slot.Value) < Needed then
-			Slot.Value = buffer.create(Needed)
-		end
-	else
-		Slot = { Rho = buffer.create(32), K = 0, Value = buffer.create(Needed) }
-		TargetIndex = Count + 1
-	end
-	GenerateMatrixCore(K, Rho, RhoOffset, Slot.Value, Stride)
-	local CacheRho = Slot.Rho
-	buffer.writef64(CacheRho, 0, buffer.readf64(Rho, RhoOffset))
-	buffer.writef64(CacheRho, 8, buffer.readf64(Rho, RhoOffset + 8))
-	buffer.writef64(CacheRho, 16, buffer.readf64(Rho, RhoOffset + 16))
-	buffer.writef64(CacheRho, 24, buffer.readf64(Rho, RhoOffset + 24))
-	Slot.K = K
-	PromoteSlot(Cache, TargetIndex, Slot)
-	return Slot.Value
+	local Target = if Output and buffer.len(Output) >= Needed then Output else buffer.create(Needed)
+	GenerateMatrixCore(K, Rho, RhoOffset, Target, Stride)
+	return Target
 end
 
 @native
@@ -213,10 +154,6 @@ function Sampling.ClearCaches(): ()
 	buffer.fill(STATE, 0, 0)
 	buffer.fill(SEED_BUF, 0, 0)
 	buffer.fill(WORK_CHUNK, 0, 0)
-	for _, Slot in CACHED_MATRICES do
-		buffer.fill(Slot.Rho, 0, 0)
-	end
-	table.clear(CACHED_MATRICES)
 end
 
 return table.freeze(Sampling)

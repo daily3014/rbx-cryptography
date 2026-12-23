@@ -45,16 +45,16 @@ local KMAC_VARIANTS = {
 	{
 		Name = "KMAC128",
 		Vectors = require("../tadashi/kmac128_test") :: any,
-		Fn = KMAC.KMAC128,
+		NewFn = KMAC.NewKMAC128,
 	},
 	{
 		Name = "KMAC256",
 		Vectors = require("../tadashi/kmac256_test") :: any,
-		Fn = KMAC.KMAC256,
+		NewFn = KMAC.NewKMAC256,
 	},
 }
 
-local function RunKmacTests(Data: KmacData, KmacFn: any)
+local function RunKmacTests(Data: KmacData, NewFn: any)
 	for GroupIndex, Group in ipairs(Data.testGroups) do
 		Testing.Describe(`Group_{GroupIndex}: {Data.algorithm}`, function()
 			for _, Test in ipairs(Group.tests) do
@@ -70,9 +70,13 @@ local function RunKmacTests(Data: KmacData, KmacFn: any)
 					local Key = FromHex(Test.key)
 					local Msg = FromHex(Test.msg)
 					local Custom = if Test.custom ~= nil then FromHex(Test.custom) else nil
-					local Output = buffer.create(Test.outputLen)
-					local Tag = KmacFn(Msg, Key, Output, Custom)
+					local Mac = NewFn(Key, Custom)
+					local Tag = Mac.Compute(Msg, Test.outputLen)
 					Testing.Expect(ToHex(Tag)).ToBe(Test.tag)
+					local Output = buffer.create(Test.outputLen)
+					Mac.ComputeInto(Msg, Output)
+					Testing.Expect(ToHex(Output)).ToBe(Test.tag)
+					Mac.Clear()
 				end)
 			end
 		end)
@@ -81,7 +85,7 @@ end
 
 for _, Variant in ipairs(KMAC_VARIANTS) do
 	Testing.Describe(`{Variant.Name} Tadashi Tests`, function()
-		RunKmacTests(Variant.Vectors, Variant.Fn)
+		RunKmacTests(Variant.Vectors, Variant.NewFn)
 	end)
 end
 

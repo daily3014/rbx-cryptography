@@ -103,8 +103,8 @@ local function DeriveTwoPass(Spec: Spec, IKM: buffer, Salt: buffer, Info: buffer
 		return OKM
 	end
 
-	local Mac = HMAC.Prepare(Spec, PRK)
-	local Block = Mac(First)
+	local Mac = HMAC.NewFor(Spec)(PRK)
+	local Block = Mac.Compute(First)
 	buffer.copy(OKM, 0, Block, 0, math.min(HashLength, Length))
 
 	local Input = buffer.create(HashLength + InfoLength + 1)
@@ -116,12 +116,13 @@ local function DeriveTwoPass(Spec: Spec, IKM: buffer, Salt: buffer, Info: buffer
 		buffer.copy(Input, 0, Block, 0, HashLength)
 		buffer.writeu8(Input, HashLength + InfoLength, Index)
 
-		Block = Mac(Input)
+		Block = Mac.Compute(Input)
 
 		local Offset = (Index - 1) * HashLength
 		buffer.copy(OKM, Offset, Block, 0, math.min(HashLength, Length - Offset))
 	end
 
+	Mac.Clear()
 	return OKM
 end
 

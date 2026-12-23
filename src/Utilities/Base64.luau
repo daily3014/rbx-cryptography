@@ -22,6 +22,8 @@
 --!strict
 --!optimize 2
 
+local Lazy = require("../Lazy")
+
 local PADDING_CHARACTER = 61
 local INVALID_ENTRY = 0x8000
 local INVALID_PAIR_WORD = 0x80008000
@@ -309,7 +311,14 @@ local function Decode(Input: buffer): buffer?
 	return Output
 end
 
-return table.freeze({
+local Base64 = table.freeze({
 	Encode = Encode,
 	Decode = Decode,
 })
+
+Lazy.RegisterWarmup(Base64, function()
+	GetEncode12()
+	GetDecodePair()
+end)
+
+return Base64

@@ -1,61 +1,51 @@
+--!strict
+--!optimize 2
+
 --[=[
 	Cryptography library: X25519 Diffie-Hellman key exchange (RFC 7748)
 
 	Sizes:
-		SecretKey:    32 bytes
-		PublicKey:    32 bytes
-		SharedSecret: 32 bytes
+		SecretKeySize:    32 bytes
+		PublicKeySize:    32 bytes
+		SharedSecretSize: 32 bytes
+
+	Trust boundary:
+		NewPeer treats TheirPublicKey as untrusted network input and returns nil
+		on wrong type or wrong length. Peer.Exchange validates local SecretKey
+		(throws on misuse) and returns nil for small-order shared secrets.
+
+	Lazy upgrade:
+		Call 1 runs the Montgomery ladder (zero overhead for 1-shot ephemeral DH);
+		call 2 lazily builds Comb6x4Table when the peer lies on the prime subgroup.
 
 	Example usage:
 		local AlicePublic = X25519.PublicKey(AlicePrivate)
-		local AliceShared = X25519.Exchange(AlicePrivate, BobPublic)
+		local BobPeer = X25519.NewPeer(BobPublic)
+		local Shared = BobPeer and BobPeer.Exchange(AlicePrivate)
+		if BobPeer then BobPeer.Clear() end
 --]=]
-
---!strict
---!optimize 2
 
 local FieldPrime = require("./Ed25519/FieldPrime")
 local Curve25519 = require("./Ed25519/Curve25519")
 local Edwards25519 = require("./Ed25519/Edwards25519")
-
 local Caches = require("../Caches")
+
 local COORD_SIZE = 96
 local POINT_SIZE = 384
 local X25519_SECRET_KEY_SIZE = 32
 local X25519_PUBLIC_KEY_SIZE = 32
-local MAX_PEER_KEYS = 4
+local X25519_SHARED_SECRET_SIZE = 32
 
-type PeerKey = {
-	PublicKey: buffer,
-	CombTable: buffer?,
-	IsFallback: boolean,
+export type Peer = {
+	read Exchange: (SecretKey: buffer) -> buffer?,
+	read Clear: () -> (),
 }
-
-local PEER_KEYS: { PeerKey } = {}
 
 local CLAMPED_KEY: buffer = buffer.create(32)
 local WORK_X: buffer = buffer.create(COORD_SIZE)
 local WORK_Z: buffer = buffer.create(COORD_SIZE)
 local WORK_NUM: buffer = buffer.create(COORD_SIZE)
 local WORK_POINT: buffer = buffer.create(POINT_SIZE)
-
-local X25519 = {}
-
-local function PromoteSlot(Cache: { PeerKey }, Index: number, Slot: PeerKey): ()
-	for Position = Index, 2, -1 do
-		Cache[Position] = Cache[Position - 1]
-	end
-	Cache[1] = Slot
-end
-
-@native
-local function Differs32(A: buffer, B: buffer): number
-	-- stylua: ignore
-	return bit32.bor(
-		bit32.bor(bit32.bxor(buffer.readu32(A, 0), buffer.readu32(B, 0)), bit32.bxor(buffer.readu32(A, 4), buffer.readu32(B, 4)), bit32.bxor(buffer.readu32(A, 8), buffer.readu32(B, 8)), bit32.bxor(buffer.readu32(A, 12), buffer.readu32(B, 12))),
-		bit32.bor(bit32.bxor(buffer.readu32(A, 16), buffer.readu32(B, 16)), bit32.bxor(buffer.readu32(A, 20), buffer.readu32(B, 20)), bit32.bxor(buffer.readu32(A, 24), buffer.readu32(B, 24)), bit32.bxor(buffer.readu32(A, 28), buffer.readu32(B, 28)))
-	)
-end
 
 @native
 local function IsAllZero32(Buf: buffer): boolean
@@ -96,139 +86,119 @@ local function ClampDiv8(SecretKey: buffer, Out: buffer): ()
 	buffer.writeu32(Out, 28, bit32.rshift(W7, 3))
 end
 
-function X25519.PublicKey(SecretKey: buffer): buffer
+local function DerivePublicKey(SecretKey: buffer): buffer
 	if SecretKey == nil then
 		error("SecretKey cannot be nil", 2)
 	end
-
 	if typeof(SecretKey) ~= "buffer" then
 		error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
 	end
-
 	local SecretKeyLength: number = buffer.len(SecretKey)
 	if SecretKeyLength ~= X25519_SECRET_KEY_SIZE then
 		error(`SecretKey must be exactly {X25519_SECRET_KEY_SIZE} bytes long, got {SecretKeyLength} bytes`, 2)
 	end
 
 	ClampKey(SecretKey, CLAMPED_KEY)
-
-	local Out = buffer.create(32)
+	local Out = buffer.create(X25519_PUBLIC_KEY_SIZE)
 	Edwards25519.MulGBytesMontgomeryInto(CLAMPED_KEY, Out)
 	return Out
 end
 
-function X25519.Exchange(SecretKey: buffer, TheirPublicKey: buffer): buffer?
-	if SecretKey == nil then
-		error("SecretKey cannot be nil", 2)
-	end
-
-	if typeof(SecretKey) ~= "buffer" then
-		error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
-	end
-
-	local SecretKeyLength: number = buffer.len(SecretKey)
-	if SecretKeyLength ~= X25519_SECRET_KEY_SIZE then
-		error(`SecretKey must be exactly {X25519_SECRET_KEY_SIZE} bytes long, got {SecretKeyLength} bytes`, 2)
-	end
-
+local function NewPeer(TheirPublicKey: buffer): Peer?
 	if typeof(TheirPublicKey) ~= "buffer" or buffer.len(TheirPublicKey) ~= X25519_PUBLIC_KEY_SIZE then
 		return nil
 	end
 
-	local Cache = PEER_KEYS
-	local Known: PeerKey? = nil
-	local First = Cache[1]
-	if First and Differs32(TheirPublicKey, First.PublicKey) == 0 then
-		Known = First
-	else
-		local Tag = buffer.readu32(TheirPublicKey, 0)
-		for Index = 2, #Cache do
-			local Slot = Cache[Index]
-			if buffer.readu32(Slot.PublicKey, 0) == Tag and Differs32(TheirPublicKey, Slot.PublicKey) == 0 then
-				PromoteSlot(Cache, Index, Slot)
-				Known = Slot
-				break
-			end
-		end
-	end
+	local StoredKey = buffer.create(X25519_PUBLIC_KEY_SIZE)
+	buffer.copy(StoredKey, 0, TheirPublicKey, 0, X25519_PUBLIC_KEY_SIZE)
+	local CombTable: buffer? = nil
+	local IsFallback = false
+	local Warmed = false
+	local Cleared = false
 
-	if Known then
-		if not Known.IsFallback then
-			local CombTable = Known.CombTable
-			if not CombTable then
-				FieldPrime.DecodeInto(TheirPublicKey, WORK_NUM)
-				if Edwards25519.MontgomeryToSubgroupPoint(WORK_NUM, WORK_POINT) then
-					CombTable = Edwards25519.Comb6x4Table(WORK_POINT)
-					Known.CombTable = CombTable
-				else
-					Known.IsFallback = true
+	return table.freeze({
+		Exchange = function(SecretKey: buffer): buffer?
+			if Cleared then
+				error("X25519 peer has been cleared", 2)
+			end
+			if SecretKey == nil then
+				error("SecretKey cannot be nil", 2)
+			end
+			if typeof(SecretKey) ~= "buffer" then
+				error(`SecretKey must be a buffer, got {typeof(SecretKey)}`, 2)
+			end
+			local SecretKeyLength: number = buffer.len(SecretKey)
+			if SecretKeyLength ~= X25519_SECRET_KEY_SIZE then
+				error(`SecretKey must be exactly {X25519_SECRET_KEY_SIZE} bytes long, got {SecretKeyLength} bytes`, 2)
+			end
+
+			if Warmed and not IsFallback then
+				local Table = CombTable
+				if not Table then
+					FieldPrime.DecodeInto(StoredKey, WORK_NUM)
+					if Edwards25519.MontgomeryToSubgroupPoint(WORK_NUM, WORK_POINT) then
+						Table = Edwards25519.Comb6x4Table(WORK_POINT)
+						CombTable = Table
+					else
+						IsFallback = true
+					end
 				end
+
+				if Table then
+					ClampDiv8(SecretKey, CLAMPED_KEY)
+					local SharedSecret = buffer.create(X25519_SHARED_SECRET_SIZE)
+					Edwards25519.MulComb6x4MontgomeryInto(CLAMPED_KEY, Table, SharedSecret)
+					if IsAllZero32(SharedSecret) then
+						return nil
+					end
+					return SharedSecret
+				end
+			else
+				Warmed = true
 			end
 
+			FieldPrime.DecodeInto(StoredKey, WORK_NUM)
+			Curve25519.LadderUnitZ(WORK_NUM, SecretKey, WORK_X, WORK_Z)
+			FieldPrime.Invert(WORK_Z, WORK_Z)
+			FieldPrime.Mul(WORK_X, WORK_Z, WORK_X)
+
+			local SharedSecret = buffer.create(X25519_SHARED_SECRET_SIZE)
+			FieldPrime.EncodeInto(WORK_X, SharedSecret)
+			if IsAllZero32(SharedSecret) then
+				IsFallback = true
+				return nil
+			end
+			return SharedSecret
+		end,
+
+		Clear = function(): ()
+			buffer.fill(StoredKey, 0, 0)
 			if CombTable then
-				ClampDiv8(SecretKey, CLAMPED_KEY)
-				local SharedSecret = buffer.create(32)
-				Edwards25519.MulComb6x4MontgomeryInto(CLAMPED_KEY, CombTable, SharedSecret)
-				if IsAllZero32(SharedSecret) then
-					return nil
-				end
-				return SharedSecret
+				buffer.fill(CombTable, 0, 0)
+				CombTable = nil
 			end
-		end
-	else
-		local Count = #Cache
-		local Slot: PeerKey
-		local TargetIndex: number
-		if Count >= MAX_PEER_KEYS then
-			Slot = Cache[Count]
-			Slot.CombTable = nil
-			Slot.IsFallback = false
-			TargetIndex = Count
-		else
-			Slot = {
-				PublicKey = buffer.create(32),
-				CombTable = nil :: buffer?,
-				IsFallback = false,
-			}
-			TargetIndex = Count + 1
-		end
-		buffer.copy(Slot.PublicKey, 0, TheirPublicKey, 0, 32)
-		PromoteSlot(Cache, TargetIndex, Slot)
-	end
-
-	FieldPrime.DecodeInto(TheirPublicKey, WORK_NUM)
-	Curve25519.LadderUnitZ(WORK_NUM, SecretKey, WORK_X, WORK_Z)
-
-	FieldPrime.Invert(WORK_Z, WORK_Z)
-	FieldPrime.Mul(WORK_X, WORK_Z, WORK_X)
-
-	local SharedSecret = buffer.create(32)
-	FieldPrime.EncodeInto(WORK_X, SharedSecret)
-	if IsAllZero32(SharedSecret) then
-		return nil
-	end
-
-	return SharedSecret
+			Cleared = true
+		end,
+	})
 end
 
-function X25519.ClearCaches(): ()
+local function ClearCaches(): ()
 	buffer.fill(CLAMPED_KEY, 0, 0)
 	buffer.fill(WORK_X, 0, 0)
 	buffer.fill(WORK_Z, 0, 0)
 	buffer.fill(WORK_NUM, 0, 0)
 	buffer.fill(WORK_POINT, 0, 0)
-	for _, Slot in PEER_KEYS do
-		buffer.fill(Slot.PublicKey, 0, 0)
-		if Slot.CombTable then
-			buffer.fill(Slot.CombTable, 0, 0)
-		end
-	end
-	table.clear(PEER_KEYS)
 	Curve25519.ClearCaches()
 	Edwards25519.ClearCaches()
 	FieldPrime.ClearCaches()
 end
 
-Caches.Register(X25519.ClearCaches)
+Caches.Register(ClearCaches)
 
-return table.freeze(X25519)
+return table.freeze({
+	SecretKeySize = X25519_SECRET_KEY_SIZE,
+	PublicKeySize = X25519_PUBLIC_KEY_SIZE,
+	SharedSecretSize = X25519_SHARED_SECRET_SIZE,
+	PublicKey = DerivePublicKey,
+	NewPeer = NewPeer,
+})

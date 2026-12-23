@@ -1,8 +1,12 @@
+--!strict
+--!optimize 2
+
 --[=[
 	Cryptography library: SHA384
 
 	Sizes:
-		Digest: 48 bytes
+		DigestSize: 48 bytes
+		BlockSize:  128 bytes
 
 	Return type: buffer
 	Example usage:
@@ -10,13 +14,11 @@
 		local HashBuffer = SHA384.Digest(Message)
 --]=]
 
---!strict
---!optimize 2
-
 local Lazy = require("../../Lazy")
-local SHA512 = require("./SHA512")
-local Digest = SHA512.Digest_Internal
-local IV_384 = SHA512.IV_384
+local Core = require("./SHA512Core")
+
+local Digest = Core.Digest
+local IV_384 = Core.IV_384
 
 @native
 local function SHA384(Message: buffer): buffer
@@ -31,23 +33,20 @@ local SPEC = {
 	Hash = SHA384,
 	BlockBytes = 128,
 	OutputBytes = 48,
-	State = { Digest = Digest, Compress = SHA512.Compress_Internal, IV = IV_384, StateBytes = 64 },
+	State = { Digest = Digest, Compress = Core.Compress, IV = IV_384, StateBytes = 64 },
 }
 
 local Exports = {
+	DigestSize = 48,
+	BlockSize = 128,
 	Digest = SHA384,
 }
 
-local Module = Lazy.Attach(Exports, {
-	HMAC = function()
-		return require("../HMAC").For(SPEC)
-	end,
-	KeyedHMAC = function()
-		return require("../HMAC").KeyedFor(SPEC)
+return Lazy.Attach(Exports, {
+	NewHMAC = function()
+		return require("../HMAC").NewFor(SPEC)
 	end,
 	HKDF = function()
 		return require("../HKDF").For(SPEC)
 	end,
 })
-
-return Module

@@ -39,48 +39,66 @@ local Long = Filled(5000, 5)
 
 local CASES: { { Name: string, Run: () -> string } } = {
 	{ Name = "AES-GCM short and long", Run = function()
-		local C1, T1 = Encryption.AES.Encrypt(Short, Key16, Nonce)
-		local C2, T2 = Encryption.AES.Encrypt(Long, Key16, Nonce)
-		return Joined(C1, T1, C2, T2, Encryption.AES.Decrypt(C2, Key16, Nonce, T2))
+		local Cipher = Encryption.AES.New(Key16)
+		local C1, T1 = Cipher.Encrypt(Short, Nonce)
+		local C2, T2 = Cipher.Encrypt(Long, Nonce)
+		local Pt = Cipher.Decrypt(C2, Nonce, T2)
+		Cipher.Clear()
+		return Joined(C1, T1, C2, T2, Pt)
 	end },
 	{ Name = "AES-GCM with an all-zero key", Run = function()
-		local ZeroKey = buffer.create(32)
-		local C, T = Encryption.AES.Encrypt(Long, ZeroKey, Nonce)
+		local Cipher = Encryption.AES.New(buffer.create(32))
+		local C, T = Cipher.Encrypt(Long, Nonce)
+		Cipher.Clear()
 		return Joined(C, T)
 	end },
 	{ Name = "ChaCha20-Poly1305 and XChaCha20-Poly1305", Run = function()
-		local C1, T1 = Encryption.ChaCha20Poly1305.Encrypt(Long, Key32, Nonce)
-		local C2, T2 = Encryption.XChaCha20Poly1305.Encrypt(Long, Key32, Nonce24)
-		return Joined(
-			C1,
-			T1,
-			Encryption.ChaCha20Poly1305.Decrypt(C1, Key32, Nonce, T1),
-			C2,
-			T2,
-			Encryption.XChaCha20Poly1305.Decrypt(C2, Key32, Nonce24, T2)
-		)
+		local C = Encryption.ChaCha20Poly1305.New(Key32)
+		local XC = Encryption.XChaCha20Poly1305.New(Key32)
+		local C1, T1 = C.Encrypt(Long, Nonce)
+		local C2, T2 = XC.Encrypt(Long, Nonce24)
+		local P1 = C.Decrypt(C1, Nonce, T1)
+		local P2 = XC.Decrypt(C2, Nonce24, T2)
+		C.Clear()
+		XC.Clear()
+		return Joined(C1, T1, P1, C2, T2, P2)
 	end },
-	{ Name = "HMAC, KeyedHMAC and HKDF", Run = function()
-		local Mac = Hashing.SHA2.SHA512.KeyedHMAC(Key32)
-		local Sha3Mac = Hashing.SHA3.SHA3_256.KeyedHMAC(Key32)
-		return Joined(
-			Hashing.SHA2.SHA256.HMAC(Long, Key32),
-			Mac(Short),
+	{ Name = "HMAC and HKDF", Run = function()
+		local Mac256 = Hashing.SHA2.SHA256.NewHMAC(Key32)
+		local Mac512 = Hashing.SHA2.SHA512.NewHMAC(Key32)
+		local Sha3Mac = Hashing.SHA3.SHA3_256.NewHMAC(Key32)
+		local Md5Mac = Hashing.MD5.NewHMAC(Key32)
+		local Out = Joined(
+			Mac256.Compute(Long),
+			Mac512.Compute(Short),
 			Hashing.SHA2.SHA256.HKDF(Key32, 100, Short, Key16),
-			Hashing.SHA3.SHA3_256.HMAC(Long, Key32),
-			Sha3Mac(Short),
+			Sha3Mac.Compute(Long),
+			Sha3Mac.Compute(Short),
 			Hashing.SHA3.SHA3_256.HKDF(Key32, 100, Short, Key16),
-			Hashing.MD5.HMAC(Short, Key32)
+			Md5Mac.Compute(Short)
 		)
+		Mac256.Clear()
+		Mac512.Clear()
+		Sha3Mac.Clear()
+		Md5Mac.Clear()
+		return Out
 	end },
 	{ Name = "KMAC", Run = function()
-		return Joined(Hashing.KMAC.KMAC128(Long, Key32, buffer.create(64)), Hashing.KMAC.KMAC256(Short, Key32, buffer.create(32), Key16))
+		local K128 = Hashing.KMAC.NewKMAC128(Key32)
+		local K256 = Hashing.KMAC.NewKMAC256(Key32, Key16)
+		local Out = Joined(K128.Compute(Long, 64), K256.Compute(Short, 32))
+		K128.Clear()
+		K256.Clear()
+		return Out
 	end },
 	{ Name = "SHA-2 and SHA-3", Run = function()
 		return Joined(Hashing.SHA2.SHA512.Digest(Long), Hashing.SHA3.SHA3_256.Digest(Long), Hashing.SHA3.SHAKE256.Digest(Short, 200))
 	end },
 	{ Name = "Blake3", Run = function()
-		return Joined(Hashing.Blake3.Digest(Long, 100), Hashing.Blake3.DigestKeyed(Short, Key32))
+		local Keyed = Hashing.Blake3.NewKeyed(Key32)
+		local Out = Joined(Hashing.Blake3.Digest(Long, 100), Keyed.Digest(Short))
+		Keyed.Clear()
+		return Out
 	end },
 	{ Name = "XOR and hex", Run = function()
 		local Hex = Utilities.Conversions.ToHex(Short)
@@ -88,22 +106,37 @@ local CASES: { { Name: string, Run: () -> string } } = {
 	end },
 	{ Name = "Ed25519 and X25519", Run = function()
 		local PublicKey = Verification.Ed25519.PublicKey(Key32)
-		local Signature = Verification.Ed25519.Sign(Short, Key32, PublicKey)
-		local Valid = Verification.Ed25519.Verify(Short, PublicKey, Signature)
-		local Shared = Verification.X25519.Exchange(Key32, Verification.X25519.PublicKey(Filled(32, 9)))
+		local Signer = Verification.Ed25519.NewSigner(Key32, PublicKey)
+		local Signature = Signer.Sign(Short)
+		Signer.Clear()
+		local Verifier = assert(Verification.Ed25519.NewVerifier(PublicKey))
+		local Valid = Verifier.Verify(Short, Signature)
+		Verifier.Clear()
+		local Peer = assert(Verification.X25519.NewPeer(Verification.X25519.PublicKey(Filled(32, 9))))
+		local Shared = Peer.Exchange(Key32)
+		Peer.Clear()
 		return Joined(PublicKey, Signature, buffer.fromstring(tostring(Valid)), Shared)
 	end },
 	{ Name = "ML-KEM", Run = function()
 		local Scheme = Verification.MLKEM768
 		local PublicKey, SecretKey = Scheme.KeyGen(Key32, Filled(32, 7))
-		local Ciphertext, Shared = Scheme.Encapsulate_Internal(Filled(32, 8), PublicKey)
-		return Joined(PublicKey, Ciphertext, Shared, Scheme.Decapsulate(Ciphertext :: buffer, SecretKey))
+		local Encap = assert(Scheme.NewEncapsulationKey(PublicKey))
+		local Decap = Scheme.NewDecapsulationKey(SecretKey)
+		local Ciphertext, Shared = Encap.EncapsulateWithSeed(Filled(32, 8))
+		local Recovered = Decap.Decapsulate(Ciphertext)
+		Encap.Clear()
+		Decap.Clear()
+		return Joined(PublicKey, Ciphertext, Shared, Recovered)
 	end },
 	{ Name = "ML-DSA", Run = function()
 		local Scheme = Verification.MLDSA44
 		local PublicKey, SecretKey = Scheme.KeyGen(Key32)
-		local Signature = Scheme.SignDeterministic(Short, SecretKey)
-		local Valid = Signature ~= nil and Scheme.Verify(Short, PublicKey, Signature)
+		local Signer = assert(Scheme.NewSigner(SecretKey))
+		local Verifier = assert(Scheme.NewVerifier(PublicKey))
+		local Signature = Signer.SignDeterministic(Short)
+		local Valid = Signature ~= nil and Verifier.Verify(Short, Signature)
+		Signer.Clear()
+		Verifier.Clear()
 		return Joined(PublicKey, Signature, buffer.fromstring(tostring(Valid)))
 	end },
 }
@@ -154,9 +187,9 @@ Testing.Describe("ClearCaches and Preload", function()
 		end)
 	end
 
-	Testing.Test("SHA2.ClearCaches leaves SHA-256 and SHA-512 working", function()
+	Testing.Test("ClearCaches leaves SHA-256 and SHA-512 working", function()
 		local Before = Joined(Hashing.SHA2.SHA256.Digest(Long), Hashing.SHA2.SHA512.Digest(Long))
-		Hashing.SHA2.ClearCaches()
+		Cryptography.ClearCaches()
 		Testing.Expect(Joined(Hashing.SHA2.SHA256.Digest(Long), Hashing.SHA2.SHA512.Digest(Long)) == Before).ToBe(true)
 	end)
 

@@ -74,20 +74,32 @@ Testing.Describe("AES-GCM Tadashi Tests", function()
 					local ExpectedTag = FromHex(Test.tag)
 
 					if Test.result == "valid" then
-						local Ct, Tag = AES.Encrypt(Msg, Key, Iv, Aad)
+						local Cipher = AES.New(Key)
+						local Ct, Tag = Cipher.Encrypt(Msg, Iv, Aad)
 						Testing.Expect(BuffersEqual(Ct, ExpectedCt)).ToBe(true)
 						Testing.Expect(BuffersEqual(Tag, ExpectedTag)).ToBe(true)
 
-						local Plaintext = AES.Decrypt(Ct, Key, Iv, Tag, Aad)
+						local Plaintext = Cipher.Decrypt(Ct, Iv, Tag, Aad)
 						Testing.Expect(Plaintext).ToBeDefined()
 						if Plaintext then
 							Testing.Expect(BuffersEqual(Plaintext, Msg)).ToBe(true)
 						end
+						Cipher.Clear()
 					elseif Test.result == "invalid" then
-						local Ok, Plaintext = pcall(AES.Decrypt, ExpectedCt, Key, Iv, ExpectedTag, Aad)
+						local Ok, Plaintext = pcall(function()
+							local Cipher = AES.New(Key)
+							local Res = Cipher.Decrypt(ExpectedCt, Iv, ExpectedTag, Aad)
+							Cipher.Clear()
+							return Res
+						end)
 						Testing.Expect(Ok == false or Plaintext == nil).ToBe(true)
 					elseif Test.result == "acceptable" then
-						local Ok, Plaintext = pcall(AES.Decrypt, ExpectedCt, Key, Iv, ExpectedTag, Aad)
+						local Ok, Plaintext = pcall(function()
+							local Cipher = AES.New(Key)
+							local Res = Cipher.Decrypt(ExpectedCt, Iv, ExpectedTag, Aad)
+							Cipher.Clear()
+							return Res
+						end)
 						local Rejected = Ok == false or Plaintext == nil
 						local Matched = Ok and Plaintext ~= nil and BuffersEqual(Plaintext :: buffer, Msg)
 						Testing.Expect(Rejected or Matched).ToBe(true)

@@ -41,10 +41,19 @@
 --!optimize 2
 
 local Caches = require("../Caches")
+local Lazy = require("../Lazy")
 
 local MIN_IV_LENGTH = 8
+local RECOMMENDED_IV_LENGTH = 12
+local TAG_SIZE = 16
 local NIBBLE_THRESHOLD = 192
 local BYTE_TABLE_THRESHOLD = 16384
+
+export type Cipher = {
+	read Encrypt: (Plaintext: buffer, IV: buffer, AAD: buffer?) -> (buffer, buffer),
+	read Decrypt: (Ciphertext: buffer, IV: buffer, Tag: buffer, AAD: buffer?) -> buffer?,
+	read Clear: () -> (),
+}
 
 -- stylua: ignore start
 local SUBSTITUTION_BOX: buffer = buffer.fromstring("\99\124\119\123\242\107\111\197\48\1\103\43\254\215\171\118\202\130\201\125\250\89\71\240\173\212\162\175\156\164\114\192\183\253\147\38\54\63\247\204\52\165\229\241\113\216\49\21\4\199\35\195\24\150\5\154\7\18\128\226\235\39\178\117\9\131\44\26\27\110\90\160\82\59\214\179\41\227\47\132\83\209\0\237\32\252\177\91\106\203\190\57\74\76\88\207\208\239\170\251\67\77\51\133\69\249\2\127\80\60\159\168\81\163\64\143\146\157\56\245\188\182\218\33\16\255\243\210\205\12\19\236\95\151\68\23\196\167\126\61\100\93\25\115\96\129\79\220\34\42\144\136\70\238\184\20\222\94\11\219\224\50\58\10\73\6\36\92\194\211\172\98\145\149\228\121\231\200\55\109\141\213\78\169\108\86\244\234\101\122\174\8\186\120\37\46\28\166\180\198\232\221\116\31\75\189\139\138\112\62\181\102\72\3\246\14\97\53\87\185\134\193\29\158\225\248\152\17\105\217\142\148\155\30\135\233\206\85\40\223\140\161\137\13\191\230\66\104\65\153\45\15\176\84\187\22")
@@ -56,9 +65,6 @@ local REDUCE4: buffer = buffer.fromstring("\0\0\32\28\64\56\96\36\128\112\160\10
 
 local TTABLE: buffer = buffer.create(4096)
 local ROUND_KEYS: buffer = buffer.create(240)
-local CACHE_KEY: buffer = buffer.create(32)
-local HASH_KEY: buffer = buffer.create(16)
-local SHOUP4_TABLE: buffer = buffer.create(256)
 local GHASH_STATE: buffer = buffer.create(16)
 local GHASH_BLOCK: buffer = buffer.create(32)
 local STATE_AND_KEYS: buffer = buffer.create(264)
@@ -67,39 +73,22 @@ local KEYSTREAM: buffer = buffer.create(16)
 local ZERO_BLOCK: buffer = buffer.create(16)
 
 local Pair01Table: buffer? = nil
-local NibbleTables: buffer? = nil
-local ByteTables: buffer? = nil
-
-local CacheLength = 0
-local CacheRounds = 0
-local Shoup4Ready = false
-local NibbleTablesReady = false
-local ByteTablesReady = false
+local ActiveRoundKeys: buffer? = nil
 
 type GhashBlockFn = (buffer, buffer, number, number) -> ()
 
-local AES = {}
-
 @noinline
-local function FormatEncryptTypeError(Plaintext: unknown, Key: unknown, IV: unknown, AAD: unknown): string
-	if typeof(Key) ~= "buffer" then
-		return `Key must be a buffer, got {typeof(Key)}`
+local function FormatEncryptError(Plaintext: unknown, IV: unknown, AAD: unknown): string
+	if typeof(Plaintext) ~= "buffer" then
+		return `Plaintext must be a buffer, got {typeof(Plaintext)}`
 	end
 	if typeof(IV) ~= "buffer" then
 		return `IV must be a buffer, got {typeof(IV)}`
 	end
-	if typeof(Plaintext) ~= "buffer" then
-		return `Plaintext must be a buffer, got {typeof(Plaintext)}`
+	if AAD ~= nil and typeof(AAD) ~= "buffer" then
+		return `AAD must be a buffer or nil, got {typeof(AAD)}`
 	end
-	return `AAD must be a buffer or nil, got {typeof(AAD)}`
-end
-
-@noinline
-local function FormatEncryptLengthError(KeyLength: number, IVLength: number): string
-	if KeyLength ~= 16 and KeyLength ~= 24 and KeyLength ~= 32 then
-		return `Key must be 16, 24 or 32 bytes long, got {KeyLength} bytes`
-	end
-	return `IV must be at least {MIN_IV_LENGTH} bytes long (12 recommended), got {IVLength} bytes`
+	return `IV must be at least {MIN_IV_LENGTH} bytes long ({RECOMMENDED_IV_LENGTH} recommended), got {buffer.len(IV :: buffer)} bytes`
 end
 
 @noinline
@@ -235,8 +224,8 @@ local function CtrWithP(Rounds: number, T01: buffer, Input: buffer, Output: buff
 end
 
 @native
-local function BuildShoup4(): buffer
-	local M: buffer = SHOUP4_TABLE; local HashKey: buffer = HASH_KEY; local V0 = bit32.byteswap(buffer.readu32(HashKey, 0)); local V1 = bit32.byteswap(buffer.readu32(HashKey, 4)); local V2 = bit32.byteswap(buffer.readu32(HashKey, 8)); local V3 = bit32.byteswap(buffer.readu32(HashKey, 12)); buffer.writeu32(M, 0, 0); buffer.writeu32(M, 4, 0); buffer.writeu32(M, 8, 0); buffer.writeu32(M, 12, 0); buffer.writeu32(M, 128, V0); buffer.writeu32(M, 132, V1); buffer.writeu32(M, 136, V2); buffer.writeu32(M, 140, V3)
+local function BuildShoup4(HashKey: buffer): buffer
+	local M: buffer = buffer.create(256); local V0 = bit32.byteswap(buffer.readu32(HashKey, 0)); local V1 = bit32.byteswap(buffer.readu32(HashKey, 4)); local V2 = bit32.byteswap(buffer.readu32(HashKey, 8)); local V3 = bit32.byteswap(buffer.readu32(HashKey, 12)); buffer.writeu32(M, 0, 0); buffer.writeu32(M, 4, 0); buffer.writeu32(M, 8, 0); buffer.writeu32(M, 12, 0); buffer.writeu32(M, 128, V0); buffer.writeu32(M, 132, V1); buffer.writeu32(M, 136, V2); buffer.writeu32(M, 140, V3)
 	local Mask = bit32.band(bit32.arshift(bit32.lshift(V3, 31), 31), 0xe1000000); V3 = bit32.bor(bit32.rshift(V3, 1), bit32.lshift(V2, 31)); V2 = bit32.bor(bit32.rshift(V2, 1), bit32.lshift(V1, 31)); V1 = bit32.bor(bit32.rshift(V1, 1), bit32.lshift(V0, 31)); V0 = bit32.bxor(bit32.rshift(V0, 1), Mask); buffer.writeu32(M, 64, V0); buffer.writeu32(M, 68, V1); buffer.writeu32(M, 72, V2); buffer.writeu32(M, 76, V3)
 	Mask = bit32.band(bit32.arshift(bit32.lshift(V3, 31), 31), 0xe1000000); V3 = bit32.bor(bit32.rshift(V3, 1), bit32.lshift(V2, 31)); V2 = bit32.bor(bit32.rshift(V2, 1), bit32.lshift(V1, 31)); V1 = bit32.bor(bit32.rshift(V1, 1), bit32.lshift(V0, 31)); V0 = bit32.bxor(bit32.rshift(V0, 1), Mask); buffer.writeu32(M, 32, V0); buffer.writeu32(M, 36, V1); buffer.writeu32(M, 40, V2); buffer.writeu32(M, 44, V3)
 	Mask = bit32.band(bit32.arshift(bit32.lshift(V3, 31), 31), 0xe1000000); V3 = bit32.bor(bit32.rshift(V3, 1), bit32.lshift(V2, 31)); V2 = bit32.bor(bit32.rshift(V2, 1), bit32.lshift(V1, 31)); V1 = bit32.bor(bit32.rshift(V1, 1), bit32.lshift(V0, 31)); V0 = bit32.bxor(bit32.rshift(V0, 1), Mask); buffer.writeu32(M, 16, V0); buffer.writeu32(M, 20, V1); buffer.writeu32(M, 24, V2); buffer.writeu32(M, 28, V3)
@@ -244,17 +233,12 @@ local function BuildShoup4(): buffer
 		local A = buffer.readu32(M, WOff + 128); local B = buffer.readu32(M, WOff + 64); local C = buffer.readu32(M, WOff + 32); local D = buffer.readu32(M, WOff + 16); buffer.writeu32(M, WOff + 144, bit32.bxor(A, D)); buffer.writeu32(M, WOff + 160, bit32.bxor(A, C)); buffer.writeu32(M, WOff + 192, bit32.bxor(A, B)); local X = bit32.bxor(C, D); buffer.writeu32(M, WOff + 48, X); buffer.writeu32(M, WOff + 176, bit32.bxor(A, X)); X = bit32.bxor(B, X); buffer.writeu32(M, WOff + 112, X); buffer.writeu32(M, WOff + 240, bit32.bxor(A, X)); X = bit32.bxor(B, D); buffer.writeu32(M, WOff + 80, X); buffer.writeu32(M, WOff + 208, bit32.bxor(A, X))
 		X = bit32.bxor(B, C); buffer.writeu32(M, WOff + 96, X); buffer.writeu32(M, WOff + 224, bit32.bxor(A, X))
 	end
-	Shoup4Ready = true
 	return M
 end
 
 @native
-local function BuildNibbleTables(): buffer
-	local Tables = NibbleTables
-	if not Tables then
-		Tables = buffer.create(8192); NibbleTables = Tables
-	end
-	local Target: buffer = Tables :: buffer; local HashKey: buffer = HASH_KEY; local V0 = bit32.byteswap(buffer.readu32(HashKey, 0)); local V1 = bit32.byteswap(buffer.readu32(HashKey, 4)); local V2 = bit32.byteswap(buffer.readu32(HashKey, 8)); local V3 = bit32.byteswap(buffer.readu32(HashKey, 12))
+local function BuildNibbleTables(HashKey: buffer): buffer
+	local Target: buffer = buffer.create(8192); local V0 = bit32.byteswap(buffer.readu32(HashKey, 0)); local V1 = bit32.byteswap(buffer.readu32(HashKey, 4)); local V2 = bit32.byteswap(buffer.readu32(HashKey, 8)); local V3 = bit32.byteswap(buffer.readu32(HashKey, 12))
 	for Base = 0, 8191, 256 do
 		buffer.writeu32(Target, Base, 0); buffer.writeu32(Target, Base + 4, 0); buffer.writeu32(Target, Base + 8, 0); buffer.writeu32(Target, Base + 12, 0); buffer.writeu32(Target, Base + 128, bit32.byteswap(V0)); buffer.writeu32(Target, Base + 132, bit32.byteswap(V1)); buffer.writeu32(Target, Base + 136, bit32.byteswap(V2)); buffer.writeu32(Target, Base + 140, bit32.byteswap(V3))
 		local Mask = bit32.band(bit32.arshift(bit32.lshift(V3, 31), 31), 0xe1000000); V3 = bit32.bor(bit32.rshift(V3, 1), bit32.lshift(V2, 31)); V2 = bit32.bor(bit32.rshift(V2, 1), bit32.lshift(V1, 31)); V1 = bit32.bor(bit32.rshift(V1, 1), bit32.lshift(V0, 31)); V0 = bit32.bxor(bit32.rshift(V0, 1), Mask); buffer.writeu32(Target, Base + 64, bit32.byteswap(V0)); buffer.writeu32(Target, Base + 68, bit32.byteswap(V1)); buffer.writeu32(Target, Base + 72, bit32.byteswap(V2)); buffer.writeu32(Target, Base + 76, bit32.byteswap(V3))
@@ -266,17 +250,12 @@ local function BuildNibbleTables(): buffer
 		do local A = buffer.readu32(Target, Base + 128); local B = buffer.readu32(Target, Base + 64); local C = buffer.readu32(Target, Base + 32); local D = buffer.readu32(Target, Base + 16); buffer.writeu32(Target, Base + 144, bit32.bxor(A, D)); buffer.writeu32(Target, Base + 160, bit32.bxor(A, C)); buffer.writeu32(Target, Base + 192, bit32.bxor(A, B)); local X = bit32.bxor(C, D); buffer.writeu32(Target, Base + 48, X); buffer.writeu32(Target, Base + 176, bit32.bxor(A, X)); X = bit32.bxor(B, X); buffer.writeu32(Target, Base + 112, X); buffer.writeu32(Target, Base + 240, bit32.bxor(A, X)); X = bit32.bxor(B, D); buffer.writeu32(Target, Base + 80, X); buffer.writeu32(Target, Base + 208, bit32.bxor(A, X)); X = bit32.bxor(B, C); buffer.writeu32(Target, Base + 96, X); buffer.writeu32(Target, Base + 224, bit32.bxor(A, X)) end; do local A = buffer.readu32(Target, Base + 132); local B = buffer.readu32(Target, Base + 68); local C = buffer.readu32(Target, Base + 36); local D = buffer.readu32(Target, Base + 20); buffer.writeu32(Target, Base + 148, bit32.bxor(A, D)); buffer.writeu32(Target, Base + 164, bit32.bxor(A, C)); buffer.writeu32(Target, Base + 196, bit32.bxor(A, B)); local X = bit32.bxor(C, D); buffer.writeu32(Target, Base + 52, X); buffer.writeu32(Target, Base + 180, bit32.bxor(A, X)); X = bit32.bxor(B, X); buffer.writeu32(Target, Base + 116, X); buffer.writeu32(Target, Base + 244, bit32.bxor(A, X)); X = bit32.bxor(B, D); buffer.writeu32(Target, Base + 84, X); buffer.writeu32(Target, Base + 212, bit32.bxor(A, X)); X = bit32.bxor(B, C); buffer.writeu32(Target, Base + 100, X); buffer.writeu32(Target, Base + 228, bit32.bxor(A, X)) end
 		do local A = buffer.readu32(Target, Base + 136); local B = buffer.readu32(Target, Base + 72); local C = buffer.readu32(Target, Base + 40); local D = buffer.readu32(Target, Base + 24); buffer.writeu32(Target, Base + 152, bit32.bxor(A, D)); buffer.writeu32(Target, Base + 168, bit32.bxor(A, C)); buffer.writeu32(Target, Base + 200, bit32.bxor(A, B)); local X = bit32.bxor(C, D); buffer.writeu32(Target, Base + 56, X); buffer.writeu32(Target, Base + 184, bit32.bxor(A, X)); X = bit32.bxor(B, X); buffer.writeu32(Target, Base + 120, X); buffer.writeu32(Target, Base + 248, bit32.bxor(A, X)); X = bit32.bxor(B, D); buffer.writeu32(Target, Base + 88, X); buffer.writeu32(Target, Base + 216, bit32.bxor(A, X)); X = bit32.bxor(B, C); buffer.writeu32(Target, Base + 104, X); buffer.writeu32(Target, Base + 232, bit32.bxor(A, X)) end; do local A = buffer.readu32(Target, Base + 140); local B = buffer.readu32(Target, Base + 76); local C = buffer.readu32(Target, Base + 44); local D = buffer.readu32(Target, Base + 28); buffer.writeu32(Target, Base + 156, bit32.bxor(A, D)); buffer.writeu32(Target, Base + 172, bit32.bxor(A, C)); buffer.writeu32(Target, Base + 204, bit32.bxor(A, B)); local X = bit32.bxor(C, D); buffer.writeu32(Target, Base + 60, X); buffer.writeu32(Target, Base + 188, bit32.bxor(A, X)); X = bit32.bxor(B, X); buffer.writeu32(Target, Base + 124, X); buffer.writeu32(Target, Base + 252, bit32.bxor(A, X)); X = bit32.bxor(B, D); buffer.writeu32(Target, Base + 92, X); buffer.writeu32(Target, Base + 220, bit32.bxor(A, X)); X = bit32.bxor(B, C); buffer.writeu32(Target, Base + 108, X); buffer.writeu32(Target, Base + 236, bit32.bxor(A, X)) end
 	end
-	NibbleTablesReady = true
 	return Target
 end
 
 @native
-local function BuildByteTables(): buffer
-	local Nibbles: buffer = if NibbleTablesReady then NibbleTables :: buffer else BuildNibbleTables(); local Bytes = ByteTables
-	if not Bytes then
-		Bytes = buffer.create(65536); ByteTables = Bytes
-	end
-	local TargetBytes: buffer = Bytes :: buffer
+local function BuildByteTables(Nibbles: buffer): buffer
+	local TargetBytes: buffer = buffer.create(65536)
 	for Position = 0, 15 do
 		local HighBase = bit32.lshift(Position, 9); local LowBase = bit32.bor(HighBase + 256); local OutBase = bit32.lshift(Position, 12); buffer.copy(TargetBytes, OutBase, Nibbles, LowBase, 256)
 		for High = 1, 15 do
@@ -290,7 +269,6 @@ local function BuildByteTables(): buffer
 			end
 		end
 	end
-	ByteTablesReady = true
 	return TargetBytes
 end
 
@@ -338,38 +316,12 @@ end
 -- stylua: ignore end
 
 @native
-local function KeySetup(Key: buffer, KeyLength: number): (number, boolean, buffer)
-	local Pair01: buffer = Pair01Table or BuildPair01()
-	local CacheKey: buffer = CACHE_KEY
-	if CacheLength == KeyLength then
-		-- stylua: ignore
-		local Difference = bit32.bor(bit32.bxor(buffer.readu32(Key, 0), buffer.readu32(CacheKey, 0)), bit32.bxor(buffer.readu32(Key, 4), buffer.readu32(CacheKey, 4)), bit32.bxor(buffer.readu32(Key, 8), buffer.readu32(CacheKey, 8)), bit32.bxor(buffer.readu32(Key, 12), buffer.readu32(CacheKey, 12)))
-		if KeyLength >= 24 then
-			-- stylua: ignore
-			Difference = bit32.bor(Difference, bit32.bxor(buffer.readu32(Key, 16), buffer.readu32(CacheKey, 16)), bit32.bxor(buffer.readu32(Key, 20), buffer.readu32(CacheKey, 20)))
-			if KeyLength == 32 then
-				-- stylua: ignore
-				Difference = bit32.bor(Difference, bit32.bxor(buffer.readu32(Key, 24), buffer.readu32(CacheKey, 24)), bit32.bxor(buffer.readu32(Key, 28), buffer.readu32(CacheKey, 28)))
-			end
-		end
-		if Difference == 0 then
-			return CacheRounds, true, Pair01
-		end
+local function LoadRoundKeys(RoundKeys: buffer): ()
+	if ActiveRoundKeys ~= RoundKeys then
+		buffer.copy(ROUND_KEYS, 0, RoundKeys, 0, 240)
+		buffer.copy(STATE_AND_KEYS, 64, RoundKeys, 48, 192)
+		ActiveRoundKeys = RoundKeys
 	end
-
-	local Rounds = if KeyLength == 16 then 10 elseif KeyLength == 24 then 12 else 14
-	ExpandKeySchedule(Key, KeyLength, ROUND_KEYS)
-	buffer.copy(STATE_AND_KEYS, 64, ROUND_KEYS, 48, 192)
-	PrepareRound1(0, 0, 0)
-	XorBlockWithP(Rounds, Pair01, ZERO_BLOCK, HASH_KEY, 0, 0)
-	Shoup4Ready = false
-	NibbleTablesReady = false
-	ByteTablesReady = false
-	buffer.copy(CacheKey, 0, Key, 0, KeyLength)
-	CacheLength = KeyLength
-	CacheRounds = Rounds
-
-	return Rounds, false, Pair01
 end
 
 @native
@@ -383,21 +335,7 @@ local function PrepareLengthBlock(Block: buffer, Offset: number, FirstBytes: num
 end
 
 @native
-local function SelectGhash(CacheHit: boolean, TotalLength: number): (GhashBlockFn, buffer)
-	if ByteTablesReady then
-		return GhashBytes, ByteTables :: buffer
-	end
-	if CacheHit or TotalLength >= BYTE_TABLE_THRESHOLD then
-		return GhashBytes, BuildByteTables()
-	end
-	if TotalLength >= NIBBLE_THRESHOLD then
-		return GhashNibbles, if NibbleTablesReady then NibbleTables :: buffer else BuildNibbleTables()
-	end
-	return GhashShoup4, if Shoup4Ready then SHOUP4_TABLE else BuildShoup4()
-end
-
-@native
-local function PrepareCounterSlow(IV: buffer, IVLength: number): (number, number, number, number)
+local function PrepareCounterSlow(HashBlocks: GhashBlockFn, Table: buffer, IV: buffer, IVLength: number): (number, number, number, number)
 	local State: buffer = GHASH_STATE
 	local Block: buffer = GHASH_BLOCK
 	ZeroBlock(State)
@@ -413,7 +351,6 @@ local function PrepareCounterSlow(IV: buffer, IVLength: number): (number, number
 		PrepareLengthBlock(Block, 0, 0, IVLength)
 	end
 
-	local HashBlocks, Table = SelectGhash(false, IVLength)
 	if Full > 0 then
 		HashBlocks(Table, IV, 0, Full)
 	end
@@ -427,12 +364,11 @@ end
 
 -- stylua: ignore
 @native
-local function AuthenticationTagInto(Output: buffer, Rounds: number, Pair01: buffer, CacheHit: boolean, AAD: buffer?, AADLength: number, Ciphertext: buffer, CiphertextLength: number, Counter: number): ()
+local function AuthenticationTagInto(Output: buffer, Rounds: number, Pair01: buffer, HashBlocks: GhashBlockFn, Table: buffer, AAD: buffer?, AADLength: number, Ciphertext: buffer, CiphertextLength: number, Counter: number): ()
 	local State: buffer = GHASH_STATE
 	local Block: buffer = GHASH_BLOCK
 	ZeroBlock(State)
 
-	local HashBlocks, Table = SelectGhash(CacheHit, AADLength + CiphertextLength)
 	if AAD and AADLength > 0 then
 		local AADTail = bit32.band(AADLength, 15)
 		local AADFull = AADLength - AADTail
@@ -465,106 +401,204 @@ local function AuthenticationTagInto(Output: buffer, Rounds: number, Pair01: buf
 	XorBlockWithP(Rounds, Pair01, State, Output, 0, Counter)
 end
 
-@native
-function AES.Encrypt(Plaintext: buffer, Key: buffer, IV: buffer, AAD: buffer?): (buffer, buffer)
-	-- stylua: ignore
-	if typeof(Key) ~= "buffer" or typeof(IV) ~= "buffer" or typeof(Plaintext) ~= "buffer" or (AAD ~= nil and typeof(AAD) ~= "buffer") then
-		error(FormatEncryptTypeError(Plaintext, Key, IV, AAD), 2)
-	end
-
-	local KeyLength: number = buffer.len(Key)
-	local IVLength: number = buffer.len(IV)
-	if (KeyLength ~= 16 and KeyLength ~= 24 and KeyLength ~= 32) or IVLength < MIN_IV_LENGTH then
-		error(FormatEncryptLengthError(KeyLength, IVLength), 2)
-	end
-
-	local Rounds, CacheHit, Pair01 = KeySetup(Key, KeyLength)
-	local J0, J1, J2, Counter
-	if IVLength == 12 then
-		J0 = buffer.readu32(IV, 0)
-		J1 = buffer.readu32(IV, 4)
-		J2 = buffer.readu32(IV, 8)
-		Counter = 1
-	else
-		J0, J1, J2, Counter = PrepareCounterSlow(IV, IVLength)
-	end
-	PrepareRound1(J0, J1, J2)
-
-	local AADLength = if AAD then buffer.len(AAD) else 0
-	local PlainLength: number = buffer.len(Plaintext)
-	local Ciphertext = buffer.create(PlainLength)
-	if PlainLength > 0 then
-		CtrWithP(Rounds, Pair01, Plaintext, Ciphertext, PlainLength, bit32.bor(Counter + 1))
-	end
-
-	local Tag = buffer.create(16)
-	AuthenticationTagInto(Tag, Rounds, Pair01, CacheHit, AAD, AADLength, Ciphertext, PlainLength, Counter)
-
-	return Ciphertext, Tag
-end
-
-@native
-function AES.Decrypt(Ciphertext: buffer, Key: buffer, IV: buffer, Tag: buffer, AAD: buffer?): buffer?
+local function New(Key: buffer): Cipher
 	local KeyLength: number = if typeof(Key) == "buffer" then buffer.len(Key) else 0
 	if KeyLength ~= 16 and KeyLength ~= 24 and KeyLength ~= 32 then
 		error(FormatKeyError(Key), 2)
 	end
 
-	-- stylua: ignore
-	if typeof(Ciphertext) ~= "buffer" or typeof(IV) ~= "buffer" or typeof(Tag) ~= "buffer" or (AAD ~= nil and typeof(AAD) ~= "buffer") then
-		return nil
+	local Pair01: buffer = Pair01Table or BuildPair01()
+	local Rounds = if KeyLength == 16 then 10 elseif KeyLength == 24 then 12 else 14
+	local RoundKeys = buffer.create(240)
+	ExpandKeySchedule(Key, KeyLength, RoundKeys)
+	LoadRoundKeys(RoundKeys)
+
+	local HashKey = buffer.create(16)
+	PrepareRound1(0, 0, 0)
+	XorBlockWithP(Rounds, Pair01, ZERO_BLOCK, HashKey, 0, 0)
+
+	local Shoup4: buffer? = nil
+	local Nibbles: buffer? = nil
+	local Bytes: buffer? = nil
+	local Warmed = false
+
+	@native
+	local function SelectGhash(TotalLength: number): (GhashBlockFn, buffer)
+		if Bytes then
+			return GhashBytes, Bytes
+		end
+		if Warmed or TotalLength >= BYTE_TABLE_THRESHOLD then
+			local N = Nibbles
+			if not N then
+				N = BuildNibbleTables(HashKey)
+			end
+			local B = BuildByteTables(N :: buffer)
+			Bytes = B
+			if Nibbles then
+				buffer.fill(Nibbles, 0, 0)
+				Nibbles = nil
+			else
+				buffer.fill(N :: buffer, 0, 0)
+			end
+			if Shoup4 then
+				buffer.fill(Shoup4, 0, 0)
+				Shoup4 = nil
+			end
+			return GhashBytes, B
+		end
+		if TotalLength >= NIBBLE_THRESHOLD then
+			local N = Nibbles
+			if not N then
+				N = BuildNibbleTables(HashKey)
+				Nibbles = N
+				if Shoup4 then
+					buffer.fill(Shoup4, 0, 0)
+					Shoup4 = nil
+				end
+			end
+			return GhashNibbles, N :: buffer
+		end
+		local S = Shoup4
+		if not S then
+			S = BuildShoup4(HashKey)
+			Shoup4 = S
+		end
+		return GhashShoup4, S :: buffer
 	end
 
-	local IVLength: number = buffer.len(IV)
-	if IVLength < MIN_IV_LENGTH or buffer.len(Tag) ~= 16 then
-		return nil
-	end
+	return table.freeze({
+		Encrypt = @native function(Plaintext: buffer, IV: buffer, AAD: buffer?): (buffer, buffer)
+			if Rounds == 0 then
+				error("AES cipher has been cleared", 2)
+			end
+			-- stylua: ignore
+			if typeof(Plaintext) ~= "buffer" or typeof(IV) ~= "buffer" or (AAD ~= nil and typeof(AAD) ~= "buffer") or buffer.len(IV) < MIN_IV_LENGTH then
+				error(FormatEncryptError(Plaintext, IV, AAD), 2)
+			end
 
-	local Rounds, CacheHit, Pair01 = KeySetup(Key, KeyLength)
-	local J0, J1, J2, Counter
-	if IVLength == 12 then
-		J0 = buffer.readu32(IV, 0)
-		J1 = buffer.readu32(IV, 4)
-		J2 = buffer.readu32(IV, 8)
-		Counter = 1
-	else
-		J0, J1, J2, Counter = PrepareCounterSlow(IV, IVLength)
-	end
-	PrepareRound1(J0, J1, J2)
+			LoadRoundKeys(RoundKeys)
+			local IVLength: number = buffer.len(IV)
+			local AADLength = if AAD then buffer.len(AAD) else 0
+			local PlainLength: number = buffer.len(Plaintext)
+			local HashBlocks, Table = SelectGhash(AADLength + PlainLength + (if IVLength == 12 then 0 else IVLength))
+			Warmed = true
 
-	local AADLength = if AAD then buffer.len(AAD) else 0
-	local CipherLength: number = buffer.len(Ciphertext)
-	local ComputedTag: buffer = KEYSTREAM
-	AuthenticationTagInto(ComputedTag, Rounds, Pair01, CacheHit, AAD, AADLength, Ciphertext, CipherLength, Counter)
+			local J0, J1, J2, Counter
+			if IVLength == 12 then
+				J0 = buffer.readu32(IV, 0)
+				J1 = buffer.readu32(IV, 4)
+				J2 = buffer.readu32(IV, 8)
+				Counter = 1
+			else
+				J0, J1, J2, Counter = PrepareCounterSlow(HashBlocks, Table, IV, IVLength)
+			end
+			PrepareRound1(J0, J1, J2)
 
-	-- stylua: ignore
-	local Diff = bit32.bor(bit32.bxor(buffer.readu32(Tag, 0), buffer.readu32(ComputedTag, 0)), bit32.bxor(buffer.readu32(Tag, 4), buffer.readu32(ComputedTag, 4)), bit32.bxor(buffer.readu32(Tag, 8), buffer.readu32(ComputedTag, 8)), bit32.bxor(buffer.readu32(Tag, 12), buffer.readu32(ComputedTag, 12)))
-	if Diff ~= 0 then
-		return nil
-	end
+			local Ciphertext = buffer.create(PlainLength)
+			if PlainLength > 0 then
+				CtrWithP(Rounds, Pair01, Plaintext, Ciphertext, PlainLength, bit32.bor(Counter + 1))
+			end
 
-	local Plaintext = buffer.create(CipherLength)
-	if CipherLength > 0 then
-		CtrWithP(Rounds, Pair01, Ciphertext, Plaintext, CipherLength, bit32.bor(Counter + 1))
-	end
+			local Tag = buffer.create(TAG_SIZE)
+			AuthenticationTagInto(Tag, Rounds, Pair01, HashBlocks, Table, AAD, AADLength, Ciphertext, PlainLength, Counter)
+			return Ciphertext, Tag
+		end,
 
-	return Plaintext
+		Decrypt = @native function(Ciphertext: buffer, IV: buffer, Tag: buffer, AAD: buffer?): buffer?
+			if Rounds == 0 then
+				error("AES cipher has been cleared", 2)
+			end
+			-- stylua: ignore
+			if typeof(Ciphertext) ~= "buffer" or typeof(IV) ~= "buffer" or typeof(Tag) ~= "buffer" or (AAD ~= nil and typeof(AAD) ~= "buffer") then
+				return nil
+			end
+
+			local IVLength: number = buffer.len(IV)
+			if IVLength < MIN_IV_LENGTH or buffer.len(Tag) ~= TAG_SIZE then
+				return nil
+			end
+
+			LoadRoundKeys(RoundKeys)
+			local AADLength = if AAD then buffer.len(AAD) else 0
+			local CipherLength: number = buffer.len(Ciphertext)
+			local HashBlocks, Table = SelectGhash(AADLength + CipherLength + (if IVLength == 12 then 0 else IVLength))
+
+			local J0, J1, J2, Counter
+			if IVLength == 12 then
+				J0 = buffer.readu32(IV, 0)
+				J1 = buffer.readu32(IV, 4)
+				J2 = buffer.readu32(IV, 8)
+				Counter = 1
+			else
+				J0, J1, J2, Counter = PrepareCounterSlow(HashBlocks, Table, IV, IVLength)
+			end
+			PrepareRound1(J0, J1, J2)
+
+			local ComputedTag: buffer = KEYSTREAM
+			AuthenticationTagInto(ComputedTag, Rounds, Pair01, HashBlocks, Table, AAD, AADLength, Ciphertext, CipherLength, Counter)
+
+			-- stylua: ignore
+			local Diff = bit32.bor(bit32.bxor(buffer.readu32(Tag, 0), buffer.readu32(ComputedTag, 0)), bit32.bxor(buffer.readu32(Tag, 4), buffer.readu32(ComputedTag, 4)), bit32.bxor(buffer.readu32(Tag, 8), buffer.readu32(ComputedTag, 8)), bit32.bxor(buffer.readu32(Tag, 12), buffer.readu32(ComputedTag, 12)))
+			if Diff ~= 0 then
+				return nil
+			end
+
+			Warmed = true
+			local Plaintext = buffer.create(CipherLength)
+			if CipherLength > 0 then
+				CtrWithP(Rounds, Pair01, Ciphertext, Plaintext, CipherLength, bit32.bor(Counter + 1))
+			end
+			return Plaintext
+		end,
+
+		Clear = function(): ()
+			buffer.fill(RoundKeys, 0, 0)
+			buffer.fill(HashKey, 0, 0)
+			if Shoup4 then
+				buffer.fill(Shoup4, 0, 0)
+				Shoup4 = nil
+			end
+			if Nibbles then
+				buffer.fill(Nibbles, 0, 0)
+				Nibbles = nil
+			end
+			if Bytes then
+				buffer.fill(Bytes, 0, 0)
+				Bytes = nil
+			end
+			if ActiveRoundKeys == RoundKeys then
+				buffer.fill(ROUND_KEYS, 0, 0)
+				buffer.fill(STATE_AND_KEYS, 0, 0)
+				ActiveRoundKeys = nil
+			end
+			Rounds = 0
+			Warmed = false
+		end,
+	})
 end
 
--- stylua: ignore start
 local function ClearCaches(): ()
-	buffer.fill(ROUND_KEYS, 0, 0); buffer.fill(CACHE_KEY, 0, 0); buffer.fill(HASH_KEY, 0, 0); buffer.fill(SHOUP4_TABLE, 0, 0); buffer.fill(GHASH_STATE, 0, 0); buffer.fill(GHASH_BLOCK, 0, 0); buffer.fill(STATE_AND_KEYS, 0, 0); buffer.fill(PAGE_CTX, 0, 0); buffer.fill(KEYSTREAM, 0, 0); local Nibbles = NibbleTables
-	if Nibbles then
-		buffer.fill(Nibbles, 0, 0)
-	end
-	local Bytes = ByteTables
-	if Bytes then
-		buffer.fill(Bytes, 0, 0)
-	end
-	Shoup4Ready = false; NibbleTablesReady = false; ByteTablesReady = false; CacheLength = 0
+	buffer.fill(ROUND_KEYS, 0, 0)
+	buffer.fill(GHASH_STATE, 0, 0)
+	buffer.fill(GHASH_BLOCK, 0, 0)
+	buffer.fill(STATE_AND_KEYS, 0, 0)
+	buffer.fill(PAGE_CTX, 0, 0)
+	buffer.fill(KEYSTREAM, 0, 0)
+	ActiveRoundKeys = nil
 end
--- stylua: ignore end
+
+local Exported = table.freeze({
+	MinIVSize = MIN_IV_LENGTH,
+	NonceSize = RECOMMENDED_IV_LENGTH,
+	TagSize = TAG_SIZE,
+	New = New,
+})
 
 Caches.Register(ClearCaches)
+Lazy.RegisterWarmup(Exported, function()
+	if not Pair01Table then
+		BuildPair01()
+	end
+end)
 
-return table.freeze(AES)
+return Exported

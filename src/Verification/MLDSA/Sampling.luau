@@ -13,11 +13,11 @@
 --!strict
 --!optimize 2
 
-local SHA3 = require("../../Hashing/SHA3")
+local SHA3Core = require("../../Hashing/SHA3Core")
 local BitPack = require("./BitPack")
-local ZeroState = SHA3.ZeroState_Internal
-local Permute = SHA3.Permute_Internal
-local Extract = SHA3.Extract_Internal
+local ZeroState = SHA3Core.ZeroState
+local Permute = SHA3Core.Permute
+local Extract = SHA3Core.Extract
 
 local N = 256
 local Q = 8380417
@@ -34,22 +34,6 @@ local COMP_MASK: buffer = buffer.create(17 * 4)
 -- stylua: ignore start
 buffer.writeu32(COMP_MASK, 1 * 4, 0xFFFFFFFF); buffer.writeu32(COMP_MASK, 2 * 4, 0xFFFFFFFF); buffer.writeu32(COMP_MASK, 8 * 4, 0xFFFFFFFF); buffer.writeu32(COMP_MASK, 12 * 4, 0xFFFFFFFF)
 -- stylua: ignore end
-
-type CachedMatrix = {
-	Rho: buffer,
-	Dimensions: number,
-	Value: buffer,
-}
-
-local MAX_CACHED_MATRICES = 8
-local CACHED_MATRICES: { CachedMatrix } = {}
-
-local function PromoteSlot<T>(Cache: { T }, Index: number, Slot: T): ()
-	for Position = Index, 2, -1 do
-		Cache[Position] = Cache[Position - 1]
-	end
-	Cache[1] = Slot
-end
 
 -- stylua: ignore start
 @native
@@ -73,18 +57,6 @@ local function ZeroTailFrom36(State: buffer): ()
 	buffer.writeu32(State, 148, 0xFFFFFFFF); buffer.writef64(State, 152, 0); buffer.writeu32(State, 160, 0); buffer.writeu32(State, 164, 0x80000000); buffer.writeu32(State, 168, 0xFFFFFFFF); buffer.writef64(State, 172, 0); buffer.writeu32(State, 180, 0xFFFFFFFF); buffer.writef64(State, 184, 0); buffer.writef64(State, 192, 0)
 end
 -- stylua: ignore end
-
-@native
-local function SeedMatches(Cached: buffer, Rho: buffer, RhoOffset: number): boolean
-	if buffer.readu32(Cached, 0) ~= buffer.readu32(Rho, RhoOffset) then
-		return false
-	end
-	-- stylua: ignore
-	local D0 = bit32.bor(bit32.bxor(buffer.readu32(Cached, 4), buffer.readu32(Rho, RhoOffset + 4)), bit32.bxor(buffer.readu32(Cached, 8), buffer.readu32(Rho, RhoOffset + 8)), bit32.bxor(buffer.readu32(Cached, 12), buffer.readu32(Rho, RhoOffset + 12)))
-	-- stylua: ignore
-	local D1 = bit32.bor(bit32.bxor(buffer.readu32(Cached, 16), buffer.readu32(Rho, RhoOffset + 16)), bit32.bxor(buffer.readu32(Cached, 20), buffer.readu32(Rho, RhoOffset + 20)), bit32.bxor(buffer.readu32(Cached, 24), buffer.readu32(Rho, RhoOffset + 24)), bit32.bxor(buffer.readu32(Cached, 28), buffer.readu32(Rho, RhoOffset + 28)))
-	return bit32.bor(D0, D1) == 0
-end
 
 local Sampling = {}
 
@@ -159,46 +131,11 @@ local function ExpandACore(Rho: buffer, RhoOffset: number, K: number, L: number,
 end
 -- stylua: ignore end
 
-function Sampling.ExpandA(Rho: buffer, RhoOffset: number, K: number, L: number): buffer
-	local Dimensions = K * 16 + L
-	local Cache = CACHED_MATRICES
-	local Count = #Cache
-	local First = Cache[1]
-	if First and First.Dimensions == Dimensions and SeedMatches(First.Rho, Rho, RhoOffset) then
-		return First.Value
-	end
-	for Index = 2, Count do
-		local Slot = Cache[Index]
-		if Slot.Dimensions == Dimensions and SeedMatches(Slot.Rho, Rho, RhoOffset) then
-			PromoteSlot(Cache, Index, Slot)
-			return Slot.Value
-		end
-	end
-
+function Sampling.ExpandA(Rho: buffer, RhoOffset: number, K: number, L: number, Output: buffer?): buffer
 	local Needed = K * L * (POLY_SIZE * 2)
-	local Slot: CachedMatrix
-	local TargetIndex: number
-	if Count >= MAX_CACHED_MATRICES then
-		Slot = Cache[Count]
-		TargetIndex = Count
-		if buffer.len(Slot.Value) < Needed then
-			Slot.Value = buffer.create(Needed)
-		end
-	else
-		Slot = {
-			Rho = buffer.create(32),
-			Dimensions = 0,
-			Value = buffer.create(Needed),
-		}
-		TargetIndex = Count + 1
-	end
-
-	ExpandACore(Rho, RhoOffset, K, L, Slot.Value)
-	buffer.copy(Slot.Rho, 0, Rho, RhoOffset, 32)
-	Slot.Dimensions = Dimensions
-	PromoteSlot(Cache, TargetIndex, Slot)
-
-	return Slot.Value
+	local Target = if Output and buffer.len(Output) >= Needed then Output else buffer.create(Needed)
+	ExpandACore(Rho, RhoOffset, K, L, Target)
+	return Target
 end
 
 -- SampleS2FromState and SampleS4FromState write up to 15 extra u32s (60 bytes)
@@ -343,10 +280,6 @@ function Sampling.ClearCaches(): ()
 	-- stylua: ignore start
 	buffer.fill(STATE, 0, 0); buffer.fill(SEED, 0, 0); buffer.fill(MASK_SEED, 0, 0); buffer.fill(EXPAND_A_CHUNK, 0, 0); buffer.fill(EXPAND_MASK_SQUEEZE, 0, 0); buffer.fill(SAMPLE_BALL_SQUEEZE, 0, 0)
 	-- stylua: ignore end
-	for _, Slot in CACHED_MATRICES do
-		buffer.fill(Slot.Rho, 0, 0)
-	end
-	table.clear(CACHED_MATRICES)
 end
 
 return table.freeze(Sampling)

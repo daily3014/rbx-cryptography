@@ -1,19 +1,19 @@
+--!strict
+--!optimize 2
+
 --[=[
 	Cryptography library: HMAC
 
-	Return type: buffer
+	Precomputes InnerState and OuterState once in NewFor(Spec)(Key), skipping
+	two full block compressions per Compute call and exposing an opaque frozen
+	handle with Compute and Clear.
+
+	Return type: frozen HMAC builder table
 	Example usage:
-		local Message = buffer.fromstring("Hello World")
-		local Key = CSPRNG.RandomBytes(32)
-
-		local Result = SHA2.SHA256.HMAC(Message, Key)
-
-		local Mac = SHA2.SHA256.KeyedHMAC(Key)
-		local Tag = Mac(Message)
+		local Mac = SHA2.SHA256.NewHMAC(Key)
+		local Tag = Mac.Compute(Message)
+		Mac.Clear()
 --]=]
-
---!strict
---!optimize 2
 
 local Caches = require("../Caches")
 
@@ -40,9 +40,10 @@ export type Spec = {
 	read State: StateParts?,
 }
 
-export type Mac = (Message: buffer, Key: buffer) -> buffer
-export type KeyedMac = (Message: buffer) -> buffer
-export type Prepared = (Message: buffer) -> buffer
+export type KeyedMac = {
+	read Compute: (Message: buffer, Output: buffer?) -> buffer,
+	read Clear: () -> (),
+}
 
 local INNER_PAD = 0x36363636
 local OUTER_PAD = 0x5c5c5c5c
@@ -147,97 +148,111 @@ local function ComputeTwoPass(Hash: HashFunction, BlockBytes: number, Message: b
 	return (Hash(Outer))
 end
 
-local function PrepareWithParts(Parts: StateParts, BlockBytes: number, OutputBytes: number, Key: buffer): Prepared
-	local InnerState = buffer.create(Parts.StateBytes)
-	local OuterState = buffer.create(Parts.StateBytes)
-	LoadKeyStates(Parts, BlockBytes, OutputBytes, Key, buffer.len(Key), InnerState, OuterState)
-	local Digest = Parts.Digest
-
-	return @native function(Message: buffer): buffer
-		Digest(Message, InnerState, OutputBytes, BlockBytes, INNER_DIGEST_SCRATCH)
-		return Digest(INNER_DIGEST_SCRATCH, OuterState, OutputBytes, BlockBytes, nil, OutputBytes)
-	end
-end
-
-local function PrepareTwoPass(Hash: HashFunction, BlockBytes: number, Key: buffer): Prepared
-	local BlockKey, KeyLength = BlockKeyOf(Hash, BlockBytes, Key)
-	local InnerPad = buffer.create(BlockBytes)
-	WritePaddedKey(InnerPad, BlockKey, KeyLength, BlockBytes, INNER_PAD)
-	local OuterPad = buffer.create(BlockBytes)
-	WritePaddedKey(OuterPad, BlockKey, KeyLength, BlockBytes, OUTER_PAD)
-
-	return @native function(Message: buffer): buffer
-		local MessageLength = buffer.len(Message)
-		local Inner = buffer.create(BlockBytes + MessageLength)
-		buffer.copy(Inner, 0, InnerPad, 0, BlockBytes)
-		if MessageLength > 0 then
-			buffer.copy(Inner, BlockBytes, Message, 0, MessageLength)
-		end
-
-		local InnerDigest = Hash(Inner)
-		local InnerLength = buffer.len(InnerDigest)
-		local Outer = buffer.create(BlockBytes + InnerLength)
-		buffer.copy(Outer, 0, OuterPad, 0, BlockBytes)
-		buffer.copy(Outer, BlockBytes, InnerDigest, 0, InnerLength)
-
-		return (Hash(Outer))
-	end
-end
-
-function HMAC.Prepare(Spec: Spec, Key: buffer): Prepared
-	local Parts = Spec.State
-	if Parts then
-		return PrepareWithParts(Parts, Spec.BlockBytes, Spec.OutputBytes, Key)
-	end
-	return PrepareTwoPass(Spec.Hash, Spec.BlockBytes, Key)
-end
-
-function HMAC.For(Spec: Spec): Mac
-	local Hash = Spec.Hash
+function HMAC.NewFor(Spec: Spec): (Key: buffer) -> KeyedMac
 	local BlockBytes = Spec.BlockBytes
 	local OutputBytes = Spec.OutputBytes
 	local Parts = Spec.State
 
 	if Parts then
-		return @native function(Message: buffer, Key: buffer): buffer
-			if typeof(Message) ~= "buffer" then
-				error(`Message must be a buffer, got {typeof(Message)}`, 2)
-			end
+		local Digest = Parts.Digest
+		local StateBytes = Parts.StateBytes
+		return function(Key: buffer): KeyedMac
 			if typeof(Key) ~= "buffer" then
 				error(`Key must be a buffer, got {typeof(Key)}`, 2)
 			end
 
-			return ComputeWithParts(Parts, BlockBytes, OutputBytes, Message, Key)
+			local InnerState = buffer.create(StateBytes)
+			local OuterState = buffer.create(StateBytes)
+			LoadKeyStates(Parts, BlockBytes, OutputBytes, Key, buffer.len(Key), InnerState, OuterState)
+			local Cleared = false
+
+			return table.freeze({
+				Compute = @native function(Message: buffer, Output: buffer?): buffer
+					if Cleared then
+						error("HMAC handle has been cleared", 2)
+					end
+					if typeof(Message) ~= "buffer" then
+						error(`Message must be a buffer, got {typeof(Message)}`, 2)
+					end
+					if Output ~= nil then
+						if typeof(Output) ~= "buffer" then
+							error(`Output must be a buffer or nil, got {typeof(Output)}`, 2)
+						end
+						if buffer.len(Output) ~= OutputBytes then
+							error(`Output must be exactly {OutputBytes} bytes long, got {buffer.len(Output)} bytes`, 2)
+						end
+					end
+
+					Digest(Message, InnerState, OutputBytes, BlockBytes, INNER_DIGEST_SCRATCH)
+					return Digest(INNER_DIGEST_SCRATCH, OuterState, OutputBytes, BlockBytes, Output, OutputBytes)
+				end,
+
+				Clear = function(): ()
+					buffer.fill(InnerState, 0, 0)
+					buffer.fill(OuterState, 0, 0)
+					Cleared = true
+				end,
+			})
 		end
 	end
 
-	return @native function(Message: buffer, Key: buffer): buffer
-		if typeof(Message) ~= "buffer" then
-			error(`Message must be a buffer, got {typeof(Message)}`, 2)
-		end
-		if typeof(Key) ~= "buffer" then
-			error(`Key must be a buffer, got {typeof(Key)}`, 2)
-		end
-
-		return ComputeTwoPass(Hash, BlockBytes, Message, Key)
-	end
-end
-
-function HMAC.KeyedFor(Spec: Spec): (Key: buffer) -> KeyedMac
+	local Hash = Spec.Hash
 	return function(Key: buffer): KeyedMac
 		if typeof(Key) ~= "buffer" then
 			error(`Key must be a buffer, got {typeof(Key)}`, 2)
 		end
 
-		local Mac = HMAC.Prepare(Spec, Key)
+		local BlockKey, KeyLength = BlockKeyOf(Hash, BlockBytes, Key)
+		local InnerPad = buffer.create(BlockBytes)
+		WritePaddedKey(InnerPad, BlockKey, KeyLength, BlockBytes, INNER_PAD)
+		local OuterPad = buffer.create(BlockBytes)
+		WritePaddedKey(OuterPad, BlockKey, KeyLength, BlockBytes, OUTER_PAD)
+		local Cleared = false
 
-		return @native function(Message: buffer): buffer
-			if typeof(Message) ~= "buffer" then
-				error(`Message must be a buffer, got {typeof(Message)}`, 2)
-			end
+		return table.freeze({
+			Compute = @native function(Message: buffer, Output: buffer?): buffer
+				if Cleared then
+					error("HMAC handle has been cleared", 2)
+				end
+				if typeof(Message) ~= "buffer" then
+					error(`Message must be a buffer, got {typeof(Message)}`, 2)
+				end
+				if Output ~= nil then
+					if typeof(Output) ~= "buffer" then
+						error(`Output must be a buffer or nil, got {typeof(Output)}`, 2)
+					end
+					if buffer.len(Output) ~= OutputBytes then
+						error(`Output must be exactly {OutputBytes} bytes long, got {buffer.len(Output)} bytes`, 2)
+					end
+				end
 
-			return Mac(Message)
-		end
+				local MessageLength = buffer.len(Message)
+				local Inner = buffer.create(BlockBytes + MessageLength)
+				buffer.copy(Inner, 0, InnerPad, 0, BlockBytes)
+				if MessageLength > 0 then
+					buffer.copy(Inner, BlockBytes, Message, 0, MessageLength)
+				end
+
+				local InnerDigest = Hash(Inner)
+				local InnerLength = buffer.len(InnerDigest)
+				local Outer = buffer.create(BlockBytes + InnerLength)
+				buffer.copy(Outer, 0, OuterPad, 0, BlockBytes)
+				buffer.copy(Outer, BlockBytes, InnerDigest, 0, InnerLength)
+
+				local Result = Hash(Outer)
+				if Output ~= nil then
+					buffer.copy(Output, 0, Result, 0, OutputBytes)
+					return Output
+				end
+				return Result
+			end,
+
+			Clear = function(): ()
+				buffer.fill(InnerPad, 0, 0)
+				buffer.fill(OuterPad, 0, 0)
+				Cleared = true
+			end,
+		})
 	end
 end
 
