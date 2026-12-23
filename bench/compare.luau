@@ -864,8 +864,12 @@ do
 		local PeerSk = Bytes(32, 100 + Index)
 		local PeerPk = PublicKeyFn(PeerSk)
 		local PeerSigner = Verification.Ed25519.NewSigner(PeerSk, PeerPk)
-		BatchSignatures[Index] = PeerSigner.Sign(Message)
-		BatchVerifiers[Index] = assert(Verification.Ed25519.NewVerifier(PeerPk))
+		local PeerSig = PeerSigner.Sign(Message)
+		local PeerVerifier = assert(Verification.Ed25519.NewVerifier(PeerPk))
+		PeerVerifier.Verify(Message, PeerSig)
+		PeerVerifier.Verify(Message, PeerSig)
+		BatchSignatures[Index] = PeerSig
+		BatchVerifiers[Index] = PeerVerifier
 	end
 	local VerifyBatch = Verification.Ed25519.VerifyBatch
 	Run("Ed25519", "rbx-cryptography 64-peer VerifyBatch", nil, function()
